@@ -37,6 +37,14 @@ section "Loading a project" {
     priority    = Priority.Should
     rationale   = "Requirements are edited in a text editor while the GUI is open."
   }
+
+  Requirement Prompt_Reload_On_Change {
+    description = "When a .rsl or .trlc file in the loaded directory is added, changed or deleted on disk, the application shall tell the user and offer to reload, and shall not reload until the user accepts."
+    kind        = Kind.Functional
+    priority    = Priority.Should
+    rationale   = "Keeps the view from silently going stale while files are edited elsewhere, without resetting the user's selection or scroll position unexpectedly."
+    derived_from = [Reload, Discover_Files]
+  }
 }
 
 section "Showing requirements" {
