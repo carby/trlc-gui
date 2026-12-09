@@ -16,8 +16,16 @@ section "Loading a project" {
     derived_from = [Select_Directory]
   }
 
+  Requirement Default_To_Current_Directory {
+    description = "When started without a directory argument, the application shall load the current working directory immediately, without asking the user to choose one."
+    kind        = Kind.Functional
+    priority    = Priority.Must
+    rationale   = "The usual workflow is to stand in a project and launch the GUI; the requirement files may be in a subfolder such as requirements/ or directly in the project root, and Discover_Files finds them either way."
+    derived_from = [Select_Directory, Discover_Files]
+  }
+
   Requirement Discover_Files {
-    description = "The application shall find all .rsl and .trlc files in the chosen directory and its subdirectories."
+    description = "The application shall find all .rsl and .trlc files in the chosen directory and its subdirectories at any depth, without assuming a particular folder name or layout."
     kind        = Kind.Functional
     priority    = Priority.Must
     derived_from = [Select_Directory]
