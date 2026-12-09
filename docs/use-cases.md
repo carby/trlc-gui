@@ -50,11 +50,11 @@ flowchart LR
 | Load and check files | `Discover_Files`, `Use_TRLC_API`, `Partial_Results` |
 | Reload project | `Reload` |
 | Prompt to reload on change | `Prompt_Reload_On_Change` |
-| Browse records | `Record_List`, `Diagnostic_Counts_In_List` |
+| Browse records | `Record_List`, `Diagnostic_Counts_In_List`, `Record_Checks_Stopped` |
 | View record details | `Record_Details` |
 | Follow reference | `Follow_References` |
 | Search records | `Search` |
-| Review diagnostics | `Show_Diagnostics`, `Unattached_Diagnostics`, `Partial_Results` |
+| Review diagnostics | `Show_Diagnostics`, `Unattached_Diagnostics`, `Partial_Results`, `Checks_Not_Run` |
 | Jump to record from diagnostic | `Jump_To_Diagnostic` |
 
 These requirements apply to every use case rather than to one, so they are not
