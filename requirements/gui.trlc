@@ -88,6 +88,22 @@ section "Diagnostics" {
     priority    = Priority.Must
   }
 
+  Requirement Diagnostic_Counts_In_List {
+    description = "The record list shall show, next to each record, the number of errors and the number of warnings that belong to that record, and shall show nothing for a record that has none."
+    kind        = Kind.Functional
+    priority    = Priority.Should
+    rationale   = "Lets the user see which records need attention while browsing, without switching to the diagnostics view."
+    derived_from = [Record_List, Show_Diagnostics]
+  }
+
+  Requirement Unattached_Diagnostics {
+    description = "The application shall show diagnostics that do not belong to any record, such as syntax errors outside a record and errors in .rsl files, and shall mark them as not tied to a record."
+    kind        = Kind.Functional
+    priority    = Priority.Must
+    rationale   = "TRLC attaches a diagnostic only to a file location, so some diagnostics have no record; they must still be visible, and often explain why records are missing."
+    derived_from = [Show_Diagnostics]
+  }
+
   Requirement Jump_To_Diagnostic {
     description = "When the user selects a diagnostic that belongs to a record, the application shall select that record."
     kind        = Kind.Functional

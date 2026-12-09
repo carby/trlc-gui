@@ -1,0 +1,65 @@
+# TRLC GUI use cases
+
+Derived from the requirements in [`requirements/gui.trlc`](../requirements/gui.trlc).
+Mermaid has no dedicated use case diagram type, so this uses a flowchart with
+UML conventions: circles are actors, rounded boxes are use cases, the box is
+the system boundary, and dashed arrows are `«include»` / `«extend»` relations.
+
+```mermaid
+flowchart LR
+    user((User))
+    disk((File system))
+    trlc((trlc library))
+
+    subgraph gui [TRLC GUI]
+        direction TB
+        open([Open project directory])
+        reload([Reload project])
+        prompt([Prompt to reload on change])
+        load([Load and check files])
+        browse([Browse records])
+        details([View record details])
+        follow([Follow reference])
+        search([Search records])
+        diags([Review diagnostics])
+        jump([Jump to record from diagnostic])
+    end
+
+    user --- open
+    user --- reload
+    user --- browse
+    user --- details
+    user --- search
+    user --- diags
+    disk --- prompt
+
+    open -. "«include»" .-> load
+    reload -. "«include»" .-> load
+    load --- trlc
+    prompt -. "«extend»" .-> reload
+    follow -. "«extend»" .-> details
+    search -. "«extend»" .-> browse
+    jump -. "«extend»" .-> diags
+```
+
+## Traceability
+
+| Use case | Requirements |
+|---|---|
+| Open project directory | `Select_Directory`, `Directory_Argument`, `Default_To_Current_Directory` |
+| Load and check files | `Discover_Files`, `Use_TRLC_API`, `Partial_Results` |
+| Reload project | `Reload` |
+| Prompt to reload on change | `Prompt_Reload_On_Change` |
+| Browse records | `Record_List`, `Diagnostic_Counts_In_List` |
+| View record details | `Record_Details` |
+| Follow reference | `Follow_References` |
+| Search records | `Search` |
+| Review diagnostics | `Show_Diagnostics`, `Unattached_Diagnostics`, `Partial_Results` |
+| Jump to record from diagnostic | `Jump_To_Diagnostic` |
+
+These requirements apply to every use case rather than to one, so they are not
+drawn in the diagram:
+
+- **Keyboard use:** `Keyboard_Navigation`, `Standard_Shortcuts` (every use case
+  can be started from the keyboard, for example F5 for *Reload project*).
+- **Constraints:** `Read_Only`, `Python_Project`.
