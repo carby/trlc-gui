@@ -1,0 +1,111 @@
+package TRLC_GUI
+
+section "Loading a project" {
+
+  Requirement Select_Directory {
+    description = "The application shall let the user choose a project directory to load."
+    kind        = Kind.Functional
+    priority    = Priority.Must
+  }
+
+  Requirement Directory_Argument {
+    description = "The application shall accept a project directory as a command-line argument and load it on startup."
+    kind        = Kind.Functional
+    priority    = Priority.Should
+    rationale   = "Lets the tool be launched directly from a terminal or a script."
+    derived_from = [Select_Directory]
+  }
+
+  Requirement Discover_Files {
+    description = "The application shall find all .rsl and .trlc files in the chosen directory and its subdirectories."
+    kind        = Kind.Functional
+    priority    = Priority.Must
+    derived_from = [Select_Directory]
+  }
+
+  Requirement Reload {
+    description = "The application shall let the user reload the current directory to pick up changes made to the files."
+    kind        = Kind.Functional
+    priority    = Priority.Should
+    rationale   = "Requirements are edited in a text editor while the GUI is open."
+  }
+}
+
+section "Showing requirements" {
+
+  Requirement Record_List {
+    description = "The application shall show every loaded record, grouped by package and section."
+    kind        = Kind.Functional
+    priority    = Priority.Must
+    derived_from = [Discover_Files]
+  }
+
+  Requirement Record_Details {
+    description = "When the user selects a record, the application shall show its type, name, source file and line, and the value of every field."
+    kind        = Kind.Functional
+    priority    = Priority.Must
+    derived_from = [Record_List]
+  }
+
+  Requirement Follow_References {
+    description = "The application shall let the user open a record that the selected record references by clicking the reference."
+    kind        = Kind.Functional
+    priority    = Priority.Should
+    rationale   = "Tracing links such as derived_from is the main reason to browse requirements."
+    derived_from = [Record_Details]
+  }
+
+  Requirement Search {
+    description = "The application shall filter the record list to records whose name or field values contain text the user types."
+    kind        = Kind.Functional
+    priority    = Priority.Could
+    rationale   = "Useful once a project has more than a few dozen records."
+    derived_from = [Record_List]
+  }
+}
+
+section "Diagnostics" {
+
+  Requirement Show_Diagnostics {
+    description = "The application shall show every error and warning that TRLC reports, with its file, line and message."
+    kind        = Kind.Functional
+    priority    = Priority.Must
+  }
+
+  Requirement Jump_To_Diagnostic {
+    description = "When the user selects a diagnostic that belongs to a record, the application shall select that record."
+    kind        = Kind.Functional
+    priority    = Priority.Could
+    rationale   = "Saves searching for the record a warning is about."
+    derived_from = [Show_Diagnostics]
+  }
+
+  Requirement Partial_Results {
+    description = "If TRLC reports errors, the application shall still show the diagnostics and shall not crash."
+    kind        = Kind.Functional
+    priority    = Priority.Must
+    derived_from = [Show_Diagnostics]
+  }
+}
+
+section "Constraints" {
+
+  Requirement Read_Only {
+    description = "The application shall never modify any file in the project directory."
+    kind        = Kind.Constraint
+    priority    = Priority.Must
+  }
+
+  Requirement Use_TRLC_API {
+    description = "The application shall load and check files using the trlc Python package rather than its own parser."
+    kind        = Kind.Constraint
+    priority    = Priority.Must
+    rationale   = "Guarantees the GUI agrees with the trlc command-line tool."
+  }
+
+  Requirement Python_Project {
+    description = "The application shall be a Python 3.11 project whose dependencies are managed with uv."
+    kind        = Kind.Constraint
+    priority    = Priority.Must
+  }
+}

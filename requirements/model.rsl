@@ -1,0 +1,31 @@
+package TRLC_GUI
+
+enum Kind {
+  Functional
+  Constraint
+}
+
+enum Priority {
+  Must
+  Should
+  Could
+}
+
+type Requirement {
+  description  String
+  kind         Kind
+  priority     Priority
+  rationale    optional String
+  derived_from optional Requirement [1 .. *]
+}
+
+checks Requirement {
+  len(description) >= 10,
+    error "description is too short to be meaningful", description
+
+  matches(description, ".*\bshall\b.*"),
+    warning "a requirement should use the word 'shall'", description
+
+  priority == Priority.Must or rationale != null,
+    warning "Should and Could requirements need a rationale", rationale
+}

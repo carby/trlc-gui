@@ -1,0 +1,7 @@
+[project]
+name = "trlc-gui"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+    "trlc>=4.0.0",
+]
