@@ -104,6 +104,24 @@ section "Diagnostics" {
   }
 }
 
+section "Keyboard use" {
+
+  Requirement Keyboard_Navigation {
+    description = "The application shall let the user reach every function and move through the record list, record details and diagnostics using only the keyboard."
+    kind        = Kind.Functional
+    priority    = Priority.Should
+    rationale   = "Browsing many requirements is faster without switching to the mouse, and it keeps the tool accessible."
+  }
+
+  Requirement Standard_Shortcuts {
+    description = "The application shall provide these shortcuts: F5 to reload, Ctrl+O to choose a directory, Ctrl+F to focus the search field, Escape to clear the search, Enter to follow the selected reference, and Ctrl+Q to quit."
+    kind        = Kind.Functional
+    priority    = Priority.Should
+    rationale   = "These are the keys users already expect from other desktop applications."
+    derived_from = [Keyboard_Navigation, Reload, Select_Directory, Search, Follow_References]
+  }
+}
+
 section "Constraints" {
 
   Requirement Read_Only {
