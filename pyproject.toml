@@ -5,3 +5,8 @@ requires-python = ">=3.11"
 dependencies = [
     "trlc>=4.0.0",
 ]
+
+[tool.uv]
+# Use uv's own Python builds: they always include Tkinter, while some Linux
+# system Pythons (Debian, Ubuntu) need a separate python3-tk package.
+python-preference = "only-managed"

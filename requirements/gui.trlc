@@ -227,6 +227,30 @@ section "Constraints" {
     priority    = Priority.Must
   }
 
+  Requirement Minimal_Dependencies {
+    description = "The application shall have no runtime dependencies other than the Python standard library, the trlc package and the packages trlc requires."
+    kind        = Kind.Constraint
+    priority    = Priority.Must
+    rationale   = "Keeps installation fast and small, and leaves fewer things that can break or need updating."
+    derived_from = [Python_Project, Use_TRLC_API]
+  }
+
+  Requirement Tkinter_GUI {
+    description = "The application shall build its user interface with Tkinter and its themed ttk widgets."
+    kind        = Kind.Constraint
+    priority    = Priority.Must
+    rationale   = "Tkinter is part of the Python standard library, so it adds no dependency. Its tree view and text widget cover the record list and the details with clickable references. Qt was rejected for its install size, and a terminal UI for not being a windowed GUI."
+    derived_from = [Minimal_Dependencies]
+  }
+
+  Requirement Python_With_Tk {
+    description = "The project shall use a Python interpreter managed by uv, so that Tkinter is available without installing system packages."
+    kind        = Kind.Constraint
+    priority    = Priority.Should
+    rationale   = "Some Linux distributions, such as Debian, ship Python without Tkinter and need a separate python3-tk package. uv's own Python builds always include Tk."
+    derived_from = [Tkinter_GUI, Python_Project]
+  }
+
   Requirement Command_Line_Launch {
     description = "Installing the application shall provide a trlc-gui command that a user can run from a terminal in any directory, without activating a virtual environment or naming a Python interpreter."
     kind        = Kind.Constraint
