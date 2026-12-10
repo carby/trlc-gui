@@ -39,10 +39,10 @@ section "Loading a project" {
   }
 
   Requirement Prompt_Reload_On_Change {
-    description = "When a .rsl or .trlc file in the loaded directory is added, changed or deleted on disk, the application shall tell the user and offer to reload, and shall not reload until the user accepts."
+    description = "When a .rsl or .trlc file in the loaded directory is added, changed or deleted on disk, the application shall show a reload button that stays visible until the user reloads, shall not let the user dismiss it, and shall not reload until the user asks."
     kind        = Kind.Functional
     priority    = Priority.Should
-    rationale   = "Keeps the view from silently going stale while files are edited elsewhere, without resetting the user's selection or scroll position unexpectedly."
+    rationale   = "Keeps the view from silently going stale while files are edited elsewhere, without resetting the user's selection or scroll position unexpectedly. The button cannot be dismissed, so a stale view always looks stale."
     derived_from = [Reload, Discover_Files]
   }
 }

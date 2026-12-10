@@ -63,3 +63,6 @@ drawn in the diagram:
 - **Keyboard use:** `Keyboard_Navigation`, `Standard_Shortcuts` (every use case
   can be started from the keyboard, for example F5 for *Reload project*).
 - **Constraints:** `Read_Only`, `Python_Project`.
+
+See [`sequence-diagrams.md`](sequence-diagrams.md) for how these use cases play
+out over time.
