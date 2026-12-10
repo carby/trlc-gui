@@ -34,7 +34,7 @@ sequenceDiagram
         Note right of GUI: Default_To_Current_Directory:<br/>no dialog is shown
     end
     GUI->>GUI: Load and check files(dir) [diagram 2]
-    GUI->>FS: start watching dir for .rsl/.trlc changes
+    GUI->>FS: start watching dir for .rsl/.trlc/.trlc.md changes
 
     opt User picks another directory later
         User->>GUI: Ctrl+O / File › Open…
@@ -67,7 +67,7 @@ sequenceDiagram
     GUI->>SM: Source_Manager(mh)
     GUI->>SM: register_directory(dir)
     SM->>FS: walk dir recursively
-    FS-->>SM: .rsl and .trlc paths
+    FS-->>SM: .rsl, .trlc and .trlc.md paths
     Note over SM,FS: Discover_Files: any depth, any layout<br/>Read_Only: files are only read
 
     GUI->>SM: process()
@@ -101,7 +101,7 @@ sequenceDiagram
 
 ## 3. Reload project and prompt to reload on change
 
-Covers `Reload` and `Prompt_Reload_On_Change`. A change on disk starts the
+Covers `Reload`, `Prompt_Reload_On_Change` and `Keep_State_On_Reload`. A change on disk starts the
 prompt. The GUI never reloads on its own.
 
 The prompt is a reload button that stays visible while the view is stale. It
@@ -114,7 +114,7 @@ sequenceDiagram
     participant GUI as TRLC GUI
     participant FS as File system
 
-    FS--)GUI: .rsl/.trlc file added, changed or deleted
+    FS--)GUI: .rsl/.trlc/.trlc.md file added, changed or deleted
     GUI->>GUI: mark the view stale
     GUI-->>User: show "Files changed on disk" with a Reload button
     Note right of GUI: Prompt_Reload_On_Change:<br/>the view stays unchanged until the user reloads
@@ -133,7 +133,8 @@ sequenceDiagram
 
     GUI->>GUI: remember the selected record and search text
     GUI->>GUI: Load and check files(dir) [diagram 2]
-    GUI->>GUI: restore the selection if the record still exists
+    GUI->>GUI: restore the search text, and the selection if a record<br/>with the same fully qualified name still exists
+    Note right of GUI: Keep_State_On_Reload
     GUI->>GUI: clear the stale mark
     GUI-->>User: hide the Reload button
 ```
@@ -141,7 +142,7 @@ sequenceDiagram
 ## 4. Browse records, view details and follow a reference
 
 Covers `Record_List`, `Diagnostic_Counts_In_List`, `Record_Details`,
-`Follow_References` and `Keyboard_Navigation`.
+`Follow_References`, `Unresolved_References` and `Keyboard_Navigation`.
 
 ```mermaid
 sequenceDiagram
@@ -162,7 +163,8 @@ sequenceDiagram
             GUI-->>User: details of the referenced record
             Note right of GUI: Follow_References
         else reference could not be resolved
-            GUI-->>User: reference shown as unresolved,<br/>nothing is selected
+            GUI-->>User: referenced name marked as unresolved,<br/>cannot be followed, selection unchanged
+            Note right of GUI: Unresolved_References
         end
     end
 ```
@@ -211,7 +213,9 @@ sequenceDiagram
 
     User->>GUI: select a diagnostic
     alt diagnostic belongs to a record
-        GUI->>GUI: clear the search if it hides the record
+        opt the search hides the record
+            GUI->>GUI: clear the search
+        end
         GUI->>GUI: select the record in the list
         GUI-->>User: details of that record
         Note right of GUI: Jump_To_Diagnostic
@@ -226,23 +230,20 @@ sequenceDiagram
 |---|---|
 | 1. Open project directory | `Select_Directory`, `Directory_Argument`, `Default_To_Current_Directory`, `Standard_Shortcuts` |
 | 2. Load and check files | `Discover_Files`, `Use_TRLC_API`, `Partial_Results`, `Checks_Not_Run`, `Record_Checks_Stopped`, `Read_Only` |
-| 3. Reload and prompt | `Reload`, `Prompt_Reload_On_Change`, `Standard_Shortcuts` |
-| 4. Browse, details, follow | `Record_List`, `Diagnostic_Counts_In_List`, `Record_Details`, `Follow_References`, `Keyboard_Navigation`, `Standard_Shortcuts` |
+| 3. Reload and prompt | `Reload`, `Prompt_Reload_On_Change`, `Keep_State_On_Reload`, `Standard_Shortcuts` |
+| 4. Browse, details, follow | `Record_List`, `Diagnostic_Counts_In_List`, `Record_Details`, `Follow_References`, `Unresolved_References`, `Keyboard_Navigation`, `Standard_Shortcuts` |
 | 5. Search | `Search`, `Standard_Shortcuts` |
 | 6. Diagnostics | `Show_Diagnostics`, `Unattached_Diagnostics`, `Checks_Not_Run`, `Jump_To_Diagnostic` |
 
-## Open questions found while drawing
+## Decisions made while drawing
 
-These behaviours are in the diagrams but are not yet stated by any
-requirement:
+Drawing the diagrams needed some behaviour that no requirement stated yet.
+Each such gap has been resolved by a requirement:
 
-1. **Selection after reload** (diagram 3): the diagram keeps the selected
-   record and search text across a reload. No requirement says so.
-2. **Unresolved references** (diagram 4): how a reference to a record that
-   failed to load is displayed.
-3. **Jump while filtered** (diagram 6): the diagram clears the search when it
-   hides the target record. The alternative is to leave the search and not
-   jump.
-4. **Markdown files**: `register_directory` also registers TRLC Markdown
-   files, but `Discover_Files` only names `.rsl` and `.trlc`. Decide whether
-   to include them or exclude them.
+| Question | Decision | Requirement |
+|---|---|---|
+| Keep the selection and search after a reload? | Keep both. The selection is kept only if a record with the same fully qualified name still exists. | `Keep_State_On_Reload` |
+| What if the user declines the reload prompt? | The user can't decline it. The Reload button stays visible until the user reloads. | `Prompt_Reload_On_Change` |
+| How is an unresolved reference shown? | As the referenced name, marked as unresolved, and it can't be followed. | `Unresolved_References` |
+| Jump to a record that the search hides? | Clear the search, then select the record. | `Jump_To_Diagnostic` |
+| Load TRLC Markdown files? | Yes. Load `.trlc.md` files like the trlc command-line tool does. | `Discover_Files` |

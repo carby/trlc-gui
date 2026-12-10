@@ -25,9 +25,10 @@ section "Loading a project" {
   }
 
   Requirement Discover_Files {
-    description = "The application shall find all .rsl and .trlc files in the chosen directory and its subdirectories at any depth, without assuming a particular folder name or layout."
+    description = "The application shall find all .rsl, .trlc and .trlc.md files in the chosen directory and its subdirectories at any depth, without assuming a particular folder name or layout."
     kind        = Kind.Functional
     priority    = Priority.Must
+    rationale   = "These are the files the trlc command-line tool loads from a directory, so the GUI shows the same records."
     derived_from = [Select_Directory]
   }
 
@@ -39,11 +40,19 @@ section "Loading a project" {
   }
 
   Requirement Prompt_Reload_On_Change {
-    description = "When a .rsl or .trlc file in the loaded directory is added, changed or deleted on disk, the application shall show a reload button that stays visible until the user reloads, shall not let the user dismiss it, and shall not reload until the user asks."
+    description = "When a .rsl, .trlc or .trlc.md file in the loaded directory is added, changed or deleted on disk, the application shall show a reload button that stays visible until the user reloads, shall not let the user dismiss it, and shall not reload until the user asks."
     kind        = Kind.Functional
     priority    = Priority.Should
     rationale   = "Keeps the view from silently going stale while files are edited elsewhere, without resetting the user's selection or scroll position unexpectedly. The button cannot be dismissed, so a stale view always looks stale."
     derived_from = [Reload, Discover_Files]
+  }
+
+  Requirement Keep_State_On_Reload {
+    description = "When the project is reloaded, the application shall keep the search text, and shall keep the selected record selected if a record with the same fully qualified name still exists."
+    kind        = Kind.Functional
+    priority    = Priority.Should
+    rationale   = "Reloads happen often while editing, and losing the user's place each time would make them disruptive."
+    derived_from = [Reload, Search, Record_Details]
   }
 }
 
@@ -69,6 +78,14 @@ section "Showing requirements" {
     priority    = Priority.Should
     rationale   = "Tracing links such as derived_from is the main reason to browse requirements."
     derived_from = [Record_Details]
+  }
+
+  Requirement Unresolved_References {
+    description = "When a reference in the selected record could not be resolved, the application shall show the referenced name marked as unresolved, and shall not let the user follow it."
+    kind        = Kind.Functional
+    priority    = Priority.Should
+    rationale   = "References to records that failed to load are common while a project has errors, and the user still needs to see what the record points to."
+    derived_from = [Follow_References, Partial_Results]
   }
 
   Requirement Search {
@@ -121,7 +138,7 @@ section "Diagnostics" {
   }
 
   Requirement Jump_To_Diagnostic {
-    description = "When the user selects a diagnostic that belongs to a record, the application shall select that record."
+    description = "When the user selects a diagnostic that belongs to a record, the application shall select that record, and shall first clear the search if the search hides that record."
     kind        = Kind.Functional
     priority    = Priority.Could
     rationale   = "Saves searching for the record a warning is about."

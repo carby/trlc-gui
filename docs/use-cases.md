@@ -48,11 +48,11 @@ flowchart LR
 |---|---|
 | Open project directory | `Select_Directory`, `Directory_Argument`, `Default_To_Current_Directory` |
 | Load and check files | `Discover_Files`, `Use_TRLC_API`, `Partial_Results` |
-| Reload project | `Reload` |
+| Reload project | `Reload`, `Keep_State_On_Reload` |
 | Prompt to reload on change | `Prompt_Reload_On_Change` |
 | Browse records | `Record_List`, `Diagnostic_Counts_In_List`, `Record_Checks_Stopped` |
 | View record details | `Record_Details` |
-| Follow reference | `Follow_References` |
+| Follow reference | `Follow_References`, `Unresolved_References` |
 | Search records | `Search` |
 | Review diagnostics | `Show_Diagnostics`, `Unattached_Diagnostics`, `Partial_Results`, `Checks_Not_Run` |
 | Jump to record from diagnostic | `Jump_To_Diagnostic` |
