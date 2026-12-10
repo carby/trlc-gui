@@ -49,12 +49,18 @@ sequenceDiagram
 ## 2. Load and check files
 
 Covers `Discover_Files`, `Use_TRLC_API`, `Partial_Results`, `Checks_Not_Run`,
-`Record_Checks_Stopped` and `Read_Only`. Included by *Open project directory*
+`Record_Checks_Stopped`, `Read_Only` and `Contain_TRLC_Failures`. Included by *Open project directory*
 and *Reload project*.
 
 `Source_Manager.process()` returns `None` as soon as any error occurs, so the
 GUI must not depend on its return value. It reads the records from
 `sm.stab`, which holds everything that was parsed before the error.
+
+trlc reports its own internal errors by calling `sys.exit(1)`, and it uses
+`assert` statements. So the GUI calls `process()` inside a handler that
+catches every `BaseException`, including `SystemExit` and `AssertionError`.
+`except Exception` would miss `SystemExit`, and a trlc bug would then close
+the GUI without a trace.
 
 ```mermaid
 sequenceDiagram
@@ -79,7 +85,14 @@ sequenceDiagram
             Note over SM: trlc recovers and goes on<br/>where it can
         end
     end
-    SM-->>GUI: symbol table, or None if there were errors
+    alt process() returns
+        SM-->>GUI: symbol table, or None if there were errors
+    else trlc fails unexpectedly
+        SM--)GUI: raises SystemExit, AssertionError or another exception
+        GUI->>GUI: add an "internal TRLC error" diagnostic
+        GUI->>GUI: print the stack trace to stderr
+        Note right of GUI: Contain_TRLC_Failures:<br/>the GUI keeps running
+    end
 
     GUI->>SM: read sm.stab
     SM-->>GUI: packages, sections, records parsed so far
@@ -224,16 +237,49 @@ sequenceDiagram
     end
 ```
 
+## 7. Errors in the GUI itself
+
+Covers `Errors_To_Stderr`, `Fatal_Crash_Trace` and `Debug_Option`. Failures
+inside trlc never get here: diagram 2 contains them.
+
+Everything goes to stderr. That's the terminal the user started `trlc-gui`
+from, or the systemd journal when a desktop session started it. Python already
+prints the stack trace of an uncaught exception, so the only setup is turning
+on `faulthandler`, for crashes in native code that Python never sees.
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant GUI as TRLC GUI
+    participant Err as stderr
+
+    User->>GUI: trlc-gui [--debug] [DIR]
+    GUI->>GUI: faulthandler.enable()
+    opt --debug
+        GUI->>Err: detailed log messages from now on
+        Note right of GUI: Debug_Option
+    end
+
+    alt unexpected exception while handling an event
+        GUI->>Err: stack trace
+        Note right of GUI: Errors_To_Stderr:<br/>the GUI keeps running
+    else fatal signal, such as a segmentation fault
+        GUI--)Err: faulthandler prints the stack trace of every thread
+        Note right of GUI: Fatal_Crash_Trace:<br/>the process ends
+    end
+```
+
 ## Traceability
 
 | Diagram | Requirements |
 |---|---|
 | 1. Open project directory | `Select_Directory`, `Directory_Argument`, `Default_To_Current_Directory`, `Standard_Shortcuts` |
-| 2. Load and check files | `Discover_Files`, `Use_TRLC_API`, `Partial_Results`, `Checks_Not_Run`, `Record_Checks_Stopped`, `Read_Only` |
+| 2. Load and check files | `Discover_Files`, `Use_TRLC_API`, `Partial_Results`, `Checks_Not_Run`, `Record_Checks_Stopped`, `Read_Only`, `Contain_TRLC_Failures` |
 | 3. Reload and prompt | `Reload`, `Prompt_Reload_On_Change`, `Keep_State_On_Reload`, `Standard_Shortcuts` |
 | 4. Browse, details, follow | `Record_List`, `Diagnostic_Counts_In_List`, `Record_Details`, `Follow_References`, `Unresolved_References`, `Keyboard_Navigation`, `Standard_Shortcuts` |
 | 5. Search | `Search`, `Standard_Shortcuts` |
 | 6. Diagnostics | `Show_Diagnostics`, `Unattached_Diagnostics`, `Checks_Not_Run`, `Jump_To_Diagnostic` |
+| 7. Errors in the GUI | `Errors_To_Stderr`, `Fatal_Crash_Trace`, `Debug_Option` |
 
 ## Decisions made while drawing
 

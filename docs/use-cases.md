@@ -62,7 +62,13 @@ drawn in the diagram:
 
 - **Keyboard use:** `Keyboard_Navigation`, `Standard_Shortcuts` (every use case
   can be started from the keyboard, for example F5 for *Reload project*).
-- **Constraints:** `Read_Only`, `Python_Project`.
+- **Constraints:** `Read_Only`, `Python_Project`, `Command_Line_Launch`.
+- **Command line:** `Command_Line_Options` (`--help` and `--version` exit before
+  any use case starts).
+- **Error handling:** `Contain_TRLC_Failures`, `Errors_To_Stderr`,
+  `Fatal_Crash_Trace`, `Debug_Option`. Errors can happen
+  during any use case. See diagrams 2 and 7 in
+  [`sequence-diagrams.md`](sequence-diagrams.md).
 
 See [`sequence-diagrams.md`](sequence-diagrams.md) for how these use cases play
 out over time.

@@ -153,6 +153,41 @@ section "Diagnostics" {
   }
 }
 
+section "Error handling" {
+
+  Requirement Contain_TRLC_Failures {
+    description = "If the trlc package fails unexpectedly while loading or checking files, including by raising an exception or by trying to exit the process, the application shall keep running, show what was loaded before the failure, report the failure as an internal TRLC error in the diagnostics, and print its stack trace to standard error."
+    kind        = Kind.Functional
+    priority    = Priority.Must
+    rationale   = "trlc reports its own internal errors by calling sys.exit, after sending the message to the GUI's message handler rather than to standard error, and it uses assert statements. A trlc bug would otherwise close the GUI with no message anywhere."
+    derived_from = [Partial_Results, Use_TRLC_API]
+  }
+
+  Requirement Errors_To_Stderr {
+    description = "The application shall print the stack trace of every unexpected error in its own code to standard error, and shall keep running if the error happened while handling an event."
+    kind        = Kind.Functional
+    priority    = Priority.Must
+    rationale   = "The application is started from a terminal, so standard error is where the user looks, and desktop sessions that start it under systemd send it to the journal. Continuing is the GUI toolkit's default and is safe because the application never modifies files."
+    derived_from = [Command_Line_Launch, Read_Only]
+  }
+
+  Requirement Fatal_Crash_Trace {
+    description = "If the process is stopped by a fatal signal such as a segmentation fault, the application shall print the Python stack trace of every thread to standard error."
+    kind        = Kind.Functional
+    priority    = Priority.Should
+    rationale   = "Crashes inside the native GUI toolkit bypass Python's exception handling and would otherwise print nothing."
+    derived_from = [Errors_To_Stderr]
+  }
+
+  Requirement Debug_Option {
+    description = "The trlc-gui command shall accept a --debug option that prints detailed log messages to standard error, including the files and records each load found, how long it took, and the location and kind of each diagnostic."
+    kind        = Kind.Functional
+    priority    = Priority.Could
+    rationale   = "Helps diagnose problems that do not crash the application, such as missing records or a slow load."
+    derived_from = [Command_Line_Options, Errors_To_Stderr]
+  }
+}
+
 section "Keyboard use" {
 
   Requirement Keyboard_Navigation {
@@ -190,5 +225,21 @@ section "Constraints" {
     description = "The application shall be a Python 3.11 project whose dependencies are managed with uv."
     kind        = Kind.Constraint
     priority    = Priority.Must
+  }
+
+  Requirement Command_Line_Launch {
+    description = "Installing the application shall provide a trlc-gui command that a user can run from a terminal in any directory, without activating a virtual environment or naming a Python interpreter."
+    kind        = Kind.Constraint
+    priority    = Priority.Must
+    rationale   = "The application is distributed as a Python package rather than a compiled binary, but it should start like any other installed program."
+    derived_from = [Python_Project]
+  }
+
+  Requirement Command_Line_Options {
+    description = "The trlc-gui command shall print usage with --help and the versions of trlc-gui and trlc with --version, and shall exit without opening a window in both cases."
+    kind        = Kind.Functional
+    priority    = Priority.Should
+    rationale   = "Lets users check what is installed, and gives the versions to include in bug reports."
+    derived_from = [Command_Line_Launch]
   }
 }
