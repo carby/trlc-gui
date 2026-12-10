@@ -5,17 +5,20 @@ Mermaid has no dedicated use case diagram type, so this uses a flowchart with
 UML conventions: circles are actors, rounded boxes are use cases, the box is
 the system boundary, and dashed arrows are `«include»` / `«extend»` relations.
 
+The User is the only actor. The trlc package is not drawn as an actor,
+because it runs inside the application (`Use_TRLC_API`). The file system is
+not drawn either: it doesn't start anything. The GUI notices changes itself
+by checking the files regularly.
+
 ```mermaid
 flowchart LR
     user((User))
-    disk((File system))
-    trlc((trlc library))
 
     subgraph gui [TRLC GUI]
         direction TB
         open([Open project directory])
         reload([Reload project])
-        prompt([Prompt to reload on change])
+        prompt([See that files changed on disk])
         load([Load and check files])
         browse([Browse records])
         details([View record details])
@@ -27,29 +30,30 @@ flowchart LR
 
     user --- open
     user --- reload
+    user --- prompt
     user --- browse
     user --- details
     user --- search
     user --- diags
-    disk --- prompt
 
     open -. "«include»" .-> load
     reload -. "«include»" .-> load
-    load --- trlc
-    prompt -. "«extend»" .-> reload
     follow -. "«extend»" .-> details
     search -. "«extend»" .-> browse
     jump -. "«extend»" .-> diags
 ```
+
+*See that files changed on disk* is the Reload button that stays visible
+while the view is stale. The user starts *Reload project* from it, or with F5.
 
 ## Traceability
 
 | Use case | Requirements |
 |---|---|
 | Open project directory | `Select_Directory`, `Directory_Argument`, `Default_To_Current_Directory` |
-| Load and check files | `Discover_Files`, `Use_TRLC_API`, `Partial_Results` |
+| Load and check files | `Discover_Files`, `Unreadable_Files`, `Use_TRLC_API`, `Partial_Results`, `Responsive_While_Loading`, `Latest_Load_Wins` |
 | Reload project | `Reload`, `Keep_State_On_Reload` |
-| Prompt to reload on change | `Prompt_Reload_On_Change` |
+| See that files changed on disk | `Prompt_Reload_On_Change` |
 | Browse records | `Record_List`, `Diagnostic_Counts_In_List`, `Record_Checks_Stopped` |
 | View record details | `Record_Details` |
 | Follow reference | `Follow_References`, `Unresolved_References` |

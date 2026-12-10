@@ -1,168 +1,214 @@
 # TRLC GUI sequence diagrams
 
 These diagrams show the use cases in [`use-cases.md`](use-cases.md) as
-interactions over time. The GUI is still drawn as one lifeline, because its
-internal structure has not been designed yet. The `trlc` lifeline uses the
-real API of the `trlc` package (`Use_TRLC_API`):
-
-- `Source_Manager` finds, parses and checks the files.
-- `Message_Handler` receives every diagnostic through `emit()`. The GUI
-  passes in a subclass that collects diagnostics instead of printing them.
+interactions over time. Diagrams 1 and 3–7 show what the user sees, so they
+draw the GUI as one "TRLC GUI" lifeline. Diagrams 2 and 8 show how loading
+works inside, so they use the classes from
+[`class-diagrams.md`](class-diagrams.md). Diagram 2 also uses the real API of
+the `trlc` package (`Use_TRLC_API`).
 
 Each diagram lists the requirements it covers. Notes in the diagrams mark the
-points where a requirement constrains the behaviour.
+points where a requirement constrains the behaviour. Solid arrows are calls
+or output that nothing asked for. Dashed arrows are replies.
 
 ## 1. Open project directory
 
-Covers `Default_To_Current_Directory`, `Directory_Argument` and
-`Select_Directory`. All three paths end in *Load and check files*
-(diagram 2).
+Covers `Default_To_Current_Directory`, `Directory_Argument`,
+`Select_Directory` and `Standard_Shortcuts`. All three paths end in a
+background load (diagram 8), which runs *Load and check files* (diagram 2).
 
 ```mermaid
 sequenceDiagram
     actor User
     participant GUI as TRLC GUI
-    participant FS as File system
 
     alt Started with a directory argument
         User->>GUI: trlc-gui DIR
         Note right of GUI: Directory_Argument
     else Started without an argument
         User->>GUI: trlc-gui
-        GUI->>FS: get current working directory
-        FS-->>GUI: cwd
+        GUI->>GUI: use the current working directory
         Note right of GUI: Default_To_Current_Directory:<br/>no dialog is shown
     end
-    GUI->>GUI: Load and check files(dir) [diagram 2]
-    GUI->>FS: start watching dir for .rsl/.trlc/.trlc.md changes
+    GUI->>GUI: load in the background(dir) [diagram 8]
 
     opt User picks another directory later
         User->>GUI: Ctrl+O / File › Open…
-        GUI-->>User: directory chooser
+        GUI->>User: directory chooser
         User->>GUI: choose dir
         Note right of GUI: Select_Directory
-        GUI->>GUI: Load and check files(dir) [diagram 2]
-        GUI->>FS: watch new dir instead of the old one
+        GUI->>GUI: load in the background(dir) [diagram 8]
+        Note right of GUI: the file watcher switches<br/>to the new directory when<br/>the load starts
     end
 ```
 
 ## 2. Load and check files
 
-Covers `Discover_Files`, `Use_TRLC_API`, `Partial_Results`, `Checks_Not_Run`,
-`Record_Checks_Stopped`, `Read_Only` and `Contain_TRLC_Failures`. Included by *Open project directory*
-and *Reload project*.
+Covers `Discover_Files`, `Unreadable_Files`, `Use_TRLC_API`,
+`Partial_Results`, `Checks_Not_Run`, `Record_Checks_Stopped`, `Read_Only` and
+`Contain_TRLC_Failures`. Included by *Open project directory* and *Reload
+project*. It runs on the load thread (diagram 8).
 
-`Source_Manager.process()` returns `None` as soon as any error occurs, so the
-GUI must not depend on its return value. It reads the records from
-`sm.stab`, which holds everything that was parsed before the error.
+**Finding the files.** The GUI finds the files itself with
+`discover_files()`, and registers each one with `register_file()`. trlc's own
+`register_directory()` gives up on the first file it can't read:
+- it asserts that the directory exists;
+- it opens each file outside any `try`.
 
-trlc reports its own internal errors by calling `sys.exit(1)`, and it uses
-`assert` statements. So the GUI calls `process()` inside a handler that
-catches every `BaseException`, including `SystemExit` and `AssertionError`.
-`except Exception` would miss `SystemExit`, and a trlc bug would then close
-the GUI without a trace.
+`discover_files()` follows the same rules as trlc's command-line tool:
+`os.walk` in sorted order, no symlinked directories, `bazel-*` skipped. The
+`FileWatcher` uses the same function, so it watches exactly the files trlc
+loads.
+
+**Error recovery.** With error recovery on (the default), trlc carries on
+after an error and parses as much as it can. `process()` then returns `None`
+at the end. So the GUI ignores the return value and reads the records from
+`sm.stab`, which holds everything that was parsed.
+
+**Unexpected failures.** trlc reports its own internal errors through
+`Message_Handler.ice_loc()`, which ends in `sys.exit(1)`. It also uses
+`assert` statements. The handler overrides `ice_loc()` to raise
+`TrlcInternalError` instead. The loader catches every `BaseException` around
+all of trlc's work, so neither `SystemExit` nor `AssertionError` can escape.
+This runs on a worker thread, which never receives `KeyboardInterrupt`.
 
 ```mermaid
 sequenceDiagram
-    participant GUI as TRLC GUI
-    participant MH as Collecting<br/>Message_Handler
-    participant SM as trlc<br/>Source_Manager
+    participant PL as ProjectLoader
+    participant D as discover_files()
+    participant MH as CollectingMessageHandler
+    participant SM as TrackingSourceManager
     participant FS as File system
 
-    GUI->>MH: create (empty diagnostic list)
-    GUI->>SM: Source_Manager(mh)
-    GUI->>SM: register_directory(dir)
-    SM->>FS: walk dir recursively
-    FS-->>SM: .rsl, .trlc and .trlc.md paths
-    Note over SM,FS: Discover_Files: any depth, any layout<br/>Read_Only: files are only read
+    PL->>D: discover_files(dir)
+    D->>FS: os.walk, sorted, skip bazel-*
+    alt directory missing or unreadable
+        D-->>PL: OSError
+        PL->>PL: ERROR diagnostic naming the directory,<br/>empty project
+        Note right of PL: Unreadable_Files
+    else
+        D-->>PL: .rsl, .trlc and .trlc.md paths
+        Note over D,FS: Discover_Files. Read_Only: files are only read
+    end
 
-    GUI->>SM: process()
-    loop each parse or check message
-        SM->>MH: emit(location, kind, message)
-        MH->>MH: store Diagnostic(file, line, kind, message)
-        opt fatal error
-            MH--)SM: raise TRLC_Error
-            Note over SM: trlc recovers and goes on<br/>where it can
+    PL->>MH: create
+    PL->>SM: TrackingSourceManager(mh)
+
+    critical every trlc call is guarded by except BaseException
+        loop each path
+            PL->>SM: register_file(path)
+            SM->>FS: read file
+            opt file vanished or can't be read
+                SM-->>PL: AssertionError or OSError
+                PL->>PL: ERROR diagnostic "cannot read PATH",<br/>go on with the next file
+                Note right of PL: Unreadable_Files
+            end
         end
-    end
-    alt process() returns
-        SM-->>GUI: symbol table, or None if there were errors
-    else trlc fails unexpectedly
-        SM--)GUI: raises SystemExit, AssertionError or another exception
-        GUI->>GUI: add an "internal TRLC error" diagnostic
-        GUI->>GUI: print the stack trace to stderr
-        Note right of GUI: Contain_TRLC_Failures:<br/>the GUI keeps running
+
+        PL->>SM: process()
+        loop each parse message
+            SM->>MH: emit(location, kind, message, fatal, extrainfo, category)
+            MH->>MH: store Diagnostic
+            Note over SM,MH: if fatal, emit() still raises TRLC_Error,<br/>and trlc recovers where it can
+        end
+
+        opt every earlier phase succeeded
+            SM->>SM: perform_checks(): checks_started = True
+            loop each record
+                SM->>MH: current_record = record's full name
+                SM->>SM: record.perform_checks(mh, stab)
+                SM->>MH: emit(...) for each failed check
+                MH->>MH: store Diagnostic tagged with current_record
+            end
+            Note over SM,MH: Record_Checks_Stopped: a fatal diagnostic<br/>tagged with a record stops its checks
+        end
+        SM-->>PL: symbol table, or None if there were errors
+    option trlc internal error
+        SM->>MH: ice_loc(location, message)
+        MH->>MH: store INTERNAL_ERROR Diagnostic
+        MH-->>PL: raise TrlcInternalError
+        PL->>PL: add the stack trace to that diagnostic,<br/>print it to stderr
+        Note right of PL: Contain_TRLC_Failures
+    option any other exception, e.g. AssertionError
+        SM-->>PL: exception
+        PL->>PL: INTERNAL_ERROR diagnostic with the stack trace,<br/>print it to stderr
+        Note right of PL: Contain_TRLC_Failures
     end
 
-    GUI->>SM: read sm.stab
-    SM-->>GUI: packages, sections, records parsed so far
-    Note right of GUI: Partial_Results: show what exists,<br/>never crash on errors
-
-    GUI->>MH: get diagnostics
-    MH-->>GUI: diagnostics
-    GUI->>GUI: attach each diagnostic to the record whose<br/>location contains it, or mark it as unattached
-
-    alt errors before the checks phase
-        GUI->>GUI: show banner "Checks were not run"<br/>naming the first such error
-        Note right of GUI: Checks_Not_Run
-    else checks ran
-        GUI->>GUI: mark records where a fatal check failed<br/>or a check evaluated to null
-        Note right of GUI: Record_Checks_Stopped
+    PL->>SM: read sm.stab
+    SM-->>PL: packages, sections, records parsed so far
+    loop each record
+        PL->>PL: snapshot into a Record, guarded:<br/>a failure becomes an INTERNAL_ERROR<br/>diagnostic and skips only that record
     end
-    GUI->>GUI: refresh record list and diagnostics view
+    Note right of PL: Partial_Results
+
+    PL->>PL: attach diagnostics: tagged ones to their record,<br/>parse-phase ones by file and line, from the<br/>record's first line to its last field value,<br/>the rest stay unattached
+    PL->>PL: checks_run = checks_started,<br/>checks_skipped_by = first error otherwise
+    Note right of PL: Checks_Not_Run
 ```
 
 ## 3. Reload project and prompt to reload on change
 
-Covers `Reload`, `Prompt_Reload_On_Change` and `Keep_State_On_Reload`. A change on disk starts the
-prompt. The GUI never reloads on its own.
+Covers `Reload`, `Prompt_Reload_On_Change` and `Keep_State_On_Reload`. The
+GUI notices changes by checking the files every second. It never reloads on
+its own.
 
-The prompt is a reload button that stays visible while the view is stale. It
-has no way to be dismissed, so the user always knows that the view is out of
-date. Reloading is the only thing that removes the button.
+The prompt is a Reload button that stays visible while the view is stale.
+There is no way to dismiss it. Only a reload whose files didn't change while
+it ran removes the button.
 
 ```mermaid
 sequenceDiagram
     actor User
     participant GUI as TRLC GUI
-    participant FS as File system
+    participant W as FileWatcher
 
-    FS--)GUI: .rsl/.trlc/.trlc.md file added, changed or deleted
-    GUI->>GUI: mark the view stale
-    GUI-->>User: show "Files changed on disk" with a Reload button
-    Note right of GUI: Prompt_Reload_On_Change:<br/>the view stays unchanged until the user reloads
+    loop every second
+        GUI->>W: poll()
+        W-->>GUI: changed since the last reset?
+    end
+    Note over GUI,W: once a change is seen, changed() stays<br/>true until the next reset(dir)
+
+    GUI->>User: show "Files changed on disk" with a Reload button
+    Note right of GUI: Prompt_Reload_On_Change:<br/>the view stays unchanged<br/>until the user reloads
 
     loop while the view is stale
-        opt more changes on disk
-            FS--)GUI: file added, changed or deleted
-            Note right of GUI: already stale:<br/>the button stays, no new prompt
-        end
         User->>GUI: browse, search, review diagnostics
         Note over User,GUI: the button stays visible,<br/>with no way to dismiss it
     end
 
     User->>GUI: Reload button, or F5
     Note right of GUI: Reload
+    GUI->>GUI: load in the background(dir) [diagram 8]
+    Note over User,GUI: the old project stays usable,<br/>the user can keep browsing
 
-    GUI->>GUI: remember the selected record and search text
-    GUI->>GUI: Load and check files(dir) [diagram 2]
-    GUI->>GUI: restore the search text, and the selection if a record<br/>with the same fully qualified name still exists
+    GUI->>GUI: new project arrives: read the current<br/>selection and search text now
+    GUI->>GUI: swap in the new project, apply the search text,<br/>select the same full name if it still exists
     Note right of GUI: Keep_State_On_Reload
-    GUI->>GUI: clear the stale mark
-    GUI-->>User: hide the Reload button
+
+    GUI->>W: changed()
+    alt a file changed during the load
+        W-->>GUI: true
+        Note right of GUI: the view is stale again,<br/>the button stays
+    else no change
+        W-->>GUI: false
+        GUI->>User: hide the Reload button
+    end
+    Note over GUI,W: a failed or discarded load never<br/>clears the stale state
 ```
 
 ## 4. Browse records, view details and follow a reference
 
 Covers `Record_List`, `Diagnostic_Counts_In_List`, `Record_Details`,
-`Follow_References`, `Unresolved_References` and `Keyboard_Navigation`.
+`Follow_References`, `Unresolved_References`, `Keyboard_Navigation` and
+`Standard_Shortcuts`.
 
 ```mermaid
 sequenceDiagram
     actor User
     participant GUI as TRLC GUI
 
-    GUI-->>User: record tree: package › section › record,<br/>with error/warning counts per record
+    GUI->>User: record tree: package › section › record,<br/>with error/warning counts per record
     Note right of GUI: Record_List, Diagnostic_Counts_In_List
 
     User->>GUI: select record (click or arrow keys)
@@ -170,7 +216,13 @@ sequenceDiagram
     Note right of GUI: Record_Details
 
     opt Follow a reference
-        User->>GUI: click reference, or Enter on it
+        alt with the mouse
+            User->>GUI: click a link
+        else with the keyboard
+            User->>GUI: Tab into the details pane
+            User->>GUI: Tab / Shift+Tab to move between links
+            User->>GUI: Enter on the current link
+        end
         alt referenced record was loaded
             GUI->>GUI: select referenced record in the list
             GUI-->>User: details of the referenced record
@@ -215,7 +267,7 @@ sequenceDiagram
     participant GUI as TRLC GUI
 
     User->>GUI: open diagnostics view
-    GUI-->>User: every error and warning: file, line, message
+    GUI-->>User: every error, warning and lint issue: file, line,<br/>message, lint category, and trlc's explanation
     Note right of GUI: Show_Diagnostics
     GUI-->>User: diagnostics with no record marked "no record"
     Note right of GUI: Unattached_Diagnostics
@@ -262,10 +314,71 @@ sequenceDiagram
 
     alt unexpected exception while handling an event
         GUI->>Err: stack trace
-        Note right of GUI: Errors_To_Stderr:<br/>the GUI keeps running
+        Note right of GUI: Errors_To_Stderr: the GUI keeps running.<br/>Polling callbacks reschedule themselves<br/>before doing any work, so they keep running too
     else fatal signal, such as a segmentation fault
-        GUI--)Err: faulthandler prints the stack trace of every thread
+        GUI->>Err: faulthandler prints the stack trace of every thread
         Note right of GUI: Fatal_Crash_Trace:<br/>the process ends
+    end
+```
+
+## 8. Load in the background
+
+Covers `Responsive_While_Loading`, `Latest_Load_Wins` and `Errors_To_Stderr`.
+Every load runs this way: at startup, on Ctrl+O, and on reload.
+
+How it works:
+- **Thread safety.** Tk is not thread-safe, so the load thread never touches
+  a widget. `BackgroundLoader` passes results through a `queue.Queue`, and
+  `App` polls it with `root.after()`.
+- **Latest wins.** Each load gets a generation number, and results from older
+  generations are dropped. That's how a newer request wins, since a Python
+  thread can't be cancelled.
+- **Quitting.** The thread is a daemon thread, so Ctrl+Q exits even while a
+  load is running.
+- **Superseded loads.** An older load keeps running until it finishes, and it
+  competes with the newest one for the CPU. That's accepted, because loads
+  start only when the user asks for one, and they rarely pile up.
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant App as App<br/>(Tk main thread)
+    participant W as FileWatcher
+    participant BL as BackgroundLoader
+    participant T as Load thread
+
+    User->>App: startup, Ctrl+O, F5 or Reload button
+    App->>W: reset(dir): snapshot the file times now
+    App->>BL: start(dir)
+    BL->>T: start daemon thread(dir, generation + 1)
+    BL-->>App: generation
+    App->>User: show "Loading…", the old project stays usable
+    Note right of App: Responsive_While_Loading
+
+    opt the user asks again before the load finishes
+        User->>App: F5 or Ctrl+O
+        App->>W: reset(dir)
+        App->>BL: start(dir)
+        BL->>T: start another thread(dir, generation + 1)
+        BL-->>App: generation
+        Note right of BL: Latest_Load_Wins:<br/>the older thread keeps running,<br/>its result will be dropped
+    end
+
+    T->>T: ProjectLoader.load(dir) [diagram 2]
+    Note over T: run() catches BaseException and<br/>always puts a LoadResult, with the<br/>project or the error (Errors_To_Stderr)
+    T->>BL: queue.put(LoadResult(generation, project or error))
+
+    loop every 50 ms while busy()
+        App->>BL: poll()
+        BL->>BL: drop results of older generations
+        BL-->>App: None, or the latest LoadResult
+    end
+
+    alt LoadResult has an error
+        App->>User: keep the old project,<br/>show "Loading failed, see the terminal"
+    else LoadResult has a project
+        App->>App: swap in the new project [diagram 3]
+        App->>User: hide "Loading…"
     end
 ```
 
@@ -274,12 +387,13 @@ sequenceDiagram
 | Diagram | Requirements |
 |---|---|
 | 1. Open project directory | `Select_Directory`, `Directory_Argument`, `Default_To_Current_Directory`, `Standard_Shortcuts` |
-| 2. Load and check files | `Discover_Files`, `Use_TRLC_API`, `Partial_Results`, `Checks_Not_Run`, `Record_Checks_Stopped`, `Read_Only`, `Contain_TRLC_Failures` |
-| 3. Reload and prompt | `Reload`, `Prompt_Reload_On_Change`, `Keep_State_On_Reload`, `Standard_Shortcuts` |
+| 2. Load and check files | `Discover_Files`, `Unreadable_Files`, `Use_TRLC_API`, `Partial_Results`, `Checks_Not_Run`, `Record_Checks_Stopped`, `Read_Only`, `Contain_TRLC_Failures` |
+| 3. Reload and prompt | `Reload`, `Prompt_Reload_On_Change`, `Keep_State_On_Reload` |
 | 4. Browse, details, follow | `Record_List`, `Diagnostic_Counts_In_List`, `Record_Details`, `Follow_References`, `Unresolved_References`, `Keyboard_Navigation`, `Standard_Shortcuts` |
 | 5. Search | `Search`, `Standard_Shortcuts` |
 | 6. Diagnostics | `Show_Diagnostics`, `Unattached_Diagnostics`, `Checks_Not_Run`, `Jump_To_Diagnostic` |
 | 7. Errors in the GUI | `Errors_To_Stderr`, `Fatal_Crash_Trace`, `Debug_Option` |
+| 8. Load in the background | `Responsive_While_Loading`, `Latest_Load_Wins`, `Errors_To_Stderr` |
 
 ## Decisions made while drawing
 
@@ -288,8 +402,9 @@ Each such gap has been resolved by a requirement:
 
 | Question | Decision | Requirement |
 |---|---|---|
-| Keep the selection and search after a reload? | Keep both. The selection is kept only if a record with the same fully qualified name still exists. | `Keep_State_On_Reload` |
-| What if the user declines the reload prompt? | The user can't decline it. The Reload button stays visible until the user reloads. | `Prompt_Reload_On_Change` |
+| Keep the selection and search after a reload? | Keep both. They are read when the new project arrives, not when the load starts, so browsing during the load isn't undone. The selection is kept only if a record with the same fully qualified name still exists. | `Keep_State_On_Reload` |
+| What if the user declines the reload prompt? | The user can't decline it. The Reload button stays visible until a reload finishes with no change during it. | `Prompt_Reload_On_Change` |
 | How is an unresolved reference shown? | As the referenced name, marked as unresolved, and it can't be followed. | `Unresolved_References` |
 | Jump to a record that the search hides? | Clear the search, then select the record. | `Jump_To_Diagnostic` |
-| Load TRLC Markdown files? | Yes. Load `.trlc.md` files like the trlc command-line tool does. | `Discover_Files` |
+| Load TRLC Markdown files? | Yes. Load `.trlc.md` files like the trlc command-line tool does, and skip `bazel-*` directories like it does. | `Discover_Files` |
+| What if a file or the directory can't be read? | Report an error diagnostic naming the path, and load everything else. | `Unreadable_Files` |
