@@ -448,6 +448,7 @@ classDiagram
         -requested: Path | None
         -current: str | None
         -stale: bool
+        +__init__(root, loader, watcher)
         +run(directory)
         +load(directory)
         +reload()
@@ -533,7 +534,9 @@ classDiagram
     for `--debug` (`Debug_Option`);
   - starts `App` with `DIR` or the current directory (`Directory_Argument`,
     `Default_To_Current_Directory`);
-  - creates the `Tk` root and passes it to `App`. If `Tk()` raises
+  - creates the `Tk` root, a `BackgroundLoader` and a `FileWatcher`, and
+    passes all three to `App`. UI tests pass fakes for the loader and the
+    watcher instead (see the [test plan](test-plan.md)). If `Tk()` raises
     `TclError`, for example when there's no display, it prints only the
     message and returns 1.
 
@@ -657,7 +660,7 @@ classDiagram
 | `Record_Details` | `Record`, `Field`, `FieldValue`, `DetailsPane` |
 | `Follow_References` | `ReferenceValue`, `MarkupValue`, `DetailsPane`, `App.on_follow`, `App.show_record` |
 | `Unresolved_References` | `ReferenceValue.resolved`, `DetailsPane` |
-| `Search` | `SearchBar`, `Project.search` |
+| `Search` | `SearchBar`, `Project.search` (case-insensitive) |
 | `Show_Diagnostics` | `CollectingMessageHandler`, `Diagnostic`, `DiagnosticsPane` |
 | `Diagnostic_Counts_In_List` | `Project.counts`, `RecordTree` |
 | `Unattached_Diagnostics` | `ProjectLoader.attach`, `Project.unattached` |
@@ -673,6 +676,7 @@ classDiagram
 | `Use_TRLC_API` | `TrackingSourceManager`, `CollectingMessageHandler` |
 | `Read_Only` | No class opens a project file for writing, and trlc only reads. |
 | `Tkinter_GUI`, `Minimal_Dependencies`, `Python_Project`, `Python_With_Tk` | The whole design: Tkinter and the standard library only. |
+| `Supported_Platforms` | The whole design: POSIX paths, `os.scandir`, `faulthandler` on Linux. |
 
 ## Decided
 

@@ -56,10 +56,10 @@ section "Loading a project" {
   }
 
   Requirement Responsive_While_Loading {
-    description = "While a project is loading, the application shall stay responsive, show that it is loading, and keep showing the previously loaded project until the new one is ready."
+    description = "While a project is loading, the application shall stay responsive, handling user input within 100 ms, show that it is loading, and keep showing the previously loaded project until the new one is ready."
     kind        = Kind.Functional
     priority    = Priority.Should
-    rationale   = "Large projects can take seconds to load and check, and the user should be able to keep reading the old view in the meantime."
+    rationale   = "Large projects can take seconds to load and check, and the user should be able to keep reading the old view in the meantime. 100 ms is about where a delay starts to feel sluggish, and a number makes the requirement testable."
     derived_from = [Reload, Select_Directory]
   }
 
@@ -121,7 +121,7 @@ section "Showing requirements" {
   }
 
   Requirement Search {
-    description = "The application shall filter the record list to records whose name or field values contain text the user types, and shall keep showing the details of the selected record when the filter hides it."
+    description = "The application shall filter the record list to records whose name or field values contain text the user types, ignoring case, and shall keep showing the details of the selected record when the filter hides it."
     kind        = Kind.Functional
     priority    = Priority.Could
     rationale   = "Useful once a project has more than a few dozen records. Refining a search should not make the user lose the record they are reading."
@@ -273,6 +273,14 @@ section "Constraints" {
     priority    = Priority.Must
     rationale   = "Tkinter is part of the Python standard library, so it adds no dependency. Its tree view and text widget cover the record list and the details with clickable references. Qt was rejected for its install size, and a terminal UI for not being a windowed GUI."
     derived_from = [Minimal_Dependencies]
+  }
+
+  Requirement Supported_Platforms {
+    description = "The application shall run on Linux, including Linux under WSL on Windows."
+    kind        = Kind.Constraint
+    priority    = Priority.Must
+    rationale   = "These are the platforms in use. Native Windows and macOS are not supported until a requirement adds them, so tests and paths only need to cover Linux."
+    derived_from = [Python_Project]
   }
 
   Requirement Python_With_Tk {

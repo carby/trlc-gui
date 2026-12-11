@@ -1,0 +1,333 @@
+# TRLC GUI test plan
+
+This plan says what to test, how, at which level, and when testing is done.
+Its structure is borrowed from ISO/IEC/IEEE 29119-3, and the test design
+techniques are the ones in the ISTQB Foundation syllabus. Most test
+conditions come straight from the design: each diagram type in `docs/`
+feeds one technique.
+
+Status: **accepted**. The [decisions](#9-decisions) at the end were settled
+on 2026-12-11.
+
+## 1. Scope
+
+**In scope**
+- Every requirement in [`requirements/gui.trlc`](../requirements/gui.trlc).
+- The design decisions in the diagram documents, where they go beyond a
+  requirement, such as the record range rule or the watcher's states.
+- How trlc-gui uses trlc: the copied checks loop, catching `ice_loc`, and
+  the snapshot of every kind of value.
+
+**Out of scope**
+- trlc itself. Its parser and checks are tested upstream. Tests here only
+  check that the GUI passes on what trlc reports.
+- Tkinter and Tk themselves.
+- Platforms other than Linux and WSL (`Supported_Platforms`).
+
+## 2. Test levels
+
+| Level | What | Display | Tools |
+|---|---|---|---|
+| **Static** | Import rules, no write-mode file access, packaging metadata | No | pytest with `ast` |
+| **Unit** | `project`, `discovery`, `watcher`, `background`, each alone | No | pytest |
+| **Integration** | `loader` against the real trlc package, with the projects in `tests/projects/` | No | pytest |
+| **UI** | `App` and the views, with a fake loader and watcher | Yes | pytest, a real `Tk` root, `event_generate()` |
+| **System** | The installed `trlc-gui` command, run as a subprocess | Yes, except for `--help`, `--version` and the no-display case | pytest, `subprocess` |
+| **Manual** | Short checklists for what automation can't judge well: the real directory dialog, keyboard-only use, how it looks | Yes | this document |
+
+The pyramid: many unit and integration tests, fewer UI tests, a handful of
+system tests and manual checks. The import rules keep the whole model
+testable without a display, so most tests run anywhere.
+
+**Testability decisions**
+- `App` gets its `BackgroundLoader` and `FileWatcher` through its
+  constructor. UI tests pass fakes that return results on demand, so no
+  test waits on a thread or a timer.
+- UI and system tests are skipped when there's no display. On a machine
+  without one, such as a CI runner, they run under Xvfb (`xvfb-run`).
+- Time-dependent code takes its clock and its sleep as parameters with
+  defaults: the watcher's interval and backoff, and the 50 ms polling. So
+  tests don't sleep.
+
+## 3. Test design techniques
+
+Where each technique applies, and what it is fed from.
+
+| Technique | Applied to | Source |
+|---|---|---|
+| **Requirements-based testing** | Every requirement has at least one test, or another verification method (section 5) | `gui.trlc` |
+| **Equivalence partitioning** | One test per kind of input that's handled the same way | Class diagrams: the `snapshot_value()` table, `DiagnosticKind` mapping |
+| **Boundary value analysis** | The edges of every range and limit | Record ranges, scan interval, backoff cap |
+| **Decision tables** | Rules that combine several conditions | Activity diagram 3 (`attach()`), activity diagram 2 (`ChecksStatus`) |
+| **State transition testing** | Every transition, plus events that must not change the state | State diagrams 1–3 |
+| **Branch coverage** | Every outcome of every decision | Activity diagrams 1–6, checked with coverage.py |
+| **Use case and scenario testing** | End-to-end flows | Use cases, sequence diagrams 1, 3–6 |
+| **Error guessing and fault injection** | Failures nobody specified | The trlc failure modes and file system errors in section 4.4 |
+| **Non-functional testing** (ISO/IEC 25010) | Performance, responsiveness, usability, installability | Section 4.6 |
+
+**Positive and negative tests** run through all of these: every technique
+gives valid inputs, and invalid or failing inputs. The error tests in
+section 4.4 are the negative tests made systematic.
+
+## 4. Test conditions
+
+What to test, per part. Each line becomes one or more test cases.
+
+### 4.1 Model: unit tests
+
+**`discovery`** (equivalence partitioning, boundaries, fault injection)
+- Finds `.rsl`, `.trlc` and `.trlc.md` files at any depth. Ignores other
+  files, such as `.md`, `.trlc.bak` and `trlc` with no dot.
+- Skips `bazel-*` directories at any depth. Doesn't follow symlinked
+  directories. Returns paths in sorted order.
+- Root directory missing, a file instead of a directory, or unreadable:
+  `OSError`.
+- An unreadable subdirectory calls `on_error` once, and the walk returns
+  the other files.
+- `stamp_files()` skips a file deleted after discovery.
+
+**`project`** (equivalence partitioning)
+- `tree()` groups by package and section. `search()` matches the name and
+  every field value kind, ignoring case (`Search`).
+- `counts()` counts the right kinds as errors and as warnings.
+- Everything is immutable: assigning to a field or changing a collection
+  raises.
+
+**`watcher`** (state transitions, boundaries)
+- Every transition of state diagram 2, driven through `watch()` and a fake
+  disk.
+- A file added, deleted, changed in size, or changed in mtime with the same
+  size: each is a difference. A file whose stamps are the same is not.
+- A scan that overlaps `watch()` is thrown away.
+- Backoff: a scan of exactly 10% of the interval doesn't double it, and
+  just over does. The interval stops at 30 s. `watch()` resets it to 1 s.
+- Once `differs` is true, no more scans run.
+
+**`background`** (state transitions)
+- One `LoadResult` per load, always, including when `ProjectLoader.load()`
+  raises (`Errors_To_Stderr`).
+- Three loads started in a row: `poll()` returns only the third result,
+  whatever order they finish in (`Latest_Load_Wins`).
+- `busy()` turns false only after the latest result was returned.
+
+### 4.2 Loader: integration tests with trlc
+
+**Snapshot** (equivalence partitioning): one test per row of the
+`snapshot_value()` table, from the `all_value_kinds` project. References
+inside markup, lists and tuples are kept and resolved.
+
+**Attaching diagnostics** (decision table from activity diagram 3)
+
+| Tagged | Record in project | Has line | In a range | Expected |
+|---|---|---|---|---|
+| yes | yes | – | – | belongs to the record; fatal sets `checks_stopped` |
+| yes | no | – | – | unattached |
+| no | – | no | – | unattached |
+| no | – | yes | yes | belongs to the record |
+| no | – | yes | no | unattached |
+
+**Record ranges** (boundary values): a parse diagnostic on the record's
+first line, its last field value line, the closing brace, the blank line
+after, and the line before the record. A record with no fields. A field
+value from the `.rsl` file, which must not extend the range.
+
+**Checks status** (decision table): `COMPLETE`, `NOT_RUN` caused by a model
+error, a requirement file error and an unresolved reference, `STOPPED` by
+an internal error inside one record's checks, and `NOT_RUN` for a missing
+directory. Each one names the right `checks_skipped_by`.
+
+**Kind mapping** (equivalence partitioning): each trlc `Kind` maps to the
+right `DiagnosticKind`, keeps its lint category and explanation, and is
+counted correctly.
+
+**Pin to trlc**: the copied `perform_checks()` loop matches the installed
+trlc version. If trlc changes, this test fails first.
+
+### 4.3 UI: tests with fake loader and watcher
+
+**State transitions**: every transition in state diagrams 1–3, plus these
+events that must change nothing:
+- `changed()` returns `False` while stale. This can't happen, but the UI
+  must not hide the banner from it.
+- A result from a dropped load.
+- Escape with an empty search.
+- Selecting the row that's already selected.
+
+**Scenarios** from the sequence diagrams:
+- **Open:** the first load from an argument and from the current directory.
+  Ctrl+O with the dialog faked.
+- **Reload:** keeps the search and selection. A deleted record clears the
+  details. A record the search hides stays in the details.
+- **Follow a link:** by click and by Tab, Shift+Tab and Enter. A target the
+  search hides clears the search. An unresolved reference isn't a link.
+- **Jump to a diagnostic:** clears the search if needed. An unattached
+  diagnostic leaves the selection alone.
+- **Shortcuts:** each one in `Standard_Shortcuts`, also with Caps Lock on.
+
+### 4.4 Errors: fault injection
+
+| Fault | How it's injected | Expected |
+|---|---|---|
+| trlc calls `ice_loc()` | patch a trlc function to call it | one `INTERNAL_ERROR` with a stack trace, partial project, stack trace on stderr |
+| trlc raises `AssertionError` or `SystemExit` | patch | as above, and the process keeps running |
+| An exception during one record's checks | patch | `checks = STOPPED`, the records before it keep their diagnostics |
+| A record's snapshot fails | patch `snapshot_value()` for one record | that record is missing, an `INTERNAL_ERROR`, references to it unresolved |
+| A file is unreadable, or vanishes after discovery | `chmod 000`, or delete it in a patched `register_file()` | "cannot read PATH", everything else loaded |
+| A subdirectory is unreadable | `chmod 000` | one error diagnostic, the rest loaded |
+| The project directory is missing | a path that doesn't exist | empty project, one error, `NOT_RUN` |
+| The GUI's own load code raises | patch `ProjectLoader.load()` | "Loading failed", old project kept, stack trace on stderr |
+| An exception in an event handler | a view callback that raises | stack trace on stderr, the GUI keeps running, polling goes on |
+| A fatal signal | a subprocess that sends itself `SIGSEGV` | faulthandler prints every thread's stack trace |
+| No display | a subprocess with `DISPLAY` unset | message on stderr without a stack trace, exit status 1 |
+
+Permission tests are skipped when running as root, where `chmod 000`
+doesn't stop reading.
+
+### 4.5 System tests
+
+- `trlc-gui --help` and `--version` print and exit 0, without a display and
+  without importing tkinter or trlc (`Command_Line_Options`). `--version`
+  shows both versions.
+- An invalid argument exits with status 2.
+- `--debug` logs the files, records, load time and each diagnostic
+  (`Debug_Option`).
+- **Installability** (`Command_Line_Launch`): build the wheel, install it
+  with `uv tool install` into a temporary tool directory, and run
+  `trlc-gui --version` from another directory.
+
+### 4.6 Non-functional tests
+
+| Characteristic (ISO/IEC 25010) | Test |
+|---|---|
+| Performance | Load time of a generated project with 5,000 records, logged by each test run so trends show. No pass/fail limit until one is decided. |
+| Responsiveness (`Responsive_While_Loading`) | During that load, measure the longest gap between Tk timer ticks on the main thread. It must stay under 100 ms. |
+| Robustness (`Read_Only`) | Every integration test project is checksummed before and after the test, including mtimes. Nothing may change. |
+| Usability (`Keyboard_Navigation`) | Manual checklist: do every use case with the keyboard only. |
+| Installability | The system test above. |
+
+### 4.7 Manual checklist
+
+Run before a release, on a real display:
+1. Open a directory with the real Ctrl+O dialog, and cancel it once.
+2. Do every use case without touching the mouse.
+3. Edit a requirement in an editor while the GUI is open: the banner
+   appears, F5 clears it.
+4. Start `trlc-gui` from a desktop launcher, and check that errors reach the
+   journal (`Errors_To_Stderr`).
+5. Look at the window at small and large sizes, and in a dark theme.
+
+## 5. Requirements traceability
+
+Every requirement gets a verification method. The classic set is Test (T),
+Inspection (I), Analysis (A) and Demonstration (D, a manual check).
+
+| Requirement | Method | Level |
+|---|---|---|
+| `Select_Directory` | T, D | UI (dialog faked), manual |
+| `Directory_Argument`, `Default_To_Current_Directory` | T | System, UI |
+| `Discover_Files` | T | Unit |
+| `Unreadable_Files` | T | Unit, integration |
+| `Reload`, `Keep_State_On_Reload`, `Fresh_State_On_Open` | T | UI |
+| `Prompt_Reload_On_Change` | T, D | Unit (watcher), UI, manual |
+| `Responsive_While_Loading` | T | Non-functional |
+| `Latest_Load_Wins` | T | Unit |
+| `Record_List`, `Record_Details`, `Search` | T | Unit (`project`), UI |
+| `Follow_References`, `Unresolved_References` | T | Integration, UI |
+| `Show_Diagnostics`, `Diagnostic_Counts_In_List`, `Unattached_Diagnostics` | T | Integration, UI |
+| `Checks_Not_Run`, `Record_Checks_Stopped`, `Partial_Results` | T | Integration |
+| `Jump_To_Diagnostic` | T | UI |
+| `Contain_TRLC_Failures`, `Errors_To_Stderr`, `Fatal_Crash_Trace` | T | Fault injection |
+| `Debug_Option`, `Command_Line_Options` | T | System |
+| `Keyboard_Navigation` | T, D | UI, manual |
+| `Standard_Shortcuts` | T | UI |
+| `Read_Only` | T, A | Non-functional, static (no write-mode `open`) |
+| `Use_TRLC_API`, `Tkinter_GUI` | A | Static (import rules) |
+| `Minimal_Dependencies` | T, A | Static: the wheel's `Requires-Dist` is only `trlc` |
+| `Python_Project`, `Python_With_Tk` | I | Review of `pyproject.toml` and `.python-version` |
+| `Supported_Platforms` | T, I | All automated tests run on Linux and under WSL |
+| `Command_Line_Launch` | T | System (installability) |
+
+**Tracing with LOBSTER.** BMW's LOBSTER tools can check this table
+automatically:
+- `lobster-trlc` reads the requirements.
+- Each test names what it verifies in a comment, `# lobster-trace:
+  TRLC_GUI.Search`. `lobster-python --activity` collects them from the
+  test functions.
+- The report lists every requirement without a test.
+
+Requirements verified by inspection or analysis get a `# lobster-exclude:`
+justification in the static test that covers them, or a note in the
+LOBSTER configuration. LOBSTER is AGPL-licensed. That's fine for a dev tool
+that is never shipped with trlc-gui.
+
+## 6. Test data
+
+Small projects under `tests/projects/`, each made to trigger one situation.
+Tests copy them to a temporary directory before using them, which is also
+how `Read_Only` is checked.
+
+| Project | Contains |
+|---|---|
+| `minimal` | One `.rsl`, one `.trlc`, two records, one reference |
+| `all_value_kinds` | Every kind of field value: markup with references, arrays, tuples with references, null, negative and decimal numbers, enumerations |
+| `layout` | Nested directories, a `bazel-out` directory, a symlinked directory, unrelated files, a `.trlc.md` file |
+| `parse_errors` | An error in a section header between records, and errors at each record range boundary |
+| `unresolved` | A reference to a record that doesn't exist |
+| `model_error` | An error in the `.rsl`, so the checks don't run |
+| `check_results` | A failing warning, error and fatal check, and a check that evaluates to null |
+| `lint_issues` | `.rsl` problems that trlc's linter reports as issues |
+| `empty` | No requirement files at all |
+
+Generated at test time, not stored: unreadable files and directories, the
+missing directory, and the 5,000-record performance project.
+
+## 7. Tools and environment
+
+- **pytest** runs every level. **coverage.py** measures branch coverage of
+  `src/trlc_gui`.
+- **Xvfb** provides a display for UI and system tests where there is none.
+- **LOBSTER** (`bmw-lobster-tool-trlc`, `bmw-lobster-tool-python`) for the
+  traceability report.
+- All of them are dev-only, in a uv dependency group, so they never become
+  runtime dependencies (`Minimal_Dependencies`):
+
+```toml
+[dependency-groups]
+dev = [
+    "pytest",
+    "coverage",
+    "bmw-lobster-tool-trlc",
+    "bmw-lobster-tool-python",
+]
+```
+
+`uv run pytest` installs and uses the group by default.
+
+## 8. Entry and exit criteria
+
+**Entry**: a component's tests are written with the component, not after
+it. The test data project a test needs exists first.
+
+**Exit**, before a release:
+1. All automated tests pass, on Linux and under WSL, with a display and
+   without one.
+2. The LOBSTER report shows every requirement traced to a test, or
+   justified as inspection or analysis.
+3. Every transition in the state diagrams and every decision outcome in the
+   activity diagrams has a test.
+4. Branch coverage has been reviewed. Every uncovered branch is either
+   tested or explained. There's no fixed percentage, because a number
+   invites tests written to reach it.
+5. The manual checklist has been run.
+
+## 9. Decisions
+
+| # | Question | Decision | Where |
+|---|---|---|---|
+| 1 | Test framework? | pytest, with coverage.py, as dev-only dependencies. | Section 7 |
+| 2 | Use LOBSTER for traceability? | Yes, after a short trial to confirm that `lobster-python --activity` picks up pytest-style test functions. Its docs name unittest, but it selects tests by function name. | Section 5 |
+| 3 | Record each requirement's verification method in TRLC, as a field in `model.rsl`? | Later. The table in section 5 is enough until LOBSTER is set up. | Section 5 |
+| 4 | What does "stay responsive" mean in numbers? | User input is handled within 100 ms during a load. | `Responsive_While_Loading` |
+| 5 | Which platforms? | Linux, including WSL. | New `Supported_Platforms` |
+| 6 | Does `App` get its loader and watcher through its constructor, for fakes in tests? | Yes. It changes no behaviour. | Class diagrams, UI layer |
+| 7 | Is search case-sensitive? | No, it ignores case. | `Search` |

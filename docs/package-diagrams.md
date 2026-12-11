@@ -80,7 +80,7 @@ flowchart TB
   it (`Python_With_Tk`), so it isn't a declared dependency.
 - **Tests aren't shipped.** `tests/` sits next to `src/`, outside the
   wheel. The model tests run without a display. The UI tests are skipped
-  when no display is available. The test framework is chosen later.
+  when no display is available. See the [test plan](test-plan.md).
 
 ## 2. Import dependencies between modules
 
@@ -207,4 +207,4 @@ build-backend = "uv_build"
 | Source layout? | `src/trlc_gui`, with `tests/` outside the wheel. |
 | Build backend? | `uv_build`, uv's own backend. `pyproject.toml` lacked one, so `trlc-gui` couldn't be installed as a command yet. |
 | trlc's `cvc5`? | It's installed and imported, because trlc requires `PyVCG[api]` and imports cvc5 eagerly. Accepted, and added to the upstream wish list. |
-| Test framework? | Not decided here. |
+| Test framework? | Not decided here. See the [test plan](test-plan.md). |

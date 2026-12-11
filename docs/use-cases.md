@@ -67,7 +67,7 @@ drawn in the diagram:
 - **Keyboard use:** `Keyboard_Navigation`, `Standard_Shortcuts` (every use case
   can be started from the keyboard, for example F5 for *Reload project*).
 - **Constraints:** `Read_Only`, `Python_Project`, `Minimal_Dependencies`,
-  `Tkinter_GUI`, `Python_With_Tk`, `Command_Line_Launch`.
+  `Tkinter_GUI`, `Python_With_Tk`, `Command_Line_Launch`, `Supported_Platforms`.
 - **Command line:** `Command_Line_Options` (`--help` and `--version` exit before
   any use case starts).
 - **Error handling:** `Contain_TRLC_Failures`, `Errors_To_Stderr`,
@@ -81,4 +81,4 @@ the control flow inside them, and
 [`component-diagrams.md`](component-diagrams.md) and
 [`package-diagrams.md`](package-diagrams.md) how the code is split up.
 [`state-diagrams.md`](state-diagrams.md) shows what the user can see at any
-moment.
+moment, and [`test-plan.md`](test-plan.md) how all of it is tested.
