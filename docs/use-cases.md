@@ -77,4 +77,5 @@ drawn in the diagram:
 
 See [`sequence-diagrams.md`](sequence-diagrams.md) for how these use cases play
 out over time. [`activity-diagrams.md`](activity-diagrams.md) shows
-the control flow inside them.
+the control flow inside them, and
+[`component-diagrams.md`](component-diagrams.md) how the code is split up.

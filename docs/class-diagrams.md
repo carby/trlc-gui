@@ -20,7 +20,9 @@ The code is split into two layers, and only the UI layer imports Tkinter:
   one controller, `App`.
 
 No widget sees a trlc object, so only the model layer has to change if trlc's
-AST changes.
+AST changes. [`component-diagrams.md`](component-diagrams.md) shows how
+these layers are split into modules, which thread each runs on, and the
+import rules that keep them apart.
 
 ```mermaid
 flowchart LR
@@ -530,8 +532,9 @@ classDiagram
     for `--debug` (`Debug_Option`);
   - starts `App` with `DIR` or the current directory (`Directory_Argument`,
     `Default_To_Current_Directory`);
-  - prints only the message and returns 1 when `Tk()` raises `TclError`,
-    for example when there's no display.
+  - creates the `Tk` root and passes it to `App`. If `Tk()` raises
+    `TclError`, for example when there's no display, it prints only the
+    message and returns 1.
 
   Activity diagram 1 shows the whole flow.
 
