@@ -7,6 +7,9 @@ works inside, so they use the classes from
 [`class-diagrams.md`](class-diagrams.md). Diagram 2 also uses the real API of
 the `trlc` package (`Use_TRLC_API`).
 
+[`activity-diagrams.md`](activity-diagrams.md) shows the branches and loops
+inside these steps.
+
 Each diagram lists the requirements it covers. Notes in the diagrams mark the
 points where a requirement constrains the behaviour. Solid arrows are calls
 or output that nothing asked for. Dashed arrows are replies.
@@ -38,7 +41,7 @@ sequenceDiagram
         User->>GUI: choose dir
         Note right of GUI: Select_Directory
         GUI->>GUI: load in the background(dir) [diagram 8]
-        Note right of GUI: the file watcher switches<br/>to the new directory when<br/>the load starts
+        Note right of GUI: the file watcher switches<br/>to the new directory when<br/>its project is shown
     end
 ```
 
@@ -89,6 +92,13 @@ sequenceDiagram
     else
         D-->>PL: .rsl, .trlc and .trlc.md paths
         Note over D,FS: Discover_Files. Read_Only: files are only read
+        opt a subdirectory can't be read
+            D->>PL: on_error(path, error), the walk goes on
+            PL->>PL: ERROR diagnostic "cannot read PATH"
+            Note right of PL: Unreadable_Files
+        end
+        PL->>FS: stat each path
+        PL->>PL: keep the stamps for Project.stamps,<br/>taken before any file is read
     end
 
     PL->>MH: create
@@ -120,6 +130,7 @@ sequenceDiagram
                 SM->>MH: emit(...) for each failed check
                 MH->>MH: store Diagnostic tagged with current_record
             end
+            SM->>SM: checks_finished = True
             Note over SM,MH: Record_Checks_Stopped: a fatal diagnostic<br/>tagged with a record stops its checks
         end
         SM-->>PL: symbol table, or None if there were errors
@@ -142,16 +153,17 @@ sequenceDiagram
     end
     Note right of PL: Partial_Results
 
-    PL->>PL: attach diagnostics: tagged ones to their record,<br/>parse-phase ones by file and line, from the<br/>record's first line to its last field value,<br/>the rest stay unattached
-    PL->>PL: checks_run = checks_started,<br/>checks_skipped_by = first error otherwise
+    PL->>PL: mark references to records that weren't<br/>snapshotted as unresolved
+    PL->>PL: attach diagnostics: tagged ones to their record if it was snapshotted,<br/>parse-phase ones by file and line, from the<br/>record's first line to its last field value,<br/>the rest stay unattached
+    PL->>PL: checks = COMPLETE if checks_finished,<br/>STOPPED if only checks_started,<br/>NOT_RUN otherwise, with checks_skipped_by
     Note right of PL: Checks_Not_Run
 ```
 
 ## 3. Reload project and prompt to reload on change
 
 Covers `Reload`, `Prompt_Reload_On_Change` and `Keep_State_On_Reload`. The
-GUI notices changes by checking the files every second. It never reloads on
-its own.
+watcher's own thread checks the files, every second by default. The GUI reads
+its result every second. It never reloads on its own.
 
 The prompt is a Reload button that stays visible while the view is stale.
 There is no way to dismiss it. Only a reload whose files didn't change while
@@ -164,10 +176,10 @@ sequenceDiagram
     participant W as FileWatcher
 
     loop every second
-        GUI->>W: poll()
-        W-->>GUI: changed since the last reset?
+        GUI->>W: changed()
+        W-->>GUI: do the files differ from the shown project's stamps?
     end
-    Note over GUI,W: once a change is seen, changed() stays<br/>true until the next reset(dir)
+    Note over GUI,W: the watcher thread does the scanning [activity diagram 6].<br/>Once a difference is seen, changed() stays<br/>true until the next watch()
 
     GUI->>User: show "Files changed on disk" with a Reload button
     Note right of GUI: Prompt_Reload_On_Change:<br/>the view stays unchanged<br/>until the user reloads
@@ -184,17 +196,19 @@ sequenceDiagram
 
     GUI->>GUI: new project arrives: read the current<br/>selection and search text now
     GUI->>GUI: swap in the new project, apply the search text,<br/>select the same full name if it still exists
-    Note right of GUI: Keep_State_On_Reload
+    Note right of GUI: Keep_State_On_Reload: if the search<br/>now hides that record, its details<br/>stay with no row selected
 
-    GUI->>W: changed()
-    alt a file changed during the load
+    GUI->>W: watch(dir, new project's stamps)
+    Note over GUI,W: changed() is None until the watcher<br/>has compared, and the button stays as it is
+    GUI->>W: changed(), every second
+    alt a file changed during or after the load
         W-->>GUI: true
         Note right of GUI: the view is stale again,<br/>the button stays
-    else no change
+    else the files match the new project
         W-->>GUI: false
         GUI->>User: hide the Reload button
     end
-    Note over GUI,W: a failed or discarded load never<br/>clears the stale state
+    Note over GUI,W: a failed or discarded load never calls watch(),<br/>so the stale state is left as it was
 ```
 
 ## 4. Browse records, view details and follow a reference
@@ -224,6 +238,9 @@ sequenceDiagram
             User->>GUI: Enter on the current link
         end
         alt referenced record was loaded
+            opt the search hides the record
+                GUI->>GUI: clear the search
+            end
             GUI->>GUI: select referenced record in the list
             GUI-->>User: details of the referenced record
             Note right of GUI: Follow_References
@@ -333,6 +350,8 @@ How it works:
 - **Latest wins.** Each load gets a generation number, and results from older
   generations are dropped. That's how a newer request wins, since a Python
   thread can't be cancelled.
+- **The watcher isn't involved.** It keeps comparing against the project on
+  screen until `swap_in()` gives it the new project's stamps (diagram 3).
 - **Quitting.** The thread is a daemon thread, so Ctrl+Q exits even while a
   load is running.
 - **Superseded loads.** An older load keeps running until it finishes, and it
@@ -343,12 +362,10 @@ How it works:
 sequenceDiagram
     actor User
     participant App as App<br/>(Tk main thread)
-    participant W as FileWatcher
     participant BL as BackgroundLoader
     participant T as Load thread
 
     User->>App: startup, Ctrl+O, F5 or Reload button
-    App->>W: reset(dir): snapshot the file times now
     App->>BL: start(dir)
     BL->>T: start daemon thread(dir, generation + 1)
     BL-->>App: generation
@@ -357,7 +374,6 @@ sequenceDiagram
 
     opt the user asks again before the load finishes
         User->>App: F5 or Ctrl+O
-        App->>W: reset(dir)
         App->>BL: start(dir)
         BL->>T: start another thread(dir, generation + 1)
         BL-->>App: generation
@@ -408,3 +424,6 @@ Each such gap has been resolved by a requirement:
 | Jump to a record that the search hides? | Clear the search, then select the record. | `Jump_To_Diagnostic` |
 | Load TRLC Markdown files? | Yes. Load `.trlc.md` files like the trlc command-line tool does, and skip `bazel-*` directories like it does. | `Discover_Files` |
 | What if a file or the directory can't be read? | Report an error diagnostic naming the path, and load everything else. | `Unreadable_Files` |
+
+The activity diagrams settled more of these. See their own
+[decisions table](activity-diagrams.md#decisions-made-while-drawing).

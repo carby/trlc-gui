@@ -1,0 +1,17 @@
+# trlc upstream wish list
+
+Gaps in the trlc package that the GUI works around. Each one could become an
+upstream change to [trlc](https://github.com/bmw-software-engineering/trlc),
+and would let the GUI drop its workaround. This is a list to collect them, not
+a plan: nothing here is proposed upstream yet.
+
+| Gap in trlc | GUI workaround | Where |
+|---|---|---|
+| A record has only a start location: the line of its name. There's no end location or closing-brace position. | `ProjectLoader.attach()` estimates each record's range, from its first line to its last field value in the same file. An error on the closing `}` or after the last field shows as "no record". | Class diagrams, "Building the snapshot"; activity diagram 3 |
+| Diagnostics carry a file and line, never the record they're about. | `TrackingSourceManager` copies trlc's `perform_checks()` loop to tag check diagnostics with `current_record`. A unit test pins the copy to the trlc version. | Class diagrams, "Checks phase" |
+| `process()` returns `None` for any error, and doesn't say whether the checks ran, or whether they stopped partway. | `TrackingSourceManager` sets `checks_started` and `checks_finished` itself. | Class diagrams, "Checks phase"; activity diagram 2 |
+| `Message_Handler.ice_loc()` ends with `sys.exit(1)`. | `CollectingMessageHandler.ice_loc()` raises `TrlcInternalError` instead. | `Contain_TRLC_Failures` |
+| Internal errors are also `assert` statements. | Every trlc call is guarded with `except BaseException`. | `Contain_TRLC_Failures` |
+| `register_directory()` asserts that the directory exists, and opens files outside any `try`, so one unreadable file stops the whole load. | `discover_files()` finds the files, and `register_file()` is called once per file. | `Unreadable_Files`, `Discover_Files` |
+| Which files a directory load includes (`.rsl`, `.trlc`, `.trlc.md`, sorted walk, no symlinked directories, `bazel-*` skipped) is fixed inside `register_directory()` and the command-line tool, not offered as a function. | `discover_files()` copies these rules, and the `FileWatcher` uses the same function. | `Discover_Files` |
+| No machine-readable output: `--debug-api-dump` gives values only, without diagnostics or locations. | The GUI uses the Python API directly. | `Use_TRLC_API` |

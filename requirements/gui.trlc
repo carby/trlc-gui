@@ -33,7 +33,7 @@ section "Loading a project" {
   }
 
   Requirement Unreadable_Files {
-    description = "If the project directory or a file in it cannot be read, the application shall report an error diagnostic naming the path, and shall still load every file it can read."
+    description = "If the project directory, a subdirectory or a file in it cannot be read, the application shall report an error diagnostic naming the path, and shall still load every file it can read."
     kind        = Kind.Functional
     priority    = Priority.Must
     rationale   = "A missing directory, a permission problem or a file deleted during a load must not stop the load or crash the application."
@@ -72,11 +72,19 @@ section "Loading a project" {
   }
 
   Requirement Keep_State_On_Reload {
-    description = "When the project is reloaded, the application shall keep the search text, and shall keep the selected record selected if a record with the same fully qualified name still exists."
+    description = "When the project is reloaded, the application shall keep the search text, and shall keep the selected record selected if a record with the same fully qualified name still exists. If the search now hides that record, the application shall keep showing its details."
     kind        = Kind.Functional
     priority    = Priority.Should
-    rationale   = "Reloads happen often while editing, and losing the user's place each time would make them disruptive."
+    rationale   = "Reloads happen often while editing, and losing the user's place each time would make them disruptive. Editing the selected record can make it stop matching the search, and it should not vanish from view because of that."
     derived_from = [Reload, Search, Record_Details]
+  }
+
+  Requirement Fresh_State_On_Open {
+    description = "When the user loads a different directory than the one shown, the application shall clear the search text and the selection once the new project is shown."
+    kind        = Kind.Functional
+    priority    = Priority.Should
+    rationale   = "A search or selection from another project rarely means anything in the new one. Keep_State_On_Reload covers loading the same directory again."
+    derived_from = [Select_Directory, Keep_State_On_Reload]
   }
 }
 
@@ -97,7 +105,7 @@ section "Showing requirements" {
   }
 
   Requirement Follow_References {
-    description = "The application shall let the user open a record that the selected record references by clicking the reference."
+    description = "The application shall let the user open a record that the selected record references by clicking the reference, and shall first clear the search if the search hides that record."
     kind        = Kind.Functional
     priority    = Priority.Should
     rationale   = "Tracing links such as derived_from is the main reason to browse requirements."

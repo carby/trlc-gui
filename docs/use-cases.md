@@ -50,7 +50,7 @@ while the view is stale. The user starts *Reload project* from it, or with F5.
 
 | Use case | Requirements |
 |---|---|
-| Open project directory | `Select_Directory`, `Directory_Argument`, `Default_To_Current_Directory` |
+| Open project directory | `Select_Directory`, `Directory_Argument`, `Default_To_Current_Directory`, `Fresh_State_On_Open` |
 | Load and check files | `Discover_Files`, `Unreadable_Files`, `Use_TRLC_API`, `Partial_Results`, `Responsive_While_Loading`, `Latest_Load_Wins` |
 | Reload project | `Reload`, `Keep_State_On_Reload` |
 | See that files changed on disk | `Prompt_Reload_On_Change` |
@@ -76,4 +76,5 @@ drawn in the diagram:
   [`sequence-diagrams.md`](sequence-diagrams.md).
 
 See [`sequence-diagrams.md`](sequence-diagrams.md) for how these use cases play
-out over time.
+out over time. [`activity-diagrams.md`](activity-diagrams.md) shows
+the control flow inside them.

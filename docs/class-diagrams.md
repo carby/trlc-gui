@@ -1,7 +1,8 @@
 # TRLC GUI class diagrams
 
 These diagrams design the classes behind the "TRLC GUI" lifeline in
-[`sequence-diagrams.md`](sequence-diagrams.md). The design follows these
+[`sequence-diagrams.md`](sequence-diagrams.md). The control flow inside them
+is in [`activity-diagrams.md`](activity-diagrams.md). The design follows these
 constraints: `Use_TRLC_API`, `Tkinter_GUI`, `Minimal_Dependencies` and
 `Read_Only`.
 
@@ -70,6 +71,7 @@ classDiagram
 
     class TrackingSourceManager {
         +checks_started: bool
+        +checks_finished: bool
         +perform_checks() bool
     }
     class CollectingMessageHandler {
@@ -89,7 +91,8 @@ classDiagram
     class discovery {
         <<module>>
         +EXCLUDED_DIRS: Pattern
-        +discover_files(directory) list[Path]
+        +discover_files(directory, on_error) list[Path]
+        +stamp_files(paths) dict[Path, tuple[int, int]]
     }
 
     class ProjectLoader {
@@ -124,13 +127,18 @@ classDiagram
     BackgroundLoader ..> LoadResult : creates
 
     class FileWatcher {
-        -directory: Path
-        -snapshot: dict[Path, tuple[int, int]]
-        -changed_since_reset: bool
-        -interval_ms: int
-        +reset(directory)
-        +poll() bool
-        +changed() bool
+        -directory: Path | None
+        -stamps: Mapping[Path, tuple[int, int]] | None
+        -differs: bool | None
+        -watch_count: int
+        -interval: float
+        -lock: Lock
+        -wake: Event
+        +start()
+        +watch(directory, stamps)
+        +changed() bool | None
+        -run()
+        -scan(directory) dict[Path, tuple[int, int]]
     }
     FileWatcher ..> discovery : uses
 ```
@@ -146,8 +154,9 @@ classDiagram
         +directory: Path
         +records: Mapping[str, Record]
         +diagnostics: tuple[Diagnostic]
-        +checks_run: bool
+        +checks: ChecksStatus
         +checks_skipped_by: Diagnostic | None
+        +stamps: Mapping[Path, tuple[int, int]]
         -counts_by_record: Mapping[str, tuple[int, int]]
         +tree() tuple[PackageNode]
         +search(text) tuple[Record]
@@ -206,6 +215,12 @@ classDiagram
         +record: str | None
         +traceback: str | None
     }
+    class ChecksStatus {
+        <<enumeration>>
+        COMPLETE
+        NOT_RUN
+        STOPPED
+    }
     class DiagnosticKind {
         <<enumeration>>
         ERROR
@@ -230,6 +245,7 @@ classDiagram
     ListValue "1" *-- "*" FieldValue
     TupleValue "1" *-- "*" Field
     Diagnostic --> DiagnosticKind
+    Project --> ChecksStatus
 ```
 
 ### How the model meets the requirements
@@ -241,6 +257,17 @@ classDiagram
   does), and returns the `.rsl`, `.trlc` and `.trlc.md` files
   (`Discover_Files`). `ProjectLoader` and `FileWatcher` both use it, so the
   watcher watches exactly the files trlc loads.
+  - It raises `OSError` if the root directory can't be read.
+  - It calls `on_error(path, error)` for each subdirectory it can't read,
+    and keeps walking. Without that callback, `os.walk` skips such a
+    directory silently. The loader turns each call into an `ERROR`
+    diagnostic, and the watcher ignores them (`Unreadable_Files`).
+- **`discovery.stamp_files()`** returns `(st_mtime_ns, st_size)` for each
+  path, and skips files it can't stat. `ProjectLoader.load()` calls it right
+  after discovery, before any file is read, and keeps the result as
+  `Project.stamps`. So the stamps describe exactly the files the project
+  was read from, and any change made while trlc reads them shows up later
+  as a difference. A directory that can't be read gets empty stamps.
 - **`ProjectLoader.register()`** calls `register_file()` once per path. trlc's
   `register_directory()` asserts that the directory exists and opens files
   outside any `try`, so one unreadable file would stop the whole load.
@@ -290,9 +317,14 @@ classDiagram
   runs the same loop as trlc's own method: every `Record_Object` of every
   `Package` in `stab`. Before each record it sets `mh.current_record`. Two
   things follow:
-  - `checks_run` is exact (`Checks_Not_Run`), because trlc calls
+  - `Project.checks` is exact (`Checks_Not_Run`), because trlc calls
     `perform_checks()` only when every earlier phase succeeded.
-    `checks_skipped_by` is the first error collected before that.
+    `checks_finished` is set after the loop:
+    - `COMPLETE`: the loop finished.
+    - `STOPPED`: the loop started, but an internal error ended it early.
+      `checks_skipped_by` is that internal error.
+    - `NOT_RUN`: the loop never started. `checks_skipped_by` is the first
+      error collected before that.
   - Every diagnostic from the checks phase knows its record. That includes
     errors whose location points into the `.rsl` file, such as
     `null dereference`, division by zero, or a check anchored to a default
@@ -315,7 +347,9 @@ classDiagram
     `.rsl` file, are ignored.
 
   A diagnostic in the same file whose line falls in a record's range belongs
-  to that record. Errors such as "required component missing" point at the
+  to that record. A check-phase diagnostic tagged with a record that isn't in
+  `records` stays unattached, so a jump or count never points at a missing
+  record. Errors such as "required component missing" point at the
   record's name, so they are inside the range. Anything else stays unattached
   and is listed as "no record" (`Unattached_Diagnostics`), for example a
   parse error in a section header between two records. A record with no
@@ -336,11 +370,15 @@ classDiagram
   | `Null_Literal`, `Implicit_Null`, a missing optional field | `NullValue` |
   | Integer, decimal (a `Fraction`), Boolean, enumeration, negative numbers (`Unary_Expression`) | `TextValue(expression.to_string())` |
 
+  After the snapshot, a second pass sets `resolved=False` on every reference
+  whose target isn't in `records`, because that record's own snapshot
+  failed. So following a link never leads to a missing record.
+
 **Immutability**
 - **`Project` really is immutable.** Collections are tuples or
-  `MappingProxyType`, never `list` or `dict`. `counts_by_record` is computed
-  once by the loader. A reload builds a new `Project` and never changes the
-  old one. Records are keyed by fully qualified name, so the UI can find the
+  `MappingProxyType`, never `list` or `dict`. `counts_by_record` and
+  `stamps` are computed once by the loader. A reload builds a new `Project`
+  and never changes the old one. Records are keyed by fully qualified name, so the UI can find the
   previously selected record in the new project (`Keep_State_On_Reload`).
 
 **Background loading**
@@ -360,19 +398,32 @@ classDiagram
     locking. A dropped result is freed as soon as `poll()` lets go of it.
 
 **Watching files**
-- **`FileWatcher.reset(directory)`** switches to `directory` and takes a new
-  snapshot. It also sets `changed_since_reset` to false. `App` calls it when
-  a load starts.
-- **`FileWatcher.poll()`** runs `discover_files()` again. It compares
-  `(st_mtime_ns, st_size)` for each file with the snapshot, and returns true
-  when a file was added, changed or deleted. A missing directory counts as a
-  change. Once a change is seen, `changed_since_reset` stays true until the
-  next `reset()`, and `changed()` reports it. So a change during a load
-  can't be used up by an earlier poll. Using `os.scandir` avoids a
-  `watchdog` dependency (`Minimal_Dependencies`).
-- **Scan interval.** If a scan takes longer than 10% of `interval_ms`, for
-  example when `trlc-gui` is started in `$HOME`, `interval_ms` doubles, up to
-  30 seconds.
+- **The watcher compares the disk with the project on screen.** "Stale"
+  then means exactly what `Prompt_Reload_On_Change` asks for: the files
+  on disk differ from what is shown. Loads that are running, dropped or
+  failed don't concern it, because only `App.swap_in()` tells it what to
+  compare against.
+- **`FileWatcher` scans on its own daemon thread,** so a scan never
+  freezes the window, even in `$HOME` (`Responsive_While_Loading`). Its
+  public methods are short and take `lock`:
+  - **`watch(directory, stamps)`** is called by `App.swap_in()` on the main
+    thread, with the new project's directory and stamps. It sets `differs`
+    to `None` ("not compared yet"), increments `watch_count`, sets the
+    interval back to 1 second, and wakes the thread so it compares at once.
+  - **`changed()`** returns `differs`: `None` until the first comparison
+    against these stamps, then `True` or `False`. Once it is `True`, it
+    stays `True` until the next `watch()`.
+- **`run()`** waits on `wake` for `interval`. Then it calls `scan()`, which
+  stats every file from `discover_files()` outside the lock, and compares
+  the result with `stamps`. Any added, deleted or changed file is a
+  difference, so a deleted directory counts as one. If a `watch()` came in
+  during the scan (`watch_count` changed), the result is thrown away. Once
+  `differs` is `True`, the thread stops scanning until the next `watch()`.
+  Using `os.scandir` avoids a `watchdog` dependency
+  (`Minimal_Dependencies`). Activity diagram 6 shows the whole loop.
+- **Scan interval.** If a scan takes longer than 10% of `interval`, for
+  example when `trlc-gui` is started in `$HOME`, `interval` doubles, up to
+  30 seconds. `watch()` sets it back to 1 second.
 
 ## 4. UI layer
 
@@ -391,6 +442,8 @@ classDiagram
         -loader: BackgroundLoader
         -watcher: FileWatcher
         -project: Project | None
+        -requested: Path | None
+        -current: str | None
         -stale: bool
         +run(directory)
         +load(directory)
@@ -399,6 +452,7 @@ classDiagram
         -poll_files()
         -poll_load()
         -swap_in(project)
+        -show_record(fqn, clear_search)
         -on_record_selected(fqn)
         -on_follow(fqn)
         -on_diagnostic_selected(diagnostic)
@@ -438,7 +492,7 @@ classDiagram
     }
     class ChecksBanner {
         -frame: ttk.Frame
-        +show(cause)
+        +show(status, cause)
         +hide()
     }
     class StatusBar {
@@ -475,36 +529,53 @@ classDiagram
   - turns on `faulthandler` (`Fatal_Crash_Trace`) and configures `logging`
     for `--debug` (`Debug_Option`);
   - starts `App` with `DIR` or the current directory (`Directory_Argument`,
-    `Default_To_Current_Directory`).
+    `Default_To_Current_Directory`);
+  - prints only the message and returns 1 when `Tk()` raises `TclError`,
+    for example when there's no display.
+
+  Activity diagram 1 shows the whole flow.
 
 **Polling**
 - **Polling loops reschedule first.** `poll_files()` and `poll_load()` call
   `root.after()` for their next run before doing anything else. If the work
   raises, Tkinter prints the stack trace (`Errors_To_Stderr`) and the loop
   still runs next time.
-- **`App.poll_files()`** runs every `watcher.interval_ms`. When
-  `watcher.poll()` returns true, it sets `stale` and shows the `StaleBanner`
-  (`Prompt_Reload_On_Change`).
+- **`App.poll_files()`** runs every second, and is the only place that sets
+  `stale`. It reads `watcher.changed()`:
+  - `True`: set `stale` and show the `StaleBanner`
+    (`Prompt_Reload_On_Change`).
+  - `False`: clear `stale` and hide the banner.
+  - `None`: leave both as they are, because the watcher hasn't compared the
+    project that was just swapped in yet. So after a reload the banner
+    stays until the watcher confirms the files match, and it doesn't flicker
+    when a file changed during the load.
 
 **Loading**
 - **`App.load()` and `App.reload()`** never block:
-  1. They call `watcher.reset(directory)` and `loader.start(directory)`, and
-     show `StatusBar.show_loading()`. They don't touch `stale`: the old view
-     is still on screen, so the banner stays as it is.
+  1. They set `requested`, call `loader.start(directory)` and show
+     `StatusBar.show_loading()`. They don't touch the watcher or `stale`:
+     the old view is still on screen, so the banner stays as it is. F5 loads
+     `project.directory`, or `requested` before the first project arrives.
   2. `App.poll_load()` runs every 50 ms while `loader.busy()` is true. The
      old project stays on screen and usable until then
      (`Responsive_While_Loading`).
   3. When `poll_load()` gets a `LoadResult` with a project, it calls
      `swap_in()`:
-     - It reads `RecordTree.selected()` and `SearchBar.text()` now, not when
-       the load started. So whatever the user did during the load is kept.
+     - If the new project has the same directory as the shown one, it reads
+       `current` and `SearchBar.text()` now, not when the load started. So
+       whatever the user did during the load is kept. Otherwise it clears
+       both (`Fresh_State_On_Open`).
      - It swaps in the project and applies the search text again.
-     - It calls `RecordTree.select(fqn)`, which returns false when the record
-       is gone (`Keep_State_On_Reload`).
-     - It sets `stale = watcher.changed()`, and hides the `StaleBanner` only
-       if that is false.
+     - It calls `show_record(current, clear_search=False)`, which clears the
+       details when the record is gone. If the search now hides the record,
+       its details stay with no row selected (`Keep_State_On_Reload`).
+     - It calls `watcher.watch(project.directory, project.stamps)`. The
+       next `poll_files()` that gets an answer updates `stale`.
   4. When the result has an `error` instead, `App` keeps the old project and
-     calls `StatusBar.show_error()`. `stale` is left as it was.
+     calls `StatusBar.show_error()`. The watcher keeps watching the shown
+     project, so nothing else changes.
+
+  Activity diagram 4 shows these steps.
 
 **References and diagnostics**
 - **`DetailsPane`** is a `tk.Text` that the user can't edit: key bindings that
@@ -523,11 +594,18 @@ classDiagram
     on how Tk routes key events to tags.
   - An unresolved reference is plain text, marked "unresolved", and isn't in
     `links` (`Unresolved_References`).
+- **`App.show_record(fqn, clear_search)`** is the one place that selects a
+  record. It is used by a row selection, `on_follow()`,
+  `on_diagnostic_selected()` and `swap_in()`. `current` is the record in the
+  `DetailsPane`. A call with `fqn == current` returns at once, which ends the
+  `<<TreeviewSelect>>` event that `RecordTree.select()` fires. Following a
+  link and jumping to a diagnostic clear the search first when it hides the
+  record (`Follow_References`, `Jump_To_Diagnostic`). See activity diagram 5.
 - **`DiagnosticsPane`** shows the `explanation` under a diagnostic's message
   when there is one (`Show_Diagnostics`).
-- **`App.on_diagnostic_selected()`** clears the `SearchBar` if the search
-  hides the diagnostic's record, then selects the record
-  (`Jump_To_Diagnostic`).
+- **`App.on_diagnostic_selected()`** calls
+  `show_record(diagnostic.record, clear_search=True)` when the diagnostic
+  belongs to a record (`Jump_To_Diagnostic`).
 
 **Shortcuts and errors**
 - **`App` binds the shortcuts on `root`** (`Standard_Shortcuts`): `<F5>`,
@@ -543,14 +621,14 @@ classDiagram
 
 | Sequence diagram | Classes involved |
 |---|---|
-| 1. Open project directory | `cli`, `App.run`, `App.choose_directory`, `FileWatcher.reset` |
+| 1. Open project directory | `cli`, `App.run`, `App.choose_directory` |
 | 2. Load and check files | `ProjectLoader`, `discovery`, `TrackingSourceManager`, `CollectingMessageHandler`, `TrlcInternalError`, `Project` |
-| 3. Reload and prompt | `App.poll_files`, `FileWatcher`, `StaleBanner`, `App.reload`, `App.swap_in` |
+| 3. Reload and prompt | `App.poll_files`, `FileWatcher`, `Project.stamps`, `StaleBanner`, `App.reload`, `App.swap_in` |
 | 4. Browse, details, follow | `RecordTree`, `DetailsPane`, `ReferenceValue`, `MarkupValue`, `App.on_follow` |
 | 5. Search | `SearchBar`, `Project.search`, `RecordTree` |
 | 6. Diagnostics | `DiagnosticsPane`, `Project.unattached`, `ChecksBanner`, `App.on_diagnostic_selected` |
 | 7. Errors in the GUI | `cli.main`, Tkinter's default `report_callback_exception` |
-| 8. Load in the background | `BackgroundLoader`, `LoadResult`, `FileWatcher.reset`, `App.poll_load`, `StatusBar` |
+| 8. Load in the background | `BackgroundLoader`, `LoadResult`, `App.poll_load`, `StatusBar` |
 
 ## Requirements to classes
 
@@ -559,23 +637,24 @@ classDiagram
 | `Select_Directory` | `App.choose_directory` (`tkinter.filedialog.askdirectory`) |
 | `Directory_Argument`, `Default_To_Current_Directory` | `cli.main` |
 | `Discover_Files` | `discovery.discover_files`, `ProjectLoader.register` |
-| `Unreadable_Files` | `ProjectLoader.register` |
+| `Unreadable_Files` | `discovery.discover_files`, `ProjectLoader.register` |
 | `Reload` | `App.reload` |
-| `Responsive_While_Loading` | `BackgroundLoader`, `App.poll_load`, `StatusBar` |
+| `Responsive_While_Loading` | `BackgroundLoader`, `FileWatcher.run`, `App.poll_load`, `StatusBar` |
 | `Latest_Load_Wins` | `BackgroundLoader.start`, `BackgroundLoader.poll` |
-| `Prompt_Reload_On_Change` | `FileWatcher`, `App.poll_files`, `StaleBanner` |
-| `Keep_State_On_Reload` | `App.swap_in`, `RecordTree.select` |
+| `Prompt_Reload_On_Change` | `FileWatcher`, `discovery.stamp_files`, `Project.stamps`, `App.poll_files`, `StaleBanner` |
+| `Keep_State_On_Reload` | `App.swap_in`, `App.show_record`, `RecordTree.select` |
+| `Fresh_State_On_Open` | `App.swap_in`, `App.requested` |
 | `Record_List` | `Project.tree`, `RecordTree` |
 | `Record_Details` | `Record`, `Field`, `FieldValue`, `DetailsPane` |
-| `Follow_References` | `ReferenceValue`, `MarkupValue`, `DetailsPane`, `App.on_follow` |
+| `Follow_References` | `ReferenceValue`, `MarkupValue`, `DetailsPane`, `App.on_follow`, `App.show_record` |
 | `Unresolved_References` | `ReferenceValue.resolved`, `DetailsPane` |
 | `Search` | `SearchBar`, `Project.search` |
 | `Show_Diagnostics` | `CollectingMessageHandler`, `Diagnostic`, `DiagnosticsPane` |
 | `Diagnostic_Counts_In_List` | `Project.counts`, `RecordTree` |
 | `Unattached_Diagnostics` | `ProjectLoader.attach`, `Project.unattached` |
-| `Checks_Not_Run` | `TrackingSourceManager`, `Project.checks_run`, `ChecksBanner` |
+| `Checks_Not_Run` | `TrackingSourceManager`, `Project.checks`, `ChecksStatus`, `ChecksBanner` |
 | `Record_Checks_Stopped` | `TrackingSourceManager`, `CollectingMessageHandler.current_record`, `Record.checks_stopped`, `RecordTree` |
-| `Jump_To_Diagnostic` | `App.on_diagnostic_selected` |
+| `Jump_To_Diagnostic` | `App.on_diagnostic_selected`, `App.show_record` |
 | `Partial_Results` | `ProjectLoader.snapshot` |
 | `Keyboard_Navigation`, `Standard_Shortcuts` | Key bindings on `App.root` and `DetailsPane`. ttk widgets give Tab and arrow-key focus. |
 | `Contain_TRLC_Failures` | `ProjectLoader.run_trlc`, `CollectingMessageHandler.ice_loc`, `TrlcInternalError` |
@@ -603,5 +682,13 @@ classDiagram
   alternatives were "until the next record starts", which blames the wrong
   record, and hooking trlc's parser to find the closing brace, which would
   copy too much trlc code.
+- **File scans run on the watcher's own thread, and compare the disk with
+  the project on screen.** The load thread stamps the files right after
+  discovery, before reading them, and the stamps travel inside `Project`.
+  The UI never waits for a scan, no change made during a load is missed,
+  and a failed or dropped load needs no special handling. The rejected
+  alternative reset the watcher at the start of each load, which needed
+  generation numbers in the watcher, a callback from the load thread, and
+  a special case for failed loads that could still miss a change.
 - **trlc's linter issues (`SYS_CHECK`) are their own kind, `ISSUE`,** shown as
   "issue" with their lint category, and counted as warnings.
