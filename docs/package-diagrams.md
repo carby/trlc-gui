@@ -1,0 +1,210 @@
+# TRLC GUI package diagrams
+
+These diagrams show the Python packages and distributions that make up
+trlc-gui, and the import dependencies between them. They complement
+[`component-diagrams.md`](component-diagrams.md), which shows the same
+modules as components with interfaces and threads. They follow these
+constraints: `Python_Project`, `Minimal_Dependencies`, `Command_Line_Launch`,
+`Tkinter_GUI`, `Python_With_Tk` and `Use_TRLC_API`.
+
+Mermaid has no package diagram type, so these use flowcharts with UML
+conventions:
+
+| Symbol | Meaning |
+|---|---|
+| box marked `«distribution»` | something pip or uv installs: a wheel |
+| box marked `«package»` | a Python package: a directory with `__init__.py` |
+| box marked `«module»` | a single `.py` file |
+| dashed arrow marked `«import»` | the source imports the target |
+| solid arrow marked `requires` | a dependency declared in package metadata |
+
+## 1. Distributions and packages
+
+```mermaid
+flowchart TB
+    subgraph dist ["«distribution» trlc-gui"]
+        subgraph tg ["«package» trlc_gui"]
+            cli["«module» cli"]
+            subgraph ui ["«package» trlc_gui.ui"]
+                uimods["app · record_tree · details_pane ·<br/>diagnostics_pane · search_bar · banners"]
+            end
+            subgraph model ["«package» trlc_gui.model"]
+                mmods["project · discovery · loader ·<br/>background · watcher"]
+            end
+        end
+    end
+
+    subgraph tests ["«package» tests: not in the wheel"]
+        tmodel["model tests: no display"]
+        tui["ui tests: need a display"]
+        trules["import-rule test"]
+    end
+
+    subgraph third ["Third-party distributions"]
+        trlc["«distribution» trlc 4.x"]
+        pyvcg["«distribution» PyVCG, with its api extra"]
+        cvc5["«distribution» cvc5: native solver, about 42 MB"]
+    end
+
+    subgraph std ["Python standard library"]
+        tkinter["«package» tkinter, tkinter.ttk"]
+        stdmods["os · threading · queue · dataclasses · types · re<br/>argparse · logging · faulthandler · importlib.metadata · ast"]
+    end
+
+    dist -- "requires" --> trlc
+    trlc -- "requires PyVCG[api]" --> pyvcg
+    pyvcg -- "api extra requires" --> cvc5
+    trlc -. "«import» when trlc.trlc loads" .-> cvc5
+
+    cli -. "«import», late" .-> ui
+    cli -. "«import»" .-> tkinter
+    ui -. "«import»" .-> model
+    ui -. "«import»" .-> tkinter
+    model -. "«import», loader only" .-> trlc
+    tg -. "«import»" .-> stdmods
+    tests -. "«import»" .-> tg
+```
+
+- **One runtime requirement.** `trlc-gui` declares only `trlc`. trlc
+  requires `PyVCG[api]`, and that extra requires `cvc5`, a native SMT
+  solver of about 42 MB. `Minimal_Dependencies` allows both, since trlc
+  requires them.
+- **cvc5 is imported even though the GUI never uses it.** trlc only needs
+  cvc5 for `--verify`, but `trlc.trlc`, the module that holds
+  `Source_Manager`, tries `import cvc5` when it loads. So every load thread
+  runs with cvc5's native library in the process. That adds to the startup
+  time, and it's one more native library that could crash
+  (`Fatal_Crash_Trace`). The GUI can't avoid it without patching trlc, so
+  it's on the [upstream wish list](trlc-upstream-wishlist.md).
+- **tkinter comes with Python.** uv's managed Python builds always include
+  it (`Python_With_Tk`), so it isn't a declared dependency.
+- **Tests aren't shipped.** `tests/` sits next to `src/`, outside the
+  wheel. The model tests run without a display. The UI tests are skipped
+  when no display is available. The test framework is chosen later.
+
+## 2. Import dependencies between modules
+
+All arrows are `«import»`. The graph has no cycles: each module only
+imports modules below it.
+
+```mermaid
+flowchart TB
+    cli["«module» trlc_gui.cli"]
+
+    subgraph ui ["«package» trlc_gui.ui"]
+        app["«module» app"]
+        views["«module» record_tree · details_pane ·<br/>diagnostics_pane · search_bar · banners"]
+    end
+
+    subgraph model ["«package» trlc_gui.model"]
+        background["«module» background"]
+        watcher["«module» watcher"]
+        loader["«module» loader"]
+        discovery["«module» discovery"]
+        project["«module» project"]
+    end
+
+    trlc["«distribution» trlc"]
+    tkinter["«package» tkinter"]
+
+    cli -.-> app
+    app -.-> views
+    app -.-> background
+    app -.-> watcher
+    app -.-> project
+    views -.-> project
+    views -.-> tkinter
+    app -.-> tkinter
+    background -.-> loader
+    background -.-> project
+    loader -.-> discovery
+    loader -.-> project
+    loader -.-> trlc
+    watcher -.-> discovery
+```
+
+- **`project` and `discovery` import nothing from trlc-gui.** They are the
+  base the rest builds on, and can be tested alone.
+- **Views never import each other, or `model` beyond `project`.** They only
+  display `Project` objects and report events to `App` through callbacks
+  (class diagrams, "Structure").
+- **The import-rule test** from the component diagrams also fails on a
+  cycle and on any arrow not drawn here.
+
+## 3. Source tree and packaging
+
+```text
+trlc-gui/
+├── pyproject.toml
+├── uv.lock
+├── .python-version
+├── requirements/            TRLC requirements for the GUI itself
+├── docs/
+├── src/
+│   └── trlc_gui/
+│       ├── __init__.py      __version__ from importlib.metadata
+│       ├── cli.py
+│       ├── model/
+│       │   ├── __init__.py
+│       │   ├── project.py
+│       │   ├── discovery.py
+│       │   ├── loader.py
+│       │   ├── background.py
+│       │   └── watcher.py
+│       └── ui/
+│           ├── __init__.py
+│           ├── app.py
+│           ├── record_tree.py
+│           ├── details_pane.py
+│           ├── diagnostics_pane.py
+│           ├── search_bar.py
+│           └── banners.py
+└── tests/
+    ├── model/
+    ├── ui/
+    └── test_imports.py
+```
+
+`pyproject.toml` needs two additions before `trlc-gui` can be installed as a
+command (`Command_Line_Launch`):
+
+```toml
+[project.scripts]
+trlc-gui = "trlc_gui.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.11,<0.12"]
+build-backend = "uv_build"
+```
+
+- **Today there's no `[build-system]`.** Without one, uv treats the project
+  as a virtual project. It installs the dependencies, but not the project
+  itself, so there's no `trlc-gui` command.
+- **`uv_build`** is uv's own build backend. It expects the `src/` layout
+  above, needs no configuration, and is used only to build, so it adds no
+  runtime dependency (`Python_Project`, `Minimal_Dependencies`). The range
+  matches uv 0.11, the release in use now.
+- **The `src/` layout** means tests import the installed package, never the
+  source directory by accident. So a test also catches a module missing
+  from the wheel.
+- `uv tool install .` or `uv tool install trlc-gui` then puts `trlc-gui` on
+  the user's `PATH`, with its own environment and a uv-managed Python.
+
+## Traceability
+
+| Requirement | Where it shows |
+|---|---|
+| `Python_Project` | `pyproject.toml`, `uv.lock`, `.python-version`, `uv_build` |
+| `Minimal_Dependencies` | Only `trlc` is declared. `PyVCG` and `cvc5` come with it |
+| `Command_Line_Launch` | `[project.scripts]` and `[build-system]` in `pyproject.toml`; `uv tool install` |
+| `Tkinter_GUI`, `Python_With_Tk` | `tkinter` from the standard library, imported only by `cli` and `ui` |
+| `Use_TRLC_API` | Only `trlc_gui.model.loader` imports `trlc` |
+
+## Decisions made while drawing
+
+| Question | Decision |
+|---|---|
+| Source layout? | `src/trlc_gui`, with `tests/` outside the wheel. |
+| Build backend? | `uv_build`, uv's own backend. `pyproject.toml` lacked one, so `trlc-gui` couldn't be installed as a command yet. |
+| trlc's `cvc5`? | It's installed and imported, because trlc requires `PyVCG[api]` and imports cvc5 eagerly. Accepted, and added to the upstream wish list. |
+| Test framework? | Not decided here. |

@@ -121,10 +121,10 @@ section "Showing requirements" {
   }
 
   Requirement Search {
-    description = "The application shall filter the record list to records whose name or field values contain text the user types."
+    description = "The application shall filter the record list to records whose name or field values contain text the user types, and shall keep showing the details of the selected record when the filter hides it."
     kind        = Kind.Functional
     priority    = Priority.Could
-    rationale   = "Useful once a project has more than a few dozen records."
+    rationale   = "Useful once a project has more than a few dozen records. Refining a search should not make the user lose the record they are reading."
     derived_from = [Record_List]
   }
 }

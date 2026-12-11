@@ -151,13 +151,13 @@ flowchart LR
 
 | Component | Module | Contains | May import |
 |---|---|---|---|
-| `cli` | `trlc_gui/cli.py` | `main()`, `parse_args()` | standard library; `ui` only after `--help` and `--version` are handled |
-| `ui` | `trlc_gui/ui/app.py`, `record_tree.py`, `details_pane.py`, `diagnostics_pane.py`, `search_bar.py`, `banners.py` | `App`; `RecordTree`; `DetailsPane`; `DiagnosticsPane`; `SearchBar`; `StaleBanner`, `ChecksBanner`, `StatusBar` | `tkinter`, `model.project`, `model.background`, `model.watcher` |
-| `background` | `trlc_gui/model/background.py` | `BackgroundLoader`, `LoadResult` | standard library, `model.loader`, `model.project` |
-| `loader` | `trlc_gui/model/loader.py` | `ProjectLoader`, `TrackingSourceManager`, `CollectingMessageHandler`, `TrlcInternalError` | standard library, **`trlc`**, `model.discovery`, `model.project` |
-| `watcher` | `trlc_gui/model/watcher.py` | `FileWatcher` | standard library, `model.discovery` |
-| `discovery` | `trlc_gui/model/discovery.py` | `discover_files()`, `stamp_files()` | standard library |
-| `project` | `trlc_gui/model/project.py` | `Project`, `Record`, `Field`, the `FieldValue` classes, `Diagnostic`, `DiagnosticKind`, `ChecksStatus` | standard library |
+| `cli` | `src/trlc_gui/cli.py` | `main()`, `parse_args()` | standard library; `ui` only after `--help` and `--version` are handled |
+| `ui` | `src/trlc_gui/ui/app.py`, `record_tree.py`, `details_pane.py`, `diagnostics_pane.py`, `search_bar.py`, `banners.py` | `App`; `RecordTree`; `DetailsPane`; `DiagnosticsPane`; `SearchBar`; `StaleBanner`, `ChecksBanner`, `StatusBar` | `tkinter`, `model.project`, `model.background`, `model.watcher` |
+| `background` | `src/trlc_gui/model/background.py` | `BackgroundLoader`, `LoadResult` | standard library, `model.loader`, `model.project` |
+| `loader` | `src/trlc_gui/model/loader.py` | `ProjectLoader`, `TrackingSourceManager`, `CollectingMessageHandler`, `TrlcInternalError` | standard library, **`trlc`**, `model.discovery`, `model.project` |
+| `watcher` | `src/trlc_gui/model/watcher.py` | `FileWatcher` | standard library, `model.discovery` |
+| `discovery` | `src/trlc_gui/model/discovery.py` | `discover_files()`, `stamp_files()` | standard library |
+| `project` | `src/trlc_gui/model/project.py` | `Project`, `Record`, `Field`, the `FieldValue` classes, `Diagnostic`, `DiagnosticKind`, `ChecksStatus` | standard library |
 
 **Rules**
 - **Only `model.loader` imports trlc.** If trlc's API or AST changes, that's
@@ -174,8 +174,10 @@ flowchart LR
   on an import that breaks these rules. That needs no extra tool, such as
   import-linter (`Minimal_Dependencies`).
 - **Packaging.** `pyproject.toml` declares `[project.scripts] trlc-gui =
-  "trlc_gui.cli:main"` (`Command_Line_Launch`). The only runtime dependency
-  is `trlc` (`Minimal_Dependencies`).
+  "trlc_gui.cli:main"` and a build backend (`Command_Line_Launch`). The only
+  runtime dependency is `trlc` (`Minimal_Dependencies`). See
+  [`package-diagrams.md`](package-diagrams.md) for the source tree and the
+  packaging details.
 
 ## Traceability
 

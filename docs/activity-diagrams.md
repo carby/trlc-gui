@@ -249,7 +249,7 @@ flowchart TD
         b5 --> bend
         b4 -->|"[project]"| same{"same directory as<br/>the shown project?"}
         same -->|"[yes]"| keepstate("read now: fqn = current record,<br/>text = SearchBar.text()")
-        same -->|"[no, or nothing shown]"| fresh("fqn = None, text = empty,<br/>SearchBar.clear()")
+        same -->|"[no, or nothing shown]"| fresh("fqn = None, text = empty,<br/>SearchBar.clear(),<br/>stale = False, StaleBanner.hide()")
         keepstate --> m1{" "}
         fresh --> m1
         m1 --> swap("project = the new project;<br/>show its tree filtered by text,<br/>its diagnostics and the ChecksBanner")
@@ -294,7 +294,8 @@ flowchart TD
   record in the DetailsPane. That can differ from the tree's selection when
   the search hides it (diagram 5).
 - **Another directory starts fresh** (`Fresh_State_On_Open`). The first load
-  counts as another directory.
+  counts as another directory. The Reload banner is hidden too, because it
+  was about the old directory's files (state diagram 2).
 - **A failed load changes nothing but the status bar.** The old view is
   still on screen, and the watcher still compares against it, so the banner
   stays right.

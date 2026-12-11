@@ -2,7 +2,8 @@
 
 These diagrams design the classes behind the "TRLC GUI" lifeline in
 [`sequence-diagrams.md`](sequence-diagrams.md). The control flow inside them
-is in [`activity-diagrams.md`](activity-diagrams.md). The design follows these
+is in [`activity-diagrams.md`](activity-diagrams.md), and `App`'s states are
+in [`state-diagrams.md`](state-diagrams.md). The design follows these
 constraints: `Use_TRLC_API`, `Tkinter_GUI`, `Minimal_Dependencies` and
 `Read_Only`.
 
@@ -567,7 +568,8 @@ classDiagram
      - If the new project has the same directory as the shown one, it reads
        `current` and `SearchBar.text()` now, not when the load started. So
        whatever the user did during the load is kept. Otherwise it clears
-       both (`Fresh_State_On_Open`).
+       both (`Fresh_State_On_Open`), and also clears `stale` and hides the
+       `StaleBanner`, because that was about the old directory.
      - It swaps in the project and applies the search text again.
      - It calls `show_record(current, clear_search=False)`, which clears the
        details when the record is gone. If the search now hides the record,
@@ -604,6 +606,10 @@ classDiagram
   `<<TreeviewSelect>>` event that `RecordTree.select()` fires. Following a
   link and jumping to a diagnostic clear the search first when it hides the
   record (`Follow_References`, `Jump_To_Diagnostic`). See activity diagram 5.
+- **`App.on_search(text)`** filters the `RecordTree`, and never changes
+  `current`. If `current`'s row is still listed, it is selected and scrolled
+  into view. Otherwise the `DetailsPane` keeps showing it with no row
+  selected (`Search`). State diagram 3 shows the rule.
 - **`DiagnosticsPane`** shows the `explanation` under a diagnostic's message
   when there is one (`Show_Diagnostics`).
 - **`App.on_diagnostic_selected()`** calls
