@@ -2,7 +2,7 @@
 id = "tkinter-gui"
 title = "Implement and test Tkinter_GUI"
 bucket = "now"
-rank = 11
+rank = 14
 filed = 2026-12-14
 gate = "the static check from the test plan passes in CI"
 milestone = ["minimal"]

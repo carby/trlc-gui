@@ -12,7 +12,9 @@ on 2026-12-11.
 ## 1. Scope
 
 **In scope**
-- Every requirement in [`requirements/gui.trlc`](../requirements/gui.trlc).
+- Every requirement in [`requirements/`](../requirements/): the product
+  requirements in `gui.trlc`, and the development process requirements in
+  `process.trlc`.
 - The design decisions in the diagram documents, where they go beyond a
   requirement, such as the record range rule or the watcher's states.
 - How trlc-gui uses trlc: the copied checks loop, catching `ice_loc`, and
@@ -55,7 +57,7 @@ Where each technique applies, and what it is fed from.
 
 | Technique | Applied to | Source |
 |---|---|---|
-| **Requirements-based testing** | Every requirement has at least one test, or another verification method (section 5) | `gui.trlc` |
+| **Requirements-based testing** | Every requirement has at least one test, or another verification method (section 5) | `gui.trlc`, `process.trlc` |
 | **Equivalence partitioning** | One test per kind of input that's handled the same way | Class diagrams: the `snapshot_value()` table, `DiagnosticKind` mapping |
 | **Boundary value analysis** | The edges of every range and limit | Record ranges, scan interval, backoff cap |
 | **Decision tables** | Rules that combine several conditions | Activity diagram 3 (`attach()`), activity diagram 2 (`ChecksStatus`) |
@@ -246,6 +248,10 @@ Inspection (I), Analysis (A) and Demonstration (D, a manual check).
 | `Python_Project`, `Python_With_Tk` | I | Review of `pyproject.toml` and `.python-version` |
 | `Supported_Platforms` | T, I | All automated tests run on Linux and under WSL |
 | `Command_Line_Launch` | T | System (installability) |
+| `Continuous_Integration` | I, D | Review of the CI configuration; a deliberately broken run of each check is seen to fail the job |
+| `Run_CI_Locally` | I, D | Review that the CI configuration calls the local command; the command runs every automated test, UI and system tests included, on a developer machine (with Xvfb where there is no display) and gives the same result as CI |
+| `Test_Every_Master_Commit` | I, D | Review of the CI configuration; two commits pushed to master at once are each seen to get a full test run |
+| `Requirements_Traceability` | I, D | Review of the LOBSTER configuration; removing a requirement's only test is seen to fail the job |
 
 **Tracing with LOBSTER.** BMW's LOBSTER tools can check this table
 automatically:
@@ -287,7 +293,7 @@ missing directory, and the 5,000-record performance project.
   `src/trlc_gui`.
 - **Xvfb** provides a display for UI and system tests where there is none.
 - **LOBSTER** (`bmw-lobster-tool-trlc`, `bmw-lobster-tool-python`) for the
-  traceability report.
+  traceability report that `Requirements_Traceability` requires.
 - All of them are dev-only, in a uv dependency group, so they never become
   runtime dependencies (`Minimal_Dependencies`):
 
@@ -302,6 +308,24 @@ dev = [
 ```
 
 `uv run pytest` installs and uses the group by default.
+
+**Continuous integration** is required by `Continuous_Integration` in
+[`requirements/process.trlc`](../requirements/process.trlc). The CI job
+runs, on every push:
+1. `trlc` on `requirements/`, so the requirements themselves stay valid.
+2. `roadmap check`, at the version `roadmap/roadmap.toml` pins.
+3. `uv run pytest`.
+4. The LOBSTER report, which fails the job for a requirement with no test
+   and no `# lobster-exclude:` justification (`Requirements_Traceability`).
+
+The job runs these through one command that a developer also runs
+locally before pushing (`Run_CI_Locally`), so the two can't drift apart.
+It runs the full suite on every commit that lands on master, not only on
+the newest one of a push or merge (`Test_Every_Master_Commit`).
+
+No test can show that CI, the local command or the report exists, so these
+requirements are verified by inspection and demonstration, and get a
+`# lobster-exclude:` justification.
 
 ## 8. Entry and exit criteria
 

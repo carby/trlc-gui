@@ -2,8 +2,9 @@
 id = "supported-platforms"
 title = "Implement and test Supported_Platforms"
 bucket = "now"
-rank = 4
+rank = 7
 filed = 2026-12-14
+depends_on = ["continuous-integration"]
 gate = "a test tagged `# lobster-trace: TRLC_GUI.Supported_Platforms` passes in CI; the review is recorded with a `# lobster-exclude:` justification"
 milestone = ["minimal"]
 

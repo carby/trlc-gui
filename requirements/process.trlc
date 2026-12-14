@@ -1,0 +1,38 @@
+package TRLC_GUI
+
+// Requirements on how trlc-gui is built and verified, rather than on what
+// the application does. The product requirements are in gui.trlc.
+
+section "Development process" {
+
+  Requirement Continuous_Integration {
+    description = "Every change pushed to the repository shall be checked automatically by a CI job that runs the TRLC checks on the requirements, the roadmap check and the automated tests, and the job shall fail if any of them fails."
+    kind        = Kind.Constraint
+    priority    = Priority.Must
+    rationale   = "A requirement is only done when its test passes on every change, not only on one developer's machine. CI makes that visible, so a roadmap item can be closed on a green run."
+  }
+
+  Requirement Run_CI_Locally {
+    description = "A developer shall be able to run every automated test, and every other check that the CI job runs, on their own machine with a single command that needs nothing from the CI service, and the CI job shall run its checks through that same command."
+    kind        = Kind.Constraint
+    priority    = Priority.Must
+    rationale   = "A failure should be found and fixed before pushing, not by waiting for CI, so no test may depend on the CI environment. Running the same command in both places keeps the local checks and the CI checks from drifting apart."
+    derived_from = [Continuous_Integration]
+  }
+
+  Requirement Test_Every_Master_Commit {
+    description = "Every commit that lands on the master branch, whether committed directly or merged, shall have the full automated test suite run on that exact commit, and the result shall be recorded against the commit."
+    kind        = Kind.Constraint
+    priority    = Priority.Must
+    rationale   = "CI usually tests only the newest commit of a push, so a broken commit pushed together with its fix goes unnoticed. Testing every commit keeps every point in master's history working, which git bisect and reverting a single commit rely on."
+    derived_from = [Continuous_Integration]
+  }
+
+  Requirement Requirements_Traceability {
+    description = "The CI job shall produce a traceability report that links every requirement to the tests that verify it, and shall fail if a requirement has no test and no recorded justification for being verified another way."
+    kind        = Kind.Constraint
+    priority    = Priority.Must
+    rationale   = "Without it, the link from requirements to tests is a hand-kept table that nothing checks, so a requirement can lose its test unnoticed. The test plan chooses LOBSTER for the report (decision 2)."
+    derived_from = [Continuous_Integration]
+  }
+}
