@@ -2,7 +2,7 @@
 id = "discover-files"
 title = "Implement and test Discover_Files"
 bucket = "now"
-rank = 11
+rank = 12
 filed = 2026-12-14
 gate = "a test tagged `# lobster-trace: TRLC_GUI.Discover_Files` passes in CI"
 milestone = ["minimal"]

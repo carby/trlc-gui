@@ -2,7 +2,7 @@
 id = "record-list"
 title = "Implement and test Record_List"
 bucket = "now"
-rank = 16
+rank = 17
 filed = 2026-12-14
 gate = "a test tagged `# lobster-trace: TRLC_GUI.Record_List` passes in CI"
 milestone = ["minimal"]

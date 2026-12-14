@@ -2,7 +2,7 @@
 id = "read-only"
 title = "Implement and test Read_Only"
 bucket = "now"
-rank = 9
+rank = 10
 filed = 2026-12-14
 gate = "a test tagged `# lobster-trace: TRLC_GUI.Read_Only` passes in CI; the static check from the test plan passes in CI"
 milestone = ["minimal"]

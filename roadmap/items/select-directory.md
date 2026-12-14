@@ -2,7 +2,7 @@
 id = "select-directory"
 title = "Implement and test Select_Directory"
 bucket = "now"
-rank = 23
+rank = 24
 filed = 2026-12-14
 gate = "a test tagged `# lobster-trace: TRLC_GUI.Select_Directory` passes in CI; the manual checklist step is written"
 milestone = ["minimal"]
