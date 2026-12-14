@@ -46,7 +46,8 @@ testable without a display, so most tests run anywhere.
   constructor. UI tests pass fakes that return results on demand, so no
   test waits on a thread or a timer.
 - UI and system tests are skipped when there's no display. On a machine
-  without one, such as a CI runner, they run under Xvfb (`xvfb-run`).
+  without one they run under Xvfb (`xvfb-run`), and the CI run never
+  skips them (section 7).
 - Time-dependent code takes its clock and its sleep as parameters with
   defaults: the watcher's interval and backoff, and the 50 ms polling. So
   tests don't sleep.
@@ -248,10 +249,10 @@ Inspection (I), Analysis (A) and Demonstration (D, a manual check).
 | `Python_Project`, `Python_With_Tk` | I | Review of `pyproject.toml` and `.python-version` |
 | `Supported_Platforms` | T, I | All automated tests run on Linux and under WSL |
 | `Command_Line_Launch` | T | System (installability) |
-| `Continuous_Integration` | I, D | Review of the CI configuration; a deliberately broken run of each check is seen to fail the job |
-| `Run_CI_Locally` | I, D | Review that the CI configuration calls the local command; the command runs every automated test, UI and system tests included, on a developer machine (with Xvfb where there is no display) and gives the same result as CI |
-| `Test_Every_Master_Commit` | I, D | Review of the CI configuration; two commits pushed to master at once are each seen to get a full test run |
-| `Requirements_Traceability` | I, D | Review of the LOBSTER configuration; removing a requirement's only test is seen to fail the job |
+| `Continuous_Integration` | I, D | Review of the git hooks; a commit that breaks each check in turn is seen to fail the CI run |
+| `Run_CI_Locally` | I, D | Review that the git hooks only call the command; run by hand, the command runs every automated test, UI and system tests included (with Xvfb where there is no display), and gives the same result as the CI run of the same commit |
+| `Test_Every_Master_Commit` | I, D | Review of the git hooks; a direct commit and a merge on master are each seen to get a full test run, with the result in the commit's git note |
+| `Requirements_Traceability` | I, D | Review of the LOBSTER configuration; removing a requirement's only test is seen to fail the CI run |
 
 **Tracing with LOBSTER.** BMW's LOBSTER tools can check this table
 automatically:
@@ -310,21 +311,36 @@ dev = [
 `uv run pytest` installs and uses the group by default.
 
 **Continuous integration** is required by `Continuous_Integration` in
-[`requirements/process.trlc`](../requirements/process.trlc). The CI job
-runs, on every push:
+[`requirements/process.trlc`](../requirements/process.trlc). For now the
+project lives on one computer, with no remote and no CI service, so the CI
+run happens there:
+- Git hooks on master, `post-commit` for a direct commit and `post-merge`
+  for a merge, start the CI run on the new commit. The hooks are kept in
+  the repository and enabled with `core.hooksPath`, so they are versioned
+  like any other file.
+- The result is recorded against the commit as a git note
+  (`Test_Every_Master_Commit`), so `git log --notes` shows which commits
+  passed.
+- A hosted merge gate and delivery come later. They will call the same
+  command, so the checks themselves don't change.
+
+Each CI run checks one exact commit, and runs:
 1. `trlc` on `requirements/`, so the requirements themselves stay valid.
 2. `roadmap check`, at the version `roadmap/roadmap.toml` pins.
-3. `uv run pytest`.
-4. The LOBSTER report, which fails the job for a requirement with no test
+3. `uv run pytest`, the full suite. UI and system tests run under
+   `xvfb-run` where there is no display, so none are skipped.
+4. The LOBSTER report, which fails the run for a requirement with no test
    and no `# lobster-exclude:` justification (`Requirements_Traceability`).
 
-The job runs these through one command that a developer also runs
-locally before pushing (`Run_CI_Locally`), so the two can't drift apart.
-It runs the full suite on every commit that lands on master, not only on
-the newest one of a push or merge (`Test_Every_Master_Commit`).
+The hooks run these through one command that a developer can also start by
+hand before committing (`Run_CI_Locally`), so the two can't drift apart.
 
-No test can show that CI, the local command or the report exists, so these
-requirements are verified by inspection and demonstration, and get a
+A hook runs after the commit is made, so it reports a broken commit but
+can't stop it. A clone without `core.hooksPath` set skips the hooks
+altogether. Closing that gap is the job of the later merge gate.
+
+No test can show that the CI run, the command or the report exists, so
+these requirements are verified by inspection and demonstration, and get a
 `# lobster-exclude:` justification.
 
 ## 8. Entry and exit criteria

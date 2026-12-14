@@ -82,3 +82,5 @@ the control flow inside them, and
 [`package-diagrams.md`](package-diagrams.md) how the code is split up.
 [`state-diagrams.md`](state-diagrams.md) shows what the user can see at any
 moment, and [`test-plan.md`](test-plan.md) how all of it is tested.
+How the project itself is built and checked is in
+[`process-use-cases.md`](process-use-cases.md).
