@@ -163,10 +163,13 @@ flowchart TD
 
   When no project directory can be read, trlc never runs, so the result is
   `NOT_RUN`, and the cause is the directory error.
-- **References to records that failed to snapshot.** trlc resolved these, but
-  their target isn't in the project, so following them would lead nowhere.
-  A second pass sets `resolved=False` on them, and the details show them as
-  unresolved (`Unresolved_References`).
+- **Which references are resolved.** A second pass sets `resolved` on every
+  reference: true exactly when its target's name is in the project. trlc's
+  own resolution isn't used, because trlc skips it when any file fails to
+  parse, leaving a reference to a later record without a target. A record
+  whose snapshot failed isn't in the project either, so a link to it is
+  unresolved too, and following a link never leads nowhere
+  (`Unresolved_References`).
 - `BackgroundLoader.run()` wraps all of this. If the GUI's own code fails, it
   prints the stack trace and the `LoadResult` carries the error instead of a
   project (sequence diagram 8).

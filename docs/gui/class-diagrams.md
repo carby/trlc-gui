@@ -365,17 +365,21 @@ classDiagram
 
   | trlc expression | FieldValue |
   |---|---|
-  | `Record_Reference` with a `target` | `ReferenceValue(resolved=True)` |
-  | `Record_Reference` without a `target` | `ReferenceValue(resolved=False)` (`Unresolved_References`) |
+  | `Record_Reference` | `ReferenceValue(target_fqn=package.name + "." + name)`; `resolved` is set afterwards, see below (`Unresolved_References`) |
   | `String_Literal` with `references` (markup strings) | `MarkupValue`, keeping every embedded reference |
   | `Array_Aggregate` | `ListValue` |
   | `Tuple_Aggregate` | `TupleValue`, so references inside tuples stay followable |
   | `Null_Literal`, `Implicit_Null`, a missing optional field | `NullValue` |
   | Integer, decimal (a `Fraction`), Boolean, enumeration, negative numbers (`Unary_Expression`) | `TextValue(expression.to_string())` |
 
-  After the snapshot, a second pass sets `resolved=False` on every reference
-  whose target isn't in `records`, because that record's own snapshot
-  failed. So following a link never leads to a missing record.
+  After the snapshot, a second pass sets `resolved` on every reference: it
+  is `True` exactly when `target_fqn` is in `records`. trlc's own `target`
+  isn't used. When any `.trlc` file fails to parse, `process()` returns
+  before `resolve_record_references()`, so a reference to a record declared
+  later has no `target` even though the record exists (found in the first
+  architecture review). Looking the name up also covers a record whose own
+  snapshot failed: following a link never leads to a missing record, and
+  never marks a link to a loaded record as unresolved.
 
 **Immutability**
 - **`Project` really is immutable.** Collections are tuples or

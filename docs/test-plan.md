@@ -284,7 +284,7 @@ how `Read_Only` is checked.
 | `minimal` | One `.rsl`, one `.trlc`, two records, one reference |
 | `all_value_kinds` | Every kind of field value: markup with references, arrays, tuples with references, null, negative and decimal numbers, enumerations |
 | `layout` | Nested directories, a `bazel-out` directory, a symlinked directory, unrelated files, a `.trlc.md` file |
-| `parse_errors` | An error in a section header between records, and errors at each record range boundary |
+| `parse_errors` | An error in a section header between records, errors at each record range boundary, and a reference to a record declared later in the file, which trlc leaves without a target after a parse error |
 | `unresolved` | A reference to a record that doesn't exist |
 | `model_error` | An error in the `.rsl`, so the checks don't run |
 | `check_results` | A failing warning, error and fatal check, and a check that evaluates to null |
