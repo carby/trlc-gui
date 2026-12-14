@@ -281,9 +281,10 @@ classDiagram
     project (`Unreadable_Files`).
 
 **Containing trlc failures**
-- **`ProjectLoader.run_trlc()`** guards all of trlc's work, registering and
-  `process()` alike, with `except BaseException`. That catches `SystemExit`
-  and failed asserts. It runs on the load thread, which never receives
+- **`ProjectLoader.run_trlc()`** guards each of trlc's calls on its own,
+  every `register_file()` and then `process()`, with `except BaseException`,
+  so an internal error while registering one file loses only that file.
+  That catches `SystemExit` and failed asserts. It runs on the load thread, which never receives
   `KeyboardInterrupt`. A caught exception becomes an `INTERNAL_ERROR`
   diagnostic with its `traceback`, also printed to stderr
   (`Contain_TRLC_Failures`).

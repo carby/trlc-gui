@@ -104,17 +104,23 @@ sequenceDiagram
     PL->>MH: create
     PL->>SM: TrackingSourceManager(mh)
 
-    critical every trlc call is guarded by except BaseException
-        loop each path
+    loop each path
+        critical register_file() is guarded by except BaseException
             PL->>SM: register_file(path)
             SM->>FS: read file
-            opt file vanished or can't be read
-                SM-->>PL: AssertionError or OSError
-                PL->>PL: ERROR diagnostic "cannot read PATH",<br/>go on with the next file
-                Note right of PL: Unreadable_Files
-            end
+        option file vanished or can't be read
+            SM-->>PL: AssertionError or OSError
+            PL->>PL: ERROR diagnostic "cannot read PATH"
+            Note right of PL: Unreadable_Files
+        option any other exception
+            SM-->>PL: exception
+            PL->>PL: INTERNAL_ERROR diagnostic with the stack trace,<br/>print it to stderr
+            Note right of PL: Contain_TRLC_Failures
         end
+        Note right of PL: either way, go on with the next file
+    end
 
+    critical process() is guarded by except BaseException
         PL->>SM: process()
         loop each parse message
             SM->>MH: emit(location, kind, message, fatal, extrainfo, category)

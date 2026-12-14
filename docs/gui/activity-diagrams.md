@@ -97,15 +97,18 @@ flowchart TD
     stamp --> create("create CollectingMessageHandler<br/>and TrackingSourceManager")
     create --> reg
 
-    subgraph guard ["Guarded by except BaseException"]
-        reg("register_file(next path)") --> regok{"read?"}
-        regok -->|"[no: OSError or<br/>AssertionError]"| regerr("ERROR diagnostic<br/>cannot read PATH")
-        regok -->|"[yes]"| m1{" "}
-        regerr --> m1
-        m1 --> more{"more paths?"}
-        more -->|"[yes]"| reg
-        more -->|"[no]"| process("process(): parse and resolve,<br/>collecting diagnostics")
-        process --> phases{"every phase<br/>succeeded?"}
+    reg("register_file(next path),<br/>guarded by except BaseException") --> regok{"outcome?"}
+    regok -->|"[read]"| m1{" "}
+    regok -->|"[OSError or<br/>AssertionError]"| regerr("ERROR diagnostic<br/>cannot read PATH")
+    regok -->|"[any other exception]"| regint("INTERNAL_ERROR diagnostic<br/>with the stack trace,<br/>printed to stderr")
+    regerr --> m1
+    regint --> m1
+    m1 --> more{"more paths?"}
+    more -->|"[yes]"| reg
+    more -->|"[no]"| process
+
+    subgraph guard ["process(), guarded by except BaseException"]
+        process("parse and resolve,<br/>collecting diagnostics") --> phases{"every phase<br/>succeeded?"}
         phases -->|"[yes]"| checks("perform_checks():<br/>checks_started = True,<br/>check each record with<br/>current_record set")
         checks --> finished("checks_finished = True")
         phases -->|"[no]"| m2{" "}
@@ -142,6 +145,12 @@ flowchart TD
     classDef final fill:#000,stroke:#000
 ```
 
+- **One guard per trlc call.** Each `register_file()` is guarded on its
+  own, and so is `process()`. An internal error while registering one file
+  loses only that file: the rest are registered and processed
+  (`Unreadable_Files`, `Partial_Results`). One guard around all of it, as
+  first drawn, would have skipped every later file and `process()` itself
+  (found in the first architecture review).
 - **Unreadable subdirectories.** `discover_files()` checks the root directory
   first, and raises `OSError` if that can't be read. It walks with an
   `onerror` callback. Without one, `os.walk` skips an unreadable subdirectory
