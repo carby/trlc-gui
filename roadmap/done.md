@@ -12,11 +12,12 @@ append-only. See [`README.md`](README.md).
 
 ### Milestones (1)
 
-- **Minimal release: every Must requirement implemented and tested** — 2026-12-16: 9 shipped
+- **Minimal release: every Must requirement implemented and tested** — 2026-12-16: 10 shipped
 
-### 2026-12 (9)
+### 2026-12 (10)
 
 - **shipped** [Implement and verify Continuous_Integration](archive/continuous-integration.md) — closed 2026-12-14 as `branch continuous-integration` — for Minimal release: every Must requirement implemented and tested (2026-12-16) — changed from the plan
+- **shipped** [Implement and test Discover_Files](archive/discover-files.md) — closed 2026-12-14 as `branch discover-files` — for Minimal release: every Must requirement implemented and tested (2026-12-16) — as planned
 - **shipped** [Implement and verify Requirements_Traceability](archive/lobster-traceability.md) — closed 2026-12-14 as `branch lobster-traceability` — for Minimal release: every Must requirement implemented and tested (2026-12-16) — changed from the plan
 - **shipped** [Implement and verify Merge_Gate](archive/merge-gate.md) — closed 2026-12-14 as `branch merge-gate` — for Minimal release: every Must requirement implemented and tested (2026-12-16) — changed from the plan
 - **shipped** [Implement and test Minimal_Dependencies](archive/minimal-dependencies.md) — closed 2026-12-14 as `branch minimal-dependencies` — for Minimal release: every Must requirement implemented and tested (2026-12-16) — as planned
