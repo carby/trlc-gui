@@ -45,9 +45,13 @@ testable without a display, so most tests run anywhere.
 - `App` gets its `BackgroundLoader` and `FileWatcher` through its
   constructor. UI tests pass fakes that return results on demand, so no
   test waits on a thread or a timer.
-- UI and system tests are skipped when there's no display. On a machine
-  without one they run under Xvfb (`xvfb-run`), and the CI run never
-  skips them (section 7).
+- UI and system tests need a display. Run by hand with plain `pytest` on a
+  machine without one, they are skipped. `scripts/check` runs them under
+  Xvfb (`xvfb-run`) there, so the CI run never skips them (section 7).
+  Inside the CI run the display skip turns into a failure instead: LOBSTER
+  reads only the trace tags, so a skipped UI test would still count as
+  covering its requirement. `scripts/check` exports `TRLC_GUI_CI=1` for
+  this, and the skip marker that comes with `tkinter-gui` checks it.
 - Time-dependent code takes its clock and its sleep as parameters with
   defaults: the watcher's interval and backoff, and the 50 ms polling. So
   tests don't sleep.

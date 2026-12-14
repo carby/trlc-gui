@@ -14,6 +14,10 @@ cd "$(dirname "$0")/.." || exit 2
 
 failed=""
 
+# Tells the tests they run inside the CI run, where a test that needs a
+# display must fail rather than be skipped (docs/test-plan.md, section 2).
+export TRLC_GUI_CI=1
+
 # Which platform this run is on, for Supported_Platforms: the kernel, the
 # distribution, and whether it is WSL. The git hooks copy it into the note.
 platform() {

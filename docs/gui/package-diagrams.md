@@ -79,8 +79,10 @@ flowchart TB
 - **tkinter comes with Python.** uv's managed Python builds always include
   it (`Python_With_Tk`), so it isn't a declared dependency.
 - **Tests aren't shipped.** `tests/` sits next to `src/`, outside the
-  wheel. The model tests run without a display. The UI tests are skipped
-  when no display is available. See the [test plan](../test-plan.md).
+  wheel. The model tests run without a display. The UI tests need one:
+  run by hand without a display they are skipped, but the CI run gives
+  them one with Xvfb and never skips them. See the
+  [test plan](../test-plan.md).
 
 ## 2. Import dependencies between modules
 
