@@ -1,35 +1,54 @@
 #!/bin/sh
-# The CI run of a merge into master (Continuous_Integration).
+# The CI run of a merge into master (Continuous_Integration,
+# Test_Every_Master_Commit).
 #
 # Called by the prepare-commit-msg hook, for every commit. On master, while a
-# merge is in progress (MERGE_HEAD exists), it checks the merge result, as a
-# clean worktree of exactly the tree about to be committed, with scripts/check
-# from that tree. A non-zero exit stops the merge and leaves it in progress.
+# merge is in progress (MERGE_HEAD exists), it:
 #
-# See docs/process/activity-diagrams.md, diagram 1. Not yet here: checking
-# each commit the merge brings in and recording git notes
-# (Test_Every_Master_Commit), and refusing direct commits on master
-# (Merge_Gate).
+#   1. checks each commit the merge brings onto master that has no CI note
+#      yet, oldest first, and records the result as a note on that commit
+#      under refs/notes/ci;
+#   2. checks the merge result, which is about to become the merge commit,
+#      and stops the merge if it fails. If it passes, ci-note-merge records
+#      the note once git has made the merge commit.
+#
+# Each check runs scripts/check from the commit itself, in a clean worktree
+# of exactly that commit. A non-zero exit stops the merge and leaves it in
+# progress.
+#
+# See docs/process/activity-diagrams.md, diagram 1. Not yet here: stopping a
+# merge when one of the commits it brings in failed, and refusing direct
+# commits on master (Merge_Gate).
 
 [ "$(git symbolic-ref --short -q HEAD)" = master ] || exit 0
 
 git_dir=$(git rev-parse --absolute-git-dir) || exit 1
 [ -f "$git_dir/MERGE_HEAD" ] || exit 0
 
+# Where a passing merge result waits for ci-note-merge. Left over from a merge
+# that never made its commit, it would belong to the wrong merge.
+pending="$git_dir/ci-merge-result"
+rm -f "$pending"
+
+top=$(git rev-parse --show-toplevel) || exit 1
+heads=$(cat "$git_dir/MERGE_HEAD")
+
+# The commits the merge brings onto master, oldest first.
+# shellcheck disable=SC2086 # $heads is a list of commits
+brought=$(git rev-list --reverse $heads ^HEAD) || exit 1
+
 # The merge result is in the index, not yet in a commit. A temporary commit
 # with the same tree and parents stands in for it.
 tree=$(git write-tree) || exit 1
 parents="-p HEAD"
-for head in $(cat "$git_dir/MERGE_HEAD"); do
+for head in $heads; do
     parents="$parents -p $head"
 done
 # shellcheck disable=SC2086 # $parents is a list of options
 candidate=$(echo "CI run of a merge into master" | git commit-tree "$tree" $parents) || exit 1
 
-top=$(git rev-parse --show-toplevel) || exit 1
-
 # Git exports these to hooks. They point at the merge's own index and
-# repository, so they must not leak into the worktree or the checks.
+# repository, so they must not leak into the worktrees or the checks.
 unset GIT_INDEX_FILE GIT_DIR GIT_WORK_TREE GIT_PREFIX
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/trlc-gui-ci.XXXXXX") || exit 1
@@ -39,11 +58,60 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-echo "CI run of the merge into master, as $(git rev-parse --short "$candidate")"
-git -C "$top" worktree add --quiet --detach "$work/tree" "$candidate" || exit 1
-(cd "$work/tree" && ./scripts/check)
-status=$?
-if [ $status -ne 0 ]; then
-    echo "The CI run failed, so the merge was stopped. Fix the branch and merge again, or run: git merge --abort" >&2
+# check COMMIT: run scripts/check in a clean worktree of exactly COMMIT,
+# showing its output. Sets $result to pass or fail, and writes the note for
+# COMMIT to $work/note.
+check() {
+    git -C "$top" worktree add --quiet --detach "$work/tree" "$1" || return 1
+    if [ -x "$work/tree/scripts/check" ]; then
+        { (cd "$work/tree" && ./scripts/check); echo $? > "$work/status"; } | tee "$work/log"
+        failed=$(sed -n 's/^check: \(.*\): fail$/\1/p' "$work/log" | tr '\n' ' ')
+    else
+        echo "This commit has no scripts/check, so it can't be checked."
+        echo 1 > "$work/status"
+        failed="no scripts/check"
+    fi
+    git -C "$top" worktree remove --force "$work/tree"
+    if [ "$(cat "$work/status")" = 0 ]; then
+        result=pass
+    else
+        result=fail
+    fi
+    {
+        echo "result: $result"
+        [ "$result" = fail ] && echo "failed: ${failed% }"
+        echo "checked: $(date -Iseconds)"
+    } > "$work/note"
+}
+
+has_note() {
+    git -C "$top" notes --ref=ci show "$1" >/dev/null 2>&1
+}
+
+failed_commits=""
+for commit in $brought; do
+    title=$(git -C "$top" log -1 --format='%h %s' "$commit")
+    if has_note "$commit"; then
+        echo "Already checked: $title ($(git -C "$top" notes --ref=ci show "$commit" | head -n 1))"
+        continue
+    fi
+    echo "CI run of $title"
+    check "$commit" || exit 1
+    git -C "$top" notes --ref=ci add -f -F "$work/note" "$commit" || exit 1
+    echo "Noted $title: $result"
+    echo
+    [ "$result" = fail ] && failed_commits="$failed_commits $(git -C "$top" rev-parse --short "$commit")"
+done
+
+echo "CI run of the merge result, as $(git -C "$top" rev-parse --short "$candidate")"
+check "$candidate" || exit 1
+if [ "$result" != pass ]; then
+    echo "The CI run of the merge result failed, so the merge was stopped. Fix the branch and merge again, or run: git merge --abort" >&2
+    exit 1
 fi
-exit $status
+{ echo "$tree"; cat "$work/note"; } > "$pending"
+
+if [ -n "$failed_commits" ]; then
+    echo "Warning: these commits failed their CI run:$failed_commits. The merge goes ahead because its result passed; stopping it is still to come (Merge_Gate)." >&2
+fi
+exit 0
