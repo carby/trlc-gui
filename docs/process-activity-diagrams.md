@@ -1,0 +1,158 @@
+# Development process activity diagrams
+
+These diagrams show the control flow of the CI run from
+[`process-use-cases.md`](process-use-cases.md): how a merge into master is
+checked before it lands, and what the one check command does. They cover the requirements in
+[`requirements/process.trlc`](../requirements/process.trlc). The application's
+own activity diagrams are in [`activity-diagrams.md`](activity-diagrams.md).
+
+For now the project lives only on this computer, so git hooks run the
+merge gate (test plan, section 7). The notation is the same as in
+`activity-diagrams.md`:
+
+| Symbol | Meaning |
+|---|---|
+| filled circle | start |
+| circle in a circle | end of the activity |
+| rounded box | action |
+| diamond with a question | decision, with guards such as `[yes]` on the arrows |
+| empty diamond | merge |
+| box around a part | partition: a guarded region |
+
+## 1. Gate a commit or merge on master
+
+Covers `Merge_Gate`, `Continuous_Integration` and `Test_Every_Master_Commit`.
+Two hooks run this before anything reaches master: `pre-merge-commit`, before
+`git merge` creates a merge commit, and `pre-commit`, before any other
+commit, including the one that concludes a merge that stopped on a conflict.
+A hook that exits non-zero stops the commit or merge.
+
+```mermaid
+flowchart TD
+    start((" ")):::initial --> hook("a hook fires:<br/>pre-commit or pre-merge-commit")
+    hook --> branch{"on master?"}
+    branch -->|"[no]"| allow0("allow: exit 0")
+    allow0 --> end0(((" "))):::final
+    branch -->|"[yes]"| merging{"a merge in progress?<br/>(MERGE_HEAD exists)"}
+    merging -->|"[no]"| refuse("refuse: commit on a branch<br/>and merge it into master")
+    refuse --> exit1a("exit 1")
+    exit1a --> end1(((" "))):::final
+
+    merging -->|"[yes]"| list("list the commits the merge brings<br/>onto master (master..MERGE_HEAD)<br/>that have no CI note, oldest first")
+    list --> m1{" "}
+    m1 --> more{"a commit left?"}
+    more -->|"[yes]"| next("take the next one")
+    subgraph one ["Check one commit"]
+        direction TB
+        wt("create a clean, detached worktree<br/>at exactly that commit")
+        wt --> suite("run the check command<br/>in the worktree [diagram 2]")
+        suite --> note("record the result as a note on the commit:<br/>pass or fail, the failed steps, the date")
+        note --> rm("remove the worktree")
+    end
+    next --> wt
+    rm --> m1
+
+    more -->|"[no]"| tree("write the index as a tree: the merge result")
+    tree --> tmp("make a temporary commit of that tree,<br/>with parents master and MERGE_HEAD")
+    tmp --> wt2("check it in a clean worktree<br/>[diagram 2], then remove it")
+    wt2 --> all{"every brought-in commit<br/>and the merge result passed?"}
+    all -->|"[no]"| fail("refuse: print the failed commits<br/>and steps; the merge stays<br/>in progress")
+    fail --> exit1b("exit 1")
+    exit1b --> end2(((" "))):::final
+    all -->|"[yes]"| keep("remember the passing tree")
+    keep --> allow("allow: exit 0")
+    allow --> made("git creates the merge commit")
+    made --> post("post-merge or post-commit hook:<br/>record a pass note on the merge commit,<br/>whose tree is the one that passed")
+    post --> end3(((" "))):::final
+
+    classDef initial fill:#000,stroke:#000
+    classDef final fill:#000,stroke:#000
+```
+
+- **Only merges reach master.** A commit made directly on master is refused
+  with a hint to use a branch. Merges into master never fast-forward
+  (`git config branch.master.mergeOptions --no-ff`), so every merge creates
+  a merge commit and `pre-merge-commit` runs. A merge that stops on a
+  conflict is concluded with `git commit`, so `pre-commit` gates it instead,
+  through the same steps.
+- **Every commit that lands is checked.** A merge brings the branch's own
+  commits onto master too, so each one gets its own run in a clean worktree
+  at exactly that commit, as `Test_Every_Master_Commit` asks. A commit that
+  already has a note isn't run again, so retrying a merge only checks what's
+  new. A commit with a failed note can't be fixed, since commits don't
+  change: the branch has to be rewritten without it before the merge can
+  pass.
+- **The merge result is checked before it exists.** The merged files are in
+  the index, not yet in a commit. A temporary commit with the same tree and
+  parents is checked instead. The real merge commit has the same tree, so
+  the post hook moves the pass onto it as a note.
+- **A refused merge stays in progress.** The developer fixes the branch and
+  merges again, or gives up with `git merge --abort`.
+- **What a local gate can't stop.** `--no-verify` skips both hooks, and so
+  does a clone without `core.hooksPath` set. A hosted merge gate closes that
+  gap later.
+- The notes are kept under their own ref, `refs/notes/ci`, so they don't mix
+  with other notes. `git log --notes=ci` shows them.
+
+## 2. Run the check suite
+
+Covers `Continuous_Integration`, `Run_CI_Locally`, `Requirements_Traceability`
+and `Test_Every_Master_Commit`. This is the one command. Diagram 1 runs it
+in a worktree, and a developer runs it by hand in their own working tree.
+
+```mermaid
+flowchart TD
+    start((" ")):::initial --> s1("trlc on requirements/")
+    s1 --> s2("roadmap check, at the version<br/>roadmap.toml pins")
+    s2 --> disp{"display available?"}
+    disp -->|"[yes]"| py("uv run pytest")
+    disp -->|"[no]"| xpy("xvfb-run uv run pytest")
+    py --> m1{" "}
+    xpy --> m1
+    m1 --> s4("build the LOBSTER report,<br/>which fails for a requirement<br/>with no test and no justification")
+    s4 --> sum("print each step's result")
+    sum --> ok{"did every step pass?"}
+    ok -->|"[yes]"| exit0("exit 0")
+    ok -->|"[no]"| exit1("exit 1")
+    exit0 --> d0(((" "))):::final
+    exit1 --> d1(((" "))):::final
+
+    classDef initial fill:#000,stroke:#000
+    classDef final fill:#000,stroke:#000
+```
+
+- **Every step runs, even after one fails.** The result then lists every
+  problem in the commit at once, and the note in diagram 1 can name each
+  failed step. The command still fails if any step failed
+  (`Continuous_Integration`).
+- **No test is skipped for lack of a display.** Without one, pytest runs
+  under `xvfb-run`, so the UI and system tests run too and the suite is the
+  full one (`Test_Every_Master_Commit`).
+- **Nothing here needs a CI service** (`Run_CI_Locally`). The hooks in
+  diagram 1 and a developer at the terminal run exactly the same steps. A
+  later hosted merge gate would call this command too.
+- **The LOBSTER step** joins once `Requirements_Traceability` is
+  implemented. Until then the suite has three steps.
+
+## Traceability
+
+| Diagram | Requirements |
+|---|---|
+| 1. Gate a commit or merge on master | `Merge_Gate`, `Continuous_Integration`, `Test_Every_Master_Commit` |
+| 2. Run the check suite | `Continuous_Integration`, `Run_CI_Locally`, `Requirements_Traceability`, `Test_Every_Master_Commit` |
+
+## Decisions made while drawing
+
+| Question | Decision | Where |
+|---|---|---|
+| Check before or after a commit lands on master? | Before. The run is a merge gate, and a failing merge doesn't complete. | `Merge_Gate`, diagram 1 |
+| Commits made directly on master? | Refused. Work happens on branches and comes in through a merge. | `Merge_Gate`, diagram 1 |
+| Fast-forward merges into master? | Turned off with `branch.master.mergeOptions --no-ff`, so every merge makes a merge commit and the gate runs. | Diagram 1 |
+| A merge that stopped on a conflict? | Gated by `pre-commit` when it's concluded, through the same steps. | Diagram 1 |
+| Check the developer's working tree, or the commit? | The commit, in a clean detached worktree. The working tree can hold changes that aren't committed. | Diagram 1 |
+| Check the branch's own commits, or only the merge result? | Both. Every commit that lands on master needs its own run (`Test_Every_Master_Commit`), and the merge can only pass if all of them passed. | Diagram 1 |
+| How is the merge result checked before it's committed? | As a temporary commit of the index's tree with the same parents. The real merge commit gets the pass note afterwards. | Diagram 1 |
+| Check old history? | No. Only the commits a merge brings onto master are checked. | Diagram 1 |
+| Stop the suite at the first failure? | No. Every step runs, and the command fails if any did. | Diagram 2 |
+| Where do the results go? | Git notes under `refs/notes/ci`. | Diagram 1 |
+| Does the gate make the developer wait? | Yes. A merge only completes once its checks have passed. | Diagram 1 |

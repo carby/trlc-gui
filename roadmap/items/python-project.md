@@ -2,7 +2,7 @@
 id = "python-project"
 title = "Implement and test Python_Project"
 bucket = "now"
-rank = 4
+rank = 5
 filed = 2026-12-14
 gate = "the review is recorded with a `# lobster-exclude:` justification"
 milestone = ["minimal"]

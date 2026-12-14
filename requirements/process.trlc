@@ -9,7 +9,7 @@ section "Development process" {
     description = "Every commit that lands on the master branch shall be checked automatically, without the developer starting it, by a CI run that runs the TRLC checks on the requirements, the roadmap check and the automated tests, and the run shall fail if any of them fails."
     kind        = Kind.Constraint
     priority    = Priority.Must
-    rationale   = "A requirement is only done when its test passes on the committed code, not only in someone's working tree. Checking automatically makes that visible, so a roadmap item can be closed on a green run. Where the run happens is left open: for now it is on the developer's own computer, and a hosted merge gate can take it over later."
+    rationale   = "A requirement is only done when its test passes on the committed code, not only in someone's working tree. Checking automatically makes that visible, so a roadmap item can be closed on a green run. Where the run happens is left open: for now it is on the developer's own computer, and a hosted service can take it over later."
   }
 
   Requirement Run_CI_Locally {
@@ -26,6 +26,14 @@ section "Development process" {
     priority    = Priority.Must
     rationale   = "Checking only the newest commit, as hosted CI often does for a push of several commits, lets a broken commit hide behind its fix. Testing every commit keeps every point in master's history working, which git bisect and reverting a single commit rely on."
     derived_from = [Continuous_Integration]
+  }
+
+  Requirement Merge_Gate {
+    description = "Changes shall reach the master branch only through a merge from another branch, a commit made directly on master shall be refused, and a merge into master shall complete only when the CI runs of the merged result and of every commit it brings onto master have passed."
+    kind        = Kind.Constraint
+    priority    = Priority.Must
+    rationale   = "A check that runs after a commit lands can only report a broken master, not prevent it. Checking before the merge keeps every commit on master working, and refusing direct commits leaves the merge as the only way in."
+    derived_from = [Continuous_Integration, Test_Every_Master_Commit]
   }
 
   Requirement Requirements_Traceability {

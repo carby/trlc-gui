@@ -2,7 +2,7 @@
 id = "lobster-traceability"
 title = "Implement and verify Requirements_Traceability"
 bucket = "now"
-rank = 5
+rank = 6
 filed = 2026-12-14
 gate = "the CI run builds the LOBSTER report, and removing a requirement's only test was seen to fail the run"
 milestone = ["minimal"]

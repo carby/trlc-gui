@@ -249,9 +249,10 @@ Inspection (I), Analysis (A) and Demonstration (D, a manual check).
 | `Python_Project`, `Python_With_Tk` | I | Review of `pyproject.toml` and `.python-version` |
 | `Supported_Platforms` | T, I | All automated tests run on Linux and under WSL |
 | `Command_Line_Launch` | T | System (installability) |
-| `Continuous_Integration` | I, D | Review of the git hooks; a commit that breaks each check in turn is seen to fail the CI run |
+| `Continuous_Integration` | I, D | Review of the git hooks; a merge that breaks each check in turn is seen to fail the CI run |
 | `Run_CI_Locally` | I, D | Review that the git hooks only call the command; run by hand, the command runs every automated test, UI and system tests included (with Xvfb where there is no display), and gives the same result as the CI run of the same commit |
-| `Test_Every_Master_Commit` | I, D | Review of the git hooks; a direct commit and a merge on master are each seen to get a full test run, with the result in the commit's git note |
+| `Test_Every_Master_Commit` | I, D | Review of the git hooks; a merge that brings two commits onto master is seen to give each of them, and the merge commit, a full test run, with the result in each commit's git note |
+| `Merge_Gate` | I, D | Review of the git hooks; a direct commit on master is seen to be refused, and a merge with one failing commit is seen not to complete |
 | `Requirements_Traceability` | I, D | Review of the LOBSTER configuration; removing a requirement's only test is seen to fail the CI run |
 
 **Tracing with LOBSTER.** BMW's LOBSTER tools can check this table
@@ -313,16 +314,24 @@ dev = [
 **Continuous integration** is required by `Continuous_Integration` in
 [`requirements/process.trlc`](../requirements/process.trlc). For now the
 project lives on one computer, with no remote and no CI service, so the CI
-run happens there:
-- Git hooks on master, `post-commit` for a direct commit and `post-merge`
-  for a merge, start the CI run on the new commit. The hooks are kept in
-  the repository and enabled with `core.hooksPath`, so they are versioned
-  like any other file.
-- The result is recorded against the commit as a git note
-  (`Test_Every_Master_Commit`), so `git log --notes` shows which commits
-  passed.
+run happens there, as a merge gate (`Merge_Gate`):
+- Work happens on branches. A `pre-commit` hook refuses a commit made
+  directly on master.
+- Merges into master never fast-forward (`branch.master.mergeOptions
+  --no-ff`). A `pre-merge-commit` hook, or `pre-commit` when a merge that
+  stopped on a conflict is concluded, runs the CI run on every commit the
+  merge brings onto master and on the merge result. The merge only
+  completes if all of them passed.
+- The hooks are kept in the repository and enabled with `core.hooksPath`,
+  so they are versioned like any other file.
+- The result is recorded against each commit as a git note under
+  `refs/notes/ci` (`Test_Every_Master_Commit`), so `git log --notes=ci`
+  shows which commits passed.
 - A hosted merge gate and delivery come later. They will call the same
   command, so the checks themselves don't change.
+
+The control flow is in
+[`process-activity-diagrams.md`](process-activity-diagrams.md).
 
 Each CI run checks one exact commit, and runs:
 1. `trlc` on `requirements/`, so the requirements themselves stay valid.
@@ -333,11 +342,11 @@ Each CI run checks one exact commit, and runs:
    and no `# lobster-exclude:` justification (`Requirements_Traceability`).
 
 The hooks run these through one command that a developer can also start by
-hand before committing (`Run_CI_Locally`), so the two can't drift apart.
+hand before merging (`Run_CI_Locally`), so the two can't drift apart.
 
-A hook runs after the commit is made, so it reports a broken commit but
-can't stop it. A clone without `core.hooksPath` set skips the hooks
-altogether. Closing that gap is the job of the later merge gate.
+A local gate can be skipped: `--no-verify` skips both hooks, and a clone
+without `core.hooksPath` set has none. Closing that gap is the job of the
+later hosted merge gate.
 
 No test can show that the CI run, the command or the report exists, so
 these requirements are verified by inspection and demonstration, and get a

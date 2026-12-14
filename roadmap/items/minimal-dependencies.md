@@ -2,7 +2,7 @@
 id = "minimal-dependencies"
 title = "Implement and test Minimal_Dependencies"
 bucket = "now"
-rank = 6
+rank = 7
 filed = 2026-12-14
 gate = "a test tagged `# lobster-trace: TRLC_GUI.Minimal_Dependencies` passes in CI; the static check from the test plan passes in CI"
 milestone = ["minimal"]
