@@ -53,13 +53,35 @@ class ProjectLoader:
 
     def load(self, directory):
         directory = Path(directory)
-        paths = discover_files(directory)
+        mh = CollectingMessageHandler()
+
+        def unreadable(path, error):
+            # Unreadable_Files: report the path, and load everything else.
+            reason = getattr(error, "strerror", None) or "no such file"
+            mh.diagnostics.append(Diagnostic(
+                file=str(path), line=None, kind=DiagnosticKind.ERROR,
+                message=f"cannot read {path}: {reason}"))
+
+        try:
+            paths = discover_files(directory, on_error=unreadable)
+        except OSError as error:
+            unreadable(directory, error)
+            paths = []
         stamps = stamp_files(paths)
 
-        mh = CollectingMessageHandler()
         sm = Source_Manager(mh)
         for path in paths:
-            sm.register_file(str(path))
+            try:
+                sm.register_file(str(path))
+            except OSError as error:
+                # trlc opens the file outside any try.
+                unreadable(path, error)
+            except AssertionError as error:
+                # trlc asserts the file exists; it vanished after discovery.
+                # Any other failed assert is trlc's own.
+                if path.is_file():
+                    raise
+                unreadable(path, error)
         # With error recovery on, process() returns None after any error,
         # but sm.stab still holds everything that was parsed.
         sm.process()
