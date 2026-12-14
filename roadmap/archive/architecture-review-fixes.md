@@ -1,12 +1,14 @@
 +++
 id = "architecture-review-fixes"
 title = "Fix the findings of the first architecture review"
-bucket = "now"
-rank = 14
 filed = 2026-12-14
 gate = "each finding fixed in its own commit, or kept open with a reason in the closing note; the CI run measures branch coverage and fails below 98%"
 milestone = ["minimal"]
 depends_on = ["unreadable-files"]
+closed = 2026-12-14
+outcome = "shipped"
+shipped_as = "branch review-fixes"
+reason = "as-planned"
 
 [refs]
 files = ["requirements/process.trlc", "docs/test-plan.md"]
@@ -45,3 +47,5 @@ It also covers `TRLC_GUI.Code_Coverage`, added the same day because of the revie
 18. Process activity diagrams leave out the platform line, the no-display failure, a commit without scripts/check, and the reuse of a fail note.
 
 Done when each finding is fixed in its own commit, or kept open with a reason in the closing note, and the CI run measures branch coverage and fails below 98%.
+
+**2026-12-14: shipped in branch review-fixes, as planned.** All 18 findings fixed on 2026-12-14, each in its own commit on branch review-fixes, in the item's order: 1 hooks and check command run as committed on master (scripts/run-hook-from-master, installed by scripts/setup-hooks inside the git directory); this also closes a hole the review missed, a branch making scripts/check always pass. 2 scripts/check exits 2 when the machine lacks uv, a display or xvfb-run, or the pinned roadmap CLI, and the gate then records nothing. 3 the gate records the merge's parents, and the ref guard and merge-note hook compare them. 4 the gate exits at once on INT, TERM or HUP and prunes stale worktrees. 5 every known way round the local gate is documented. 6 the class diagram resolves references by name lookup in the records. 7 the loader returns at a directory error without running trlc. 8 the diagrams guard each trlc call on its own. 9 the loader resolves the project directory (its test traces to Fresh_State_On_Open, which therefore counts as tested before its item closes). 10 trlc<5. 11 the lint_issues project, and every trlc kind with category, explanation and fatal. 12 each planned test project is in its item's done-when. 13 the import test's limits are in its docstring. 14 the UI-test skip text, plus TRLC_GUI_CI=1 exported by scripts/check for the coming display skip marker. 15 package-diagrams.md source tree and packaging. 16 test plan decision 3. 17 load diagrams: handler first, narrow assert. 18 process diagrams: note reuse, master's check command, exit 2, platform line. Code_Coverage was added and implemented with it: coverage.py with branch coverage of trlc_gui, a coverage step in scripts/check failing below 98%, now at 100% after two tests for untested branches; untested code was seen to fail the run at 91.03%. The gate fixes 1 to 4 were each demonstrated in a throwaway clone: a branch replacing both hooks, and one making scripts/check always pass, were stopped; a missing Xvfb stopped the merge without a note and git commit retried it; a hand-built merge with the gated tree but other parents was refused after an aborted commit; an interrupt mid-check stopped the merge and left no worktree or temporary files. After this merges, each clone needs scripts/setup-hooks run again.

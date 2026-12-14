@@ -41,7 +41,6 @@ work is done. **Close it in the same branch as the code**, so it moves to
 ```mermaid
 flowchart LR
   subgraph b_now ["Now"]
-    i_architecture_review_fixes["14 · Fix the findings of the first…"]
     i_contain_trlc_failures["15 · Implement and test Contain_TRLC_Failures"]
     i_partial_results["16 · Implement and test Partial_Results"]
     i_tkinter_gui["17 · Implement and test Tkinter_GUI"]
@@ -117,7 +116,6 @@ flowchart LR
   i_errors_to_stderr --> i_fatal_crash_trace
   i_command_line_launch --> i_debug_option
   m_minimal{{"Minimal release: every Must requirement implemented and tested (2026-12-16)"}}
-  i_architecture_review_fixes --> m_minimal
   i_contain_trlc_failures --> m_minimal
   i_partial_results --> m_minimal
   i_tkinter_gui --> m_minimal
@@ -131,14 +129,13 @@ flowchart LR
   i_select_directory --> m_minimal
   i_errors_to_stderr --> m_minimal
   classDef ready stroke-width: 3px
-  class i_architecture_review_fixes,i_contain_trlc_failures,i_partial_results,i_tkinter_gui,i_python_with_tk ready
+  class i_contain_trlc_failures,i_partial_results,i_tkinter_gui,i_python_with_tk ready
   classDef later stroke-dasharray: 5 5
   class i_supported_platforms_plain_linux later
 ```
 
-### Now (13)
+### Now (12)
 
-14. [Fix the findings of the first architecture review](items/architecture-review-fixes.md) — filed 2026-12-14<br>  **Gate:** each finding fixed in its own commit, or kept open with a reason in the closing note; the CI run measures branch coverage and fails below 98%<br>  **Due for:** Minimal release: every Must requirement implemented and tested (2026-12-16)<br>  **Depends on:** [Implement and test Unreadable_Files](archive/unreadable-files.md) (shipped)
 15. [Implement and test Contain_TRLC_Failures](items/contain-trlc-failures.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Contain_TRLC_Failures` passes in CI<br>  **Due for:** Minimal release: every Must requirement implemented and tested (2026-12-16)<br>  **Depends on:** [Implement and test Use_TRLC_API](archive/use-trlc-api.md) (shipped)
 16. [Implement and test Partial_Results](items/partial-results.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Partial_Results` passes in CI<br>  **Due for:** Minimal release: every Must requirement implemented and tested (2026-12-16)<br>  **Depends on:** [Implement and test Use_TRLC_API](archive/use-trlc-api.md) (shipped)
 17. [Implement and test Tkinter_GUI](items/tkinter-gui.md) — filed 2026-12-14<br>  **Gate:** the static check from the test plan passes in CI<br>  **Due for:** Minimal release: every Must requirement implemented and tested (2026-12-16)<br>  **Depends on:** [Implement and test Python_Project](archive/python-project.md) (shipped)
