@@ -18,4 +18,4 @@ Implement and verify `TRLC_GUI.Show_Diagnostics` (Must):
 
 Not implemented yet. Verification method from the test plan, section 5: Test. Level: Integration, UI.
 
-Done when the implementation is merged and a test tagged `# lobster-trace: TRLC_GUI.Show_Diagnostics` passes in CI.
+Done when the implementation is merged and a test tagged `# lobster-trace: TRLC_GUI.Show_Diagnostics` passes in CI. The test project `parse_errors` has errors at each record range boundary (test plan, section 6), and its tests use it.

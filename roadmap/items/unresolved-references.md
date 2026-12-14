@@ -19,4 +19,4 @@ Why: References to records that failed to load are common while a project has er
 
 Not implemented yet. Verification method from the test plan, section 5: Test. Level: Integration, UI.
 
-Done when the implementation is merged and a test tagged `# lobster-trace: TRLC_GUI.Unresolved_References` passes in CI.
+Done when the implementation is merged and a test tagged `# lobster-trace: TRLC_GUI.Unresolved_References` passes in CI. The test project `unresolved` exists, and `parse_errors` has a reference to a record declared later in the file (test plan, section 6), and its tests use it.

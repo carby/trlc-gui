@@ -18,4 +18,4 @@ Implement and verify `TRLC_GUI.Record_Details` (Must):
 
 Not implemented yet. Verification method from the test plan, section 5: Test. Level: Unit (`project`), UI.
 
-Done when the implementation is merged and a test tagged `# lobster-trace: TRLC_GUI.Record_Details` passes in CI.
+Done when the implementation is merged and a test tagged `# lobster-trace: TRLC_GUI.Record_Details` passes in CI. The test project `all_value_kinds` exists with every kind of field value (test plan, section 6), and its tests use it.

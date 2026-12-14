@@ -19,4 +19,4 @@ Why: TRLC stops checking a record at that point, so the record may have further 
 
 Not implemented yet. Verification method from the test plan, section 5: Test. Level: Integration.
 
-Done when the implementation is merged and a test tagged `# lobster-trace: TRLC_GUI.Record_Checks_Stopped` passes in CI.
+Done when the implementation is merged and a test tagged `# lobster-trace: TRLC_GUI.Record_Checks_Stopped` passes in CI. The test project `check_results` has a failing fatal check and a check that evaluates to null (test plan, section 6), and its tests use it.
