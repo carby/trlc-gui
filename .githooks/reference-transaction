@@ -9,7 +9,8 @@
 #
 # Allowed for refs/heads/master: creating or deleting it, moving it back to
 # one of its own ancestors, and moving it to a merge commit whose first parent
-# is the current master and whose tree is the one ci-gate just passed.
+# is the current master and whose tree and parents are the ones ci-gate just
+# passed.
 
 [ "$1" = prepared ] || exit 0
 
@@ -31,7 +32,8 @@ while read -r _old new ref; do
     if [ -f "$pending" ] &&
         [ "$(git rev-parse -q --verify "$new^1")" = "$current" ] &&
         git rev-parse -q --verify "$new^2" >/dev/null &&
-        [ "$(git rev-parse "$new^{tree}")" = "$(head -n 1 "$pending")" ]; then
+        [ "$(git rev-parse "$new^{tree}")" = "$(sed -n 1p "$pending")" ] &&
+        [ "$(git show -s --format=%P "$new")" = "$(sed -n 2p "$pending")" ]; then
         continue
     fi
     cat >&2 <<'MSG'

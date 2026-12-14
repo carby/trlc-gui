@@ -153,5 +153,7 @@ git merge --abort
 MSG
     exit 1
 fi
-{ echo "$tree"; cat "$work/note"; } > "$pending"
+# The tree and the parents identify the merge that was checked: a merge
+# commit is let through and noted only if both match.
+{ echo "$tree"; echo $(git rev-parse HEAD) $heads; cat "$work/note"; } > "$pending"
 exit 0

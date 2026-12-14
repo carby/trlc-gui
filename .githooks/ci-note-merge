@@ -3,8 +3,9 @@
 #
 # Called by the post-merge and post-commit hooks. ci-gate checked the merge
 # result before the merge commit existed, and left the result in
-# $GIT_DIR/ci-merge-result: the tree it checked, then the note. If the new
-# commit on master is a merge with that same tree, the note goes on it.
+# $GIT_DIR/ci-merge-result: the tree it checked, the parents, then the note.
+# If the new commit on master is a merge with that same tree and those same
+# parents, the note goes on it.
 # A post hook can't stop anything, so this only records.
 
 git_dir=$(git rev-parse --absolute-git-dir) || exit 0
@@ -13,8 +14,9 @@ pending="$git_dir/ci-merge-result"
 
 if [ "$(git symbolic-ref --short -q HEAD)" = master ] &&
     git rev-parse -q --verify HEAD^2 >/dev/null &&
-    [ "$(git rev-parse HEAD^{tree})" = "$(head -n 1 "$pending")" ]; then
-    tail -n +2 "$pending" | git notes --ref=ci add -f -F - HEAD &&
+    [ "$(git rev-parse HEAD^{tree})" = "$(sed -n 1p "$pending")" ] &&
+    [ "$(git show -s --format=%P HEAD)" = "$(sed -n 2p "$pending")" ]; then
+    tail -n +3 "$pending" | git notes --ref=ci add -f -F - HEAD &&
         echo "Noted $(git log -1 --format='%h %s' HEAD): $(git notes --ref=ci show HEAD | head -n 1)"
 fi
 rm -f "$pending"

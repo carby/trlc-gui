@@ -62,11 +62,11 @@ flowchart TD
     all -->|"[no]"| fail("refuse: print the failed commits<br/>and steps; the merge stays<br/>in progress")
     fail --> exit1b("exit 1")
     exit1b --> end2(((" "))):::final
-    all -->|"[yes]"| keep("remember the passing tree")
+    all -->|"[yes]"| keep("remember the passing tree<br/>and the merge's parents")
     keep --> allow("allow: exit 0")
     allow --> made("git creates the merge commit")
-    made --> guard("reference-transaction hook:<br/>let master move to it, since it's a merge<br/>of master whose tree just passed")
-    guard --> post("post-merge or post-commit hook:<br/>record a pass note on the merge commit,<br/>whose tree is the one that passed")
+    made --> guard("reference-transaction hook:<br/>let master move to it, since it's the merge<br/>whose tree and parents just passed")
+    guard --> post("post-merge or post-commit hook:<br/>record a pass note on the merge commit,<br/>whose tree and parents are the ones that passed")
     post --> end3(((" "))):::final
 
     classDef initial fill:#000,stroke:#000
@@ -88,8 +88,10 @@ flowchart TD
   pass.
 - **The merge result is checked before it exists.** The merged files are in
   the index, not yet in a commit. A temporary commit with the same tree and
-  parents is checked instead. The real merge commit has the same tree, so
-  the post hook moves the pass onto it as a note.
+  parents is checked instead. The real merge commit has the same tree and
+  parents, so the post hook moves the pass onto it as a note. Both are
+  compared, not only the tree: a passing result left behind by an aborted
+  commit would otherwise let through any merge with the same files.
 - **A refused merge stays in progress.** The developer fixes the branch and
   merges again, or gives up with `git merge --abort`.
 - **Master can't move any other way.** `prepare-commit-msg` only runs when
