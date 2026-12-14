@@ -39,6 +39,9 @@ Refused: master only moves forward through a merge that passed the CI gate
 (Merge_Gate). Merge with a merge commit, so the gate runs:
     git merge --no-ff <branch>
 scripts/setup-hooks makes --no-ff the default for master.
+Git may already have put the other commit's files in your index and working
+tree. To put back master's, and keep changes you hadn't staged, run:
+    git reset --merge
 MSG
     status=1
 done
