@@ -4,7 +4,7 @@ title = "Implement and test Python_With_Tk"
 bucket = "next"
 rank = 1
 filed = 2026-12-14
-gate = "the review is recorded with a `# lobster-exclude:` justification"
+gate = "the review is recorded in the requirement's `verified_without_test` field, unless a static test traced to it covers the review"
 depends_on = ["python-project"]
 
 [refs]
@@ -19,4 +19,4 @@ Why: Some Linux distributions, such as Debian, ship Python without Tkinter and n
 
 Not implemented yet. Verification method from the test plan, section 5: Inspection. Level: Review of `pyproject.toml` and `.python-version`.
 
-Done when the implementation is merged and the review is recorded with a `# lobster-exclude:` justification.
+Done when the implementation is merged and the review is recorded in the requirement's `verified_without_test` field, unless a static test traced to it covers the review.

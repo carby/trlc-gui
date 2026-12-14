@@ -5,7 +5,7 @@ bucket = "now"
 rank = 8
 filed = 2026-12-14
 depends_on = ["continuous-integration"]
-gate = "a test tagged `# lobster-trace: TRLC_GUI.Supported_Platforms` passes in CI; the review is recorded with a `# lobster-exclude:` justification"
+gate = "a test tagged `# lobster-trace: TRLC_GUI.Supported_Platforms` passes in CI; the review part is recorded in the closing note"
 milestone = ["minimal"]
 
 [refs]
@@ -20,4 +20,4 @@ Why: These are the platforms in use. Native Windows and macOS are not supported 
 
 Not implemented yet. Verification method from the test plan, section 5: Test, Inspection. Level: All automated tests run on Linux and under WSL.
 
-Done when the implementation is merged and a test tagged `# lobster-trace: TRLC_GUI.Supported_Platforms` passes in CI; the review is recorded with a `# lobster-exclude:` justification.
+Done when the implementation is merged and a test tagged `# lobster-trace: TRLC_GUI.Supported_Platforms` passes in CI; the review part is recorded in the closing note.
