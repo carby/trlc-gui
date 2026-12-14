@@ -89,17 +89,18 @@ load thread. Sequence diagram 2 shows the same steps as calls into trlc.
 
 ```mermaid
 flowchart TD
-    start((" ")):::initial --> disc("discover_files(directory)")
+    start((" ")):::initial --> mh("create CollectingMessageHandler,<br/>which also collects the loader's<br/>own diagnostics")
+    mh --> disc("discover_files(directory)")
     disc --> rootok{"directory readable?"}
     rootok -->|"[no]"| rooterr("ERROR diagnostic<br/>naming the directory,<br/>empty stamps")
     rootok -->|"[yes]"| paths("the .rsl, .trlc and .trlc.md paths;<br/>an ERROR diagnostic for each<br/>unreadable subdirectory")
     paths --> stamp("stat each path:<br/>the stamps for Project.stamps")
-    stamp --> create("create CollectingMessageHandler<br/>and TrackingSourceManager")
+    stamp --> create("create TrackingSourceManager(mh)")
     create --> reg
 
     reg("register_file(next path),<br/>guarded by except BaseException") --> regok{"outcome?"}
     regok -->|"[read]"| m1{" "}
-    regok -->|"[OSError or<br/>AssertionError]"| regerr("ERROR diagnostic<br/>cannot read PATH")
+    regok -->|"[OSError, or<br/>AssertionError and<br/>the file is gone]"| regerr("ERROR diagnostic<br/>cannot read PATH")
     regok -->|"[any other exception]"| regint("INTERNAL_ERROR diagnostic<br/>with the stack trace,<br/>printed to stderr")
     regerr --> m1
     regint --> m1
