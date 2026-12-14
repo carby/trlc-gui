@@ -1,0 +1,10 @@
+package Minimal
+
+Requirement Parent {
+  description = "The parent requirement."
+}
+
+Requirement Child {
+  description = "A requirement that refers to its parent."
+  parent      = Parent
+}
