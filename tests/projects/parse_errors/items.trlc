@@ -1,0 +1,12 @@
+package Broken
+
+Item Good {
+  value = 1
+}
+
+Item Bad {
+  value = "not a number"
+}
+
+Item Missing {
+}
