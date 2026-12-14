@@ -196,6 +196,7 @@ flowchart TD
 | Check old history? | No. Only the commits a merge brings onto master are checked. | Diagram 1 |
 | A check that can't run on this machine? | Exit 2 before any step, and the gate records nothing and stops the merge. Found in the first architecture review: a missing tool was noted as the commit's failure, and the gate reuses notes. | Diagram 2 |
 | Stop the suite at the first failure? | No. Every step runs, and the command fails if any did. | Diagram 2 |
+| What if the gate is interrupted or killed? | Ctrl-C, TERM or a hang-up stop the merge at once, and the worktree and temporary files are removed. A check killed outright can leave a worktree registered; the next gate prunes it. Found in the first architecture review. | Diagram 1 |
 | Where do the results go? | Git notes under `refs/notes/ci`. | Diagram 1 |
 | Does the gate make the developer wait? | Yes. A merge only completes once its checks have passed. | Diagram 1 |
 | Requirements with no test yet, because they aren't implemented? | Pending while their roadmap item is open, read from the item's "Implement and verify `TRLC_GUI.<Name>`" line. They must have a test, or a `verified_without_test` justification, once the item closes. Found while implementing: a strict report would have failed every merge. | Diagram 2 |

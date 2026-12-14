@@ -68,7 +68,12 @@ cleanup() {
     git -C "$top" worktree remove --force "$work/tree" 2>/dev/null
     rm -rf "$work"
 }
-trap cleanup EXIT INT TERM
+# Clean up on any exit, and make an interrupt or hang-up exit at once:
+# in sh, a trapped signal would otherwise run the trap and carry on.
+trap cleanup EXIT
+trap 'exit 130' INT TERM HUP
+# Drop worktrees left registered by a check that was killed outright.
+git -C "$top" worktree prune
 
 # check COMMIT: run scripts/check in a clean worktree of exactly COMMIT,
 # showing its output. Sets $result to pass or fail, and writes the note for
