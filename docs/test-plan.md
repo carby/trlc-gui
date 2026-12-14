@@ -315,15 +315,18 @@ dev = [
 [`requirements/process.trlc`](../requirements/process.trlc). For now the
 project lives on one computer, with no remote and no CI service, so the CI
 run happens there, as a merge gate (`Merge_Gate`):
-- Work happens on branches. A `pre-commit` hook refuses a commit made
-  directly on master.
+- Work happens on branches. A commit made directly on master is refused.
 - Merges into master never fast-forward (`branch.master.mergeOptions
-  --no-ff`). A `pre-merge-commit` hook, or `pre-commit` when a merge that
-  stopped on a conflict is concluded, runs the CI run on every commit the
-  merge brings onto master and on the merge result. The merge only
-  completes if all of them passed.
-- The hooks are kept in the repository and enabled with `core.hooksPath`,
-  so they are versioned like any other file.
+  --no-ff`). Before the merge commit is made, the CI run checks every commit
+  the merge brings onto master and the merge result, and the merge only
+  completes if all of them passed. This includes a merge that stopped on a
+  conflict, when `git commit` concludes it.
+- The `prepare-commit-msg` hook does this, through `.githooks/ci-gate`. The
+  hooks are kept in the repository and enabled once per clone with
+  `git config core.hooksPath .githooks`, so they are versioned like any
+  other file.
+- `scripts/check` is the one command (`Run_CI_Locally`). Run it by hand from
+  anywhere in the repository.
 - The result is recorded against each commit as a git note under
   `refs/notes/ci` (`Test_Every_Master_Commit`), so `git log --notes=ci`
   shows which commits passed.
@@ -344,8 +347,9 @@ Each CI run checks one exact commit, and runs:
 The hooks run these through one command that a developer can also start by
 hand before merging (`Run_CI_Locally`), so the two can't drift apart.
 
-A local gate can be skipped: `--no-verify` skips both hooks, and a clone
-without `core.hooksPath` set has none. Closing that gap is the job of the
+A local gate can be skipped: `--no-verify` doesn't skip
+`prepare-commit-msg`, but a clone without `core.hooksPath` set has no hooks,
+and git's plumbing commands run none. Closing that gap is the job of the
 later hosted merge gate.
 
 No test can show that the CI run, the command or the report exists, so

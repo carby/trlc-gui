@@ -22,14 +22,17 @@ merge gate (test plan, section 7). The notation is the same as in
 ## 1. Gate a commit or merge on master
 
 Covers `Merge_Gate`, `Continuous_Integration` and `Test_Every_Master_Commit`.
-Two hooks run this before anything reaches master: `pre-merge-commit`, before
-`git merge` creates a merge commit, and `pre-commit`, before any other
-commit, including the one that concludes a merge that stopped on a conflict.
-A hook that exits non-zero stops the commit or merge.
+The `prepare-commit-msg` hook runs this before every commit, including the
+merge commit `git merge` makes and the one `git commit` makes to conclude a
+merge that stopped on a conflict. A hook that exits non-zero stops the
+commit or merge. `pre-merge-commit` and `pre-commit` looked like the obvious
+hooks, but git runs `pre-merge-commit` before it writes `MERGE_HEAD`, so the
+hook can't tell which commits are being merged, and `--no-verify` skips
+both. `prepare-commit-msg` has neither problem.
 
 ```mermaid
 flowchart TD
-    start((" ")):::initial --> hook("a hook fires:<br/>pre-commit or pre-merge-commit")
+    start((" ")):::initial --> hook("prepare-commit-msg fires")
     hook --> branch{"on master?"}
     branch -->|"[no]"| allow0("allow: exit 0")
     allow0 --> end0(((" "))):::final
@@ -72,8 +75,8 @@ flowchart TD
 - **Only merges reach master.** A commit made directly on master is refused
   with a hint to use a branch. Merges into master never fast-forward
   (`git config branch.master.mergeOptions --no-ff`), so every merge creates
-  a merge commit and `pre-merge-commit` runs. A merge that stops on a
-  conflict is concluded with `git commit`, so `pre-commit` gates it instead,
+  a merge commit and the hook runs. A merge that stops on a conflict is
+  concluded with `git commit`, which runs the same hook, so it's gated
   through the same steps.
 - **Every commit that lands is checked.** A merge brings the branch's own
   commits onto master too, so each one gets its own run in a clean worktree
@@ -88,9 +91,10 @@ flowchart TD
   the post hook moves the pass onto it as a note.
 - **A refused merge stays in progress.** The developer fixes the branch and
   merges again, or gives up with `git merge --abort`.
-- **What a local gate can't stop.** `--no-verify` skips both hooks, and so
-  does a clone without `core.hooksPath` set. A hosted merge gate closes that
-  gap later.
+- **What a local gate can't stop.** `--no-verify` doesn't skip
+  `prepare-commit-msg`, but a clone without `core.hooksPath` set has no
+  hooks, and git's plumbing commands such as `git commit-tree` and
+  `git update-ref` run none. A hosted merge gate closes that gap later.
 - The notes are kept under their own ref, `refs/notes/ci`, so they don't mix
   with other notes. `git log --notes=ci` shows them.
 
@@ -148,7 +152,8 @@ flowchart TD
 | Check before or after a commit lands on master? | Before. The run is a merge gate, and a failing merge doesn't complete. | `Merge_Gate`, diagram 1 |
 | Commits made directly on master? | Refused. Work happens on branches and comes in through a merge. | `Merge_Gate`, diagram 1 |
 | Fast-forward merges into master? | Turned off with `branch.master.mergeOptions --no-ff`, so every merge makes a merge commit and the gate runs. | Diagram 1 |
-| A merge that stopped on a conflict? | Gated by `pre-commit` when it's concluded, through the same steps. | Diagram 1 |
+| A merge that stopped on a conflict? | Gated when `git commit` concludes it, by the same hook and steps. | Diagram 1 |
+| Which hook runs the gate? | `prepare-commit-msg`. `pre-merge-commit` runs before `MERGE_HEAD` exists, and `--no-verify` skips it and `pre-commit`. Found while implementing. | Diagram 1 |
 | Check the developer's working tree, or the commit? | The commit, in a clean detached worktree. The working tree can hold changes that aren't committed. | Diagram 1 |
 | Check the branch's own commits, or only the merge result? | Both. Every commit that lands on master needs its own run (`Test_Every_Master_Commit`), and the merge can only pass if all of them passed. | Diagram 1 |
 | How is the merge result checked before it's committed? | As a temporary commit of the index's tree with the same parents. The real merge commit gets the pass note afterwards. | Diagram 1 |
