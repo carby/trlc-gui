@@ -2,7 +2,7 @@
 id = "use-trlc-api"
 title = "Implement and test Use_TRLC_API"
 bucket = "now"
-rank = 11
+rank = 12
 filed = 2026-12-14
 gate = "the static check from the test plan passes in CI"
 milestone = ["minimal"]
