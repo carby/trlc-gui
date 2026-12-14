@@ -1,10 +1,10 @@
 #!/bin/sh
 # The CI run of a merge into master (Continuous_Integration).
 #
-# Called by the pre-merge-commit hook, and by pre-commit when a merge that
-# stopped on a conflict is concluded. It checks the merge result, as a clean
-# worktree of exactly the tree about to be committed, with scripts/check from
-# that tree. A non-zero exit stops the merge.
+# Called by the prepare-commit-msg hook, for every commit. On master, while a
+# merge is in progress (MERGE_HEAD exists), it checks the merge result, as a
+# clean worktree of exactly the tree about to be committed, with scripts/check
+# from that tree. A non-zero exit stops the merge and leaves it in progress.
 #
 # See docs/process/activity-diagrams.md, diagram 1. Not yet here: checking
 # each commit the merge brings in and recording git notes

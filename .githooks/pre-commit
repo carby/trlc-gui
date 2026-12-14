@@ -1,4 +1,0 @@
-#!/bin/sh
-# Gates a merge into master that stopped on a conflict, when git commit
-# concludes it. Other commits pass for now. See .githooks/ci-gate.
-exec "$(dirname "$0")/ci-gate"
