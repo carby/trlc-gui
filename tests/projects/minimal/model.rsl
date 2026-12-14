@@ -1,0 +1,6 @@
+package Minimal
+
+type Requirement {
+  description String
+  parent      optional Requirement
+}
