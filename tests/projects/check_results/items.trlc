@@ -1,0 +1,13 @@
+package Checked
+
+Item Fine {
+  value = 5
+}
+
+Item Negative {
+  value = -1
+}
+
+Item Large {
+  value = 200
+}

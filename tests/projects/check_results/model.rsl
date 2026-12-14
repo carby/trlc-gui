@@ -1,0 +1,10 @@
+package Checked
+
+type Item {
+  value Integer
+}
+
+checks Item {
+  value >= 0, warning "value is negative", value
+  value < 100, error "value is too large", value
+}
