@@ -12,9 +12,9 @@ append-only. See [`README.md`](README.md).
 
 ### Milestones (1)
 
-- **Minimal release: every Must requirement implemented and tested** — 2026-12-16: 11 shipped
+- **Minimal release: every Must requirement implemented and tested** — 2026-12-16: 12 shipped
 
-### 2026-12 (11)
+### 2026-12 (12)
 
 - **shipped** [Implement and verify Continuous_Integration](archive/continuous-integration.md) — closed 2026-12-14 as `branch continuous-integration` — for Minimal release: every Must requirement implemented and tested (2026-12-16) — changed from the plan
 - **shipped** [Implement and test Discover_Files](archive/discover-files.md) — closed 2026-12-14 as `branch discover-files` — for Minimal release: every Must requirement implemented and tested (2026-12-16) — as planned
@@ -26,6 +26,7 @@ append-only. See [`README.md`](README.md).
 - **shipped** [Implement and verify Run_CI_Locally](archive/run-ci-locally.md) — closed 2026-12-14 as `branch run-ci-locally` — for Minimal release: every Must requirement implemented and tested (2026-12-16)
 - **shipped** [Implement and test Supported_Platforms](archive/supported-platforms.md) — closed 2026-12-14 as `branch supported-platforms` — for Minimal release: every Must requirement implemented and tested (2026-12-16) — changed from the plan — the rest in [Pass the test suite on plain Linux](items/supported-platforms-plain-linux.md)
 - **shipped** [Implement and verify Test_Every_Master_Commit](archive/test-every-master-commit.md) — closed 2026-12-14 as `branch test-every-master-commit` — for Minimal release: every Must requirement implemented and tested (2026-12-16)
+- **shipped** [Implement and test Unreadable_Files](archive/unreadable-files.md) — closed 2026-12-14 as `branch unreadable-files` — for Minimal release: every Must requirement implemented and tested (2026-12-16) — as planned
 - **shipped** [Implement and test Use_TRLC_API](archive/use-trlc-api.md) — closed 2026-12-14 as `branch use-trlc-api` — for Minimal release: every Must requirement implemented and tested (2026-12-16) — as planned
 
 <!-- END DONE -->
