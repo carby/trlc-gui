@@ -103,6 +103,14 @@ flowchart TD
   working tree before it moves the ref, so a refused fast-forward or reset
   leaves the other commit's files there. `git reset --merge` puts master's
   back and keeps changes that weren't staged, and the refusal says so.
+- **The gate runs as committed on master.** A merge writes the branch's
+  files into the working tree before any hook runs, so hooks read from the
+  working tree would let a branch change the gate that checks it.
+  `scripts/setup-hooks` points `core.hooksPath` at wrappers inside the git
+  directory, which run `.githooks/` from master, and the gate puts master's
+  `scripts/check` into each worktree before running it. A change to the gate
+  or the check command takes effect once it is on master. Each note names the
+  master whose check command ran.
 - **What a local gate can't stop.** `--no-verify` skips neither hook, but a
   clone without `scripts/setup-hooks` has no hooks, and
   `git -c core.hooksPath= ...` turns them off for one command. A hosted
@@ -168,6 +176,7 @@ flowchart TD
 | Commits made directly on master? | Refused. Work happens on branches and comes in through a merge. | `Merge_Gate`, diagram 1 |
 | Fast-forward merges into master? | Turned off with `branch.master.mergeOptions --no-ff`, so every merge makes a merge commit and the gate runs. | Diagram 1 |
 | Other ways to move master: a fast-forward, `git reset`, `git branch -f`, `git update-ref`? | Refused by a `reference-transaction` hook, unless master moves back to an ancestor. Found while implementing: `prepare-commit-msg` never sees them. | Diagram 1 |
+| Whose hooks and check command gate a merge? | Master's, extracted by `scripts/run-hook-from-master`. Found in the first architecture review: with `core.hooksPath=.githooks`, a branch that replaced both hooks merged a failing test unchecked. | Diagram 1 |
 | How does a clone get the per-clone settings? | `scripts/setup-hooks` sets `core.hooksPath` and `branch.master.mergeOptions`. Git doesn't copy either with a clone. | Diagram 1 |
 | A merge that stopped on a conflict? | Gated when `git commit` concludes it, by the same hook and steps. | Diagram 1 |
 | Which hook runs the gate? | `prepare-commit-msg`. `pre-merge-commit` runs before `MERGE_HEAD` exists, and `--no-verify` skips it and `pre-commit`. Found while implementing. | Diagram 1 |

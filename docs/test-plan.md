@@ -332,7 +332,11 @@ run happens there, as a merge gate (`Merge_Gate`):
   master, such as a fast-forward, `git reset` or `git update-ref`.
 - The hooks are kept in the repository, so they are versioned like any
   other file. Turn them on once per clone with `scripts/setup-hooks`, which
-  sets `core.hooksPath` and `branch.master.mergeOptions --no-ff`.
+  sets `branch.master.mergeOptions --no-ff` and points `core.hooksPath` at
+  wrappers that run the hooks as committed on master. The gate also runs
+  master's `scripts/check` on each commit, so a branch can't change how its
+  own merge is checked. Run `scripts/setup-hooks` again after a hook is
+  added.
 - `scripts/check` is the one command (`Run_CI_Locally`). Run it by hand from
   anywhere in the repository.
 - The result is recorded against each commit as a git note under

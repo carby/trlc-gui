@@ -14,9 +14,11 @@
 #     commit passed. ci-note-merge then records the merge commit's note, and
 #     the reference-transaction hook lets master move to it.
 #
-# Each check runs scripts/check from the commit itself, in a clean worktree
-# of exactly that commit. A non-zero exit stops the merge and leaves it in
-# progress.
+# Each check runs scripts/check in a clean worktree of exactly that commit.
+# Run through scripts/run-hook-from-master, as scripts/setup-hooks sets up,
+# the check command is master's, as this gate is, so a branch can't change
+# how its own merge is checked. A non-zero exit stops the merge and leaves it
+# in progress.
 #
 # See docs/process/activity-diagrams.md, diagram 1.
 
@@ -40,6 +42,7 @@ pending="$git_dir/ci-merge-result"
 rm -f "$pending"
 
 top=$(git rev-parse --show-toplevel) || exit 1
+master=$(git rev-parse --short refs/heads/master) || exit 1
 heads=$(cat "$git_dir/MERGE_HEAD")
 
 # The commits the merge brings onto master, oldest first.
@@ -72,6 +75,10 @@ trap cleanup EXIT INT TERM
 # COMMIT to $work/note.
 check() {
     git -C "$top" worktree add --quiet --detach "$work/tree" "$1" || return 1
+    if [ -n "$CI_FROM_MASTER" ]; then
+        mkdir -p "$work/tree/scripts" &&
+            cp "$CI_FROM_MASTER/scripts/check" "$work/tree/scripts/check" || return 1
+    fi
     if [ -x "$work/tree/scripts/check" ]; then
         { (cd "$work/tree" && ./scripts/check); echo $? > "$work/status"; } | tee "$work/log"
         failed=$(sed -n 's/^check: \(.*\): fail$/\1/p' "$work/log" | tr '\n' ' ')
@@ -90,6 +97,7 @@ check() {
         echo "result: $result"
         [ "$result" = fail ] && echo "failed: ${failed% }"
         sed -n 's/^check: platform: /platform: /p' "$work/log"
+        [ -n "$CI_FROM_MASTER" ] && echo "check command: master's, at $master"
         echo "checked: $(date -Iseconds)"
     } > "$work/note"
 }
