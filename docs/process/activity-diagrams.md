@@ -113,10 +113,17 @@ flowchart TD
   `scripts/check` into each worktree before running it. A change to the gate
   or the check command takes effect once it is on master. Each note names the
   master whose check command ran.
-- **What a local gate can't stop.** `--no-verify` skips neither hook, but a
-  clone without `scripts/setup-hooks` has no hooks, and
-  `git -c core.hooksPath= ...` turns them off for one command. A hosted
-  merge gate closes that gap later.
+- **What a local gate can't stop.** It catches mistakes, not someone set on
+  getting round it. `--no-verify` skips neither hook, but:
+  - a clone without `scripts/setup-hooks` has no hooks;
+  - `git -c core.hooksPath= ...` turns them off for one command;
+  - the notes aren't protected: `git notes --ref=ci add -m "result: pass"`
+    marks a commit as passed without a check, and the gate then reuses that
+    note;
+  - the wrappers `scripts/setup-hooks` put in the git directory can be
+    edited or replaced.
+
+  A hosted merge gate closes these gaps later.
 - The notes are kept under their own ref, `refs/notes/ci`, so they don't mix
   with other notes. `git log --notes=ci` shows them.
 

@@ -368,10 +368,12 @@ Each CI run checks one exact commit, and runs:
 The hooks run these through one command that a developer can also start by
 hand before merging (`Run_CI_Locally`), so the two can't drift apart.
 
-A local gate can be skipped: `--no-verify` skips neither hook, but a clone
-without `scripts/setup-hooks` has no hooks, and `git -c core.hooksPath= ...`
-turns them off for one command. Closing that gap is the job of the
-later hosted merge gate.
+A local gate catches mistakes, but can be got round: `--no-verify` skips
+neither hook, but a clone without `scripts/setup-hooks` has no hooks,
+`git -c core.hooksPath= ...` turns them off for one command, and a note
+written by hand with `git notes --ref=ci add` counts as a pass. Process
+diagram 1 lists them all. Closing those gaps is the job of the later hosted
+merge gate.
 
 No test can show that the CI run, the command or the report exists, so
 these requirements are verified by inspection and demonstration, and say
