@@ -88,11 +88,11 @@ check() {
         failed="no scripts/check"
     fi
     git -C "$top" worktree remove --force "$work/tree"
-    if [ "$(cat "$work/status")" = 0 ]; then
-        result=pass
-    else
-        result=fail
-    fi
+    case $(cat "$work/status") in
+        0) result=pass ;;
+        2) result=unchecked ;; # this machine can't run the checks
+        *) result=fail ;;
+    esac
     {
         echo "result: $result"
         [ "$result" = fail ] && echo "failed: ${failed% }"
@@ -100,6 +100,19 @@ check() {
         [ -n "$CI_FROM_MASTER" ] && echo "check command: master's, at $master"
         echo "checked: $(date -Iseconds)"
     } > "$work/note"
+}
+
+# unchecked COMMIT: stop, without a note, if the check couldn't run here. The
+# fault is this machine's, not the commit's, so nothing is recorded and the
+# merge can be tried again once the machine is fixed.
+unchecked() {
+    [ "$result" = unchecked ] || return 0
+    cat >&2 <<MSG
+The CI run couldn't check $(git -C "$top" rev-parse --short "$1") on this machine (see above), so
+the merge was stopped and nothing was recorded. Fix the machine, then run
+git commit to run the gate again, or git merge --abort.
+MSG
+    exit 1
 }
 
 has_note() {
@@ -117,6 +130,7 @@ for commit in $brought; do
     fi
     echo "CI run of $title"
     check "$commit" || exit 1
+    unchecked "$commit"
     git -C "$top" notes --ref=ci add -f -F "$work/note" "$commit" || exit 1
     echo "Noted $title: $result"
     echo
@@ -125,6 +139,7 @@ done
 
 echo "CI run of the merge result, as $(git -C "$top" rev-parse --short "$candidate")"
 check "$candidate" || exit 1
+unchecked "$candidate"
 if [ "$result" != pass ]; then
     echo "The CI run of the merge result failed, so the merge was stopped. Fix the branch and merge again, or run: git merge --abort" >&2
     exit 1

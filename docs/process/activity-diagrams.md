@@ -126,7 +126,10 @@ in a worktree, and a developer runs it by hand in their own working tree.
 
 ```mermaid
 flowchart TD
-    start((" ")):::initial --> s1("trlc on requirements/")
+    start((" ")):::initial --> env{"does this machine have<br/>uv, a display or xvfb-run,<br/>and the pinned roadmap CLI?"}
+    env -->|"[no]"| exit2("exit 2: nothing checked")
+    exit2 --> d2(((" "))):::final
+    env -->|"[yes]"| s1("trlc on requirements/")
     s1 --> s2("roadmap check, at the version<br/>roadmap.toml pins")
     s2 --> disp{"display available?"}
     disp -->|"[yes]"| py("uv run pytest")
@@ -149,6 +152,11 @@ flowchart TD
   problem in the commit at once, and the note in diagram 1 can name each
   failed step. The command still fails if any step failed
   (`Continuous_Integration`).
+- **A machine that can't run the checks isn't a failing commit.** If a
+  tool the steps need is missing, the command exits 2 before any step, and
+  the gate stops the merge without writing a note, so a retry after fixing
+  the machine checks the commit afresh. A fail note written by mistake can
+  be removed with `git notes --ref=ci remove <commit>`.
 - **No test is skipped for lack of a display.** Without one, pytest runs
   under `xvfb-run`, so the UI and system tests run too and the suite is the
   full one (`Test_Every_Master_Commit`).
@@ -184,6 +192,7 @@ flowchart TD
 | Check the branch's own commits, or only the merge result? | Both. Every commit that lands on master needs its own run (`Test_Every_Master_Commit`), and the merge can only pass if all of them passed. | Diagram 1 |
 | How is the merge result checked before it's committed? | As a temporary commit of the index's tree with the same parents. The real merge commit gets the pass note afterwards. | Diagram 1 |
 | Check old history? | No. Only the commits a merge brings onto master are checked. | Diagram 1 |
+| A check that can't run on this machine? | Exit 2 before any step, and the gate records nothing and stops the merge. Found in the first architecture review: a missing tool was noted as the commit's failure, and the gate reuses notes. | Diagram 2 |
 | Stop the suite at the first failure? | No. Every step runs, and the command fails if any did. | Diagram 2 |
 | Where do the results go? | Git notes under `refs/notes/ci`. | Diagram 1 |
 | Does the gate make the developer wait? | Yes. A merge only completes once its checks have passed. | Diagram 1 |

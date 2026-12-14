@@ -338,7 +338,10 @@ run happens there, as a merge gate (`Merge_Gate`):
   own merge is checked. Run `scripts/setup-hooks` again after a hook is
   added.
 - `scripts/check` is the one command (`Run_CI_Locally`). Run it by hand from
-  anywhere in the repository.
+  anywhere in the repository. It exits 2, before any step, if the machine
+  lacks uv, a display or `xvfb-run`, or the pinned roadmap CLI; the gate
+  then records nothing and stops the merge, so `git commit` retries it once
+  the machine is fixed.
 - The result is recorded against each commit as a git note under
   `refs/notes/ci` (`Test_Every_Master_Commit`), so `git log --notes=ci`
   shows which commits passed. The merge result is checked before the merge
