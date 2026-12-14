@@ -2,7 +2,7 @@
 id = "partial-results"
 title = "Implement and test Partial_Results"
 bucket = "now"
-rank = 14
+rank = 15
 filed = 2026-12-14
 gate = "a test tagged `# lobster-trace: TRLC_GUI.Partial_Results` passes in CI"
 milestone = ["minimal"]

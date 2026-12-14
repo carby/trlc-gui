@@ -2,7 +2,7 @@
 id = "errors-to-stderr"
 title = "Implement and test Errors_To_Stderr"
 bucket = "now"
-rank = 24
+rank = 25
 filed = 2026-12-14
 gate = "a test tagged `# lobster-trace: TRLC_GUI.Errors_To_Stderr` passes in CI"
 milestone = ["minimal"]
