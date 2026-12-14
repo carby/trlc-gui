@@ -65,7 +65,8 @@ flowchart TD
     all -->|"[yes]"| keep("remember the passing tree")
     keep --> allow("allow: exit 0")
     allow --> made("git creates the merge commit")
-    made --> post("post-merge or post-commit hook:<br/>record a pass note on the merge commit,<br/>whose tree is the one that passed")
+    made --> guard("reference-transaction hook:<br/>let master move to it, since it's a merge<br/>of master whose tree just passed")
+    guard --> post("post-merge or post-commit hook:<br/>record a pass note on the merge commit,<br/>whose tree is the one that passed")
     post --> end3(((" "))):::final
 
     classDef initial fill:#000,stroke:#000
@@ -74,8 +75,8 @@ flowchart TD
 
 - **Only merges reach master.** A commit made directly on master is refused
   with a hint to use a branch. Merges into master never fast-forward
-  (`git config branch.master.mergeOptions --no-ff`), so every merge creates
-  a merge commit and the hook runs. A merge that stops on a conflict is
+  (`branch.master.mergeOptions --no-ff`, set by `scripts/setup-hooks`), so
+  every merge creates a merge commit and the hook runs. A merge that stops on a conflict is
   concluded with `git commit`, which runs the same hook, so it's gated
   through the same steps.
 - **Every commit that lands is checked.** A merge brings the branch's own
@@ -91,10 +92,21 @@ flowchart TD
   the post hook moves the pass onto it as a note.
 - **A refused merge stays in progress.** The developer fixes the branch and
   merges again, or gives up with `git merge --abort`.
-- **What a local gate can't stop.** `--no-verify` doesn't skip
-  `prepare-commit-msg`, but a clone without `core.hooksPath` set has no
-  hooks, and git's plumbing commands such as `git commit-tree` and
-  `git update-ref` run none. A hosted merge gate closes that gap later.
+- **Master can't move any other way.** `prepare-commit-msg` only runs when
+  a commit is made, so the `reference-transaction` hook guards the ref
+  itself. Git runs it for every ref update, and it lets master move forward
+  only to a merge commit whose first parent is master and whose tree
+  `ci-gate` just passed. A fast-forward merge, `git reset`, `git branch -f`
+  and `git update-ref` are refused. Moving master back to one of its own
+  ancestors is allowed.
+- **A refused move can leave files behind.** Git updates the index and the
+  working tree before it moves the ref, so a refused fast-forward or reset
+  leaves the other commit's files there. `git reset --merge` puts master's
+  back and keeps changes that weren't staged, and the refusal says so.
+- **What a local gate can't stop.** `--no-verify` skips neither hook, but a
+  clone without `scripts/setup-hooks` has no hooks, and
+  `git -c core.hooksPath= ...` turns them off for one command. A hosted
+  merge gate closes that gap later.
 - The notes are kept under their own ref, `refs/notes/ci`, so they don't mix
   with other notes. `git log --notes=ci` shows them.
 
@@ -152,6 +164,8 @@ flowchart TD
 | Check before or after a commit lands on master? | Before. The run is a merge gate, and a failing merge doesn't complete. | `Merge_Gate`, diagram 1 |
 | Commits made directly on master? | Refused. Work happens on branches and comes in through a merge. | `Merge_Gate`, diagram 1 |
 | Fast-forward merges into master? | Turned off with `branch.master.mergeOptions --no-ff`, so every merge makes a merge commit and the gate runs. | Diagram 1 |
+| Other ways to move master: a fast-forward, `git reset`, `git branch -f`, `git update-ref`? | Refused by a `reference-transaction` hook, unless master moves back to an ancestor. Found while implementing: `prepare-commit-msg` never sees them. | Diagram 1 |
+| How does a clone get the per-clone settings? | `scripts/setup-hooks` sets `core.hooksPath` and `branch.master.mergeOptions`. Git doesn't copy either with a clone. | Diagram 1 |
 | A merge that stopped on a conflict? | Gated when `git commit` concludes it, by the same hook and steps. | Diagram 1 |
 | Which hook runs the gate? | `prepare-commit-msg`. `pre-merge-commit` runs before `MERGE_HEAD` exists, and `--no-verify` skips it and `pre-commit`. Found while implementing. | Diagram 1 |
 | Check the developer's working tree, or the commit? | The commit, in a clean detached worktree. The working tree can hold changes that aren't committed. | Diagram 1 |
