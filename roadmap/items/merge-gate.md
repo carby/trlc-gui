@@ -20,7 +20,7 @@ Why: A check that runs after a commit lands can only report a broken master, not
 
 A development process requirement, derived from Continuous_Integration and Test_Every_Master_Commit. Activity diagram 1 in `docs/process/activity-diagrams.md` shows the flow.
 
-Not implemented yet. continuous-integration added the `prepare-commit-msg` hook and `.githooks/ci-gate`, which already check the merge result and stop a failing merge. This item adds the rest: `ci-gate` refuses a commit on master unless it concludes a merge (MERGE_HEAD exists), and `branch.master.mergeOptions --no-ff` makes every merge into master create a merge commit, so the hook always runs. `--no-verify` doesn't skip `prepare-commit-msg`, but a clone without `core.hooksPath` has no hooks; a hosted merge gate closes that later.
+Not implemented yet. continuous-integration added the `prepare-commit-msg` hook and `.githooks/ci-gate`, which already check the merge result and stop a failing merge. test-every-master-commit added the checks and notes for each commit a merge brings in, but a failing one only gives a warning. This item adds the rest: `ci-gate` stops the merge when a brought-in commit failed, it refuses a commit on master unless it concludes a merge (MERGE_HEAD exists), and `branch.master.mergeOptions --no-ff` makes every merge into master create a merge commit, so the hook always runs. `--no-verify` doesn't skip `prepare-commit-msg`, but a clone without `core.hooksPath` has no hooks; a hosted merge gate closes that later.
 
 Once this lands, work on this repository happens on branches and reaches master through `git merge`.
 

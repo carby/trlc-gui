@@ -329,7 +329,9 @@ run happens there, as a merge gate (`Merge_Gate`):
   anywhere in the repository.
 - The result is recorded against each commit as a git note under
   `refs/notes/ci` (`Test_Every_Master_Commit`), so `git log --notes=ci`
-  shows which commits passed.
+  shows which commits passed. The merge result is checked before the merge
+  commit exists, so the `post-merge` and `post-commit` hooks put its note on
+  the merge commit once git has made it.
 - A hosted merge gate and delivery come later. They will call the same
   command, so the checks themselves don't change.
 
