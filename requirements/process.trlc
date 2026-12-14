@@ -10,6 +10,7 @@ section "Development process" {
     kind        = Kind.Constraint
     priority    = Priority.Must
     rationale   = "A requirement is only done when its test passes on the committed code, not only in someone's working tree. Checking automatically makes that visible, so a roadmap item can be closed on a green run. Where the run happens is left open: for now it is on the developer's own computer, and a hosted service can take it over later."
+    verified_without_test = "Inspection and demonstration: the git hooks are reviewed, and a merge that breaks each check in turn is seen to fail the CI run. A test can't run the hooks that run it."
   }
 
   Requirement Run_CI_Locally {
@@ -18,6 +19,7 @@ section "Development process" {
     priority    = Priority.Must
     rationale   = "A failure should be found and fixed before committing, not after, so no test may depend on the CI environment. One command for both keeps the checks run by hand and the CI run from drifting apart, also once the CI run moves to a hosted service."
     derived_from = [Continuous_Integration]
+    verified_without_test = "Inspection and demonstration: the git hooks are reviewed to only call scripts/check, and the command run by hand is seen to give the same result as the CI run of the same commit."
   }
 
   Requirement Test_Every_Master_Commit {
@@ -26,6 +28,7 @@ section "Development process" {
     priority    = Priority.Must
     rationale   = "Checking only the newest commit, as hosted CI often does for a push of several commits, lets a broken commit hide behind its fix. Testing every commit keeps every point in master's history working, which git bisect and reverting a single commit rely on."
     derived_from = [Continuous_Integration]
+    verified_without_test = "Inspection and demonstration: the git hooks are reviewed, and a merge bringing two commits onto master is seen to give each of them, and the merge commit, a test run recorded in its git note."
   }
 
   Requirement Merge_Gate {
@@ -34,6 +37,7 @@ section "Development process" {
     priority    = Priority.Must
     rationale   = "A check that runs after a commit lands can only report a broken master, not prevent it. Checking before the merge keeps every commit on master working, and refusing direct commits leaves the merge as the only way in."
     derived_from = [Continuous_Integration, Test_Every_Master_Commit]
+    verified_without_test = "Inspection and demonstration: the git hooks are reviewed, a direct commit on master is seen to be refused, and a merge with one failing commit is seen not to complete."
   }
 
   Requirement Requirements_Traceability {
@@ -42,5 +46,6 @@ section "Development process" {
     priority    = Priority.Must
     rationale   = "Without it, the link from requirements to tests is a hand-kept table that nothing checks, so a requirement can lose its test unnoticed. The test plan chooses LOBSTER for the report (decision 2)."
     derived_from = [Continuous_Integration]
+    verified_without_test = "Inspection and demonstration: the LOBSTER configuration is reviewed, and removing a requirement's only test is seen to fail the CI run."
   }
 }

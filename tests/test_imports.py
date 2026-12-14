@@ -10,4 +10,5 @@ import trlc_gui
 
 
 def test_package_imports_with_its_version():
+    # lobster-exclude: a smoke test of the package build, not of a requirement
     assert trlc_gui.__version__ == version("trlc-gui")
