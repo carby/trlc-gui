@@ -1,11 +1,11 @@
 # Development process use cases
 
 Derived from the requirements in
-[`requirements/process.trlc`](../requirements/process.trlc). These are about
+[`requirements/process.trlc`](../../requirements/process.trlc). These are about
 how trlc-gui is built and verified, not about what the application does. The
-application's own use cases are in [`use-cases.md`](use-cases.md).
+application's own use cases are in [`../gui/use-cases.md`](../gui/use-cases.md).
 
-The diagram uses the same conventions as `use-cases.md`: Mermaid has no use
+The diagram uses the same conventions as `../gui/use-cases.md`: Mermaid has no use
 case diagram type, so this is a flowchart in which circles are actors,
 rounded boxes are use cases, the box is the system boundary, and dashed
 arrows are `«include»` relations.
@@ -82,6 +82,6 @@ flowchart LR
 | Review a commit's results | `Test_Every_Master_Commit` |
 
 How the suite is run, and where, is in section 7 of the
-[test plan](test-plan.md).
-[`process-activity-diagrams.md`](process-activity-diagrams.md) shows the
+[test plan](../test-plan.md).
+[`activity-diagrams.md`](activity-diagrams.md) shows the
 control flow of a CI run.

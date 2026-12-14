@@ -1,14 +1,14 @@
 # Development process activity diagrams
 
 These diagrams show the control flow of the CI run from
-[`process-use-cases.md`](process-use-cases.md): how a merge into master is
+[`use-cases.md`](use-cases.md): how a merge into master is
 checked before it lands, and what the one check command does. They cover the requirements in
-[`requirements/process.trlc`](../requirements/process.trlc). The application's
-own activity diagrams are in [`activity-diagrams.md`](activity-diagrams.md).
+[`requirements/process.trlc`](../../requirements/process.trlc). The application's
+own activity diagrams are in [`../gui/activity-diagrams.md`](../gui/activity-diagrams.md).
 
 For now the project lives only on this computer, so git hooks run the
 merge gate (test plan, section 7). The notation is the same as in
-`activity-diagrams.md`:
+`../gui/activity-diagrams.md`:
 
 | Symbol | Meaning |
 |---|---|

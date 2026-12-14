@@ -1,6 +1,6 @@
 # TRLC GUI use cases
 
-Derived from the requirements in [`requirements/gui.trlc`](../requirements/gui.trlc).
+Derived from the requirements in [`requirements/gui.trlc`](../../requirements/gui.trlc).
 Mermaid has no dedicated use case diagram type, so this uses a flowchart with
 UML conventions: circles are actors, rounded boxes are use cases, the box is
 the system boundary, and dashed arrows are `«include»` / `«extend»` relations.
@@ -81,6 +81,6 @@ the control flow inside them, and
 [`component-diagrams.md`](component-diagrams.md) and
 [`package-diagrams.md`](package-diagrams.md) how the code is split up.
 [`state-diagrams.md`](state-diagrams.md) shows what the user can see at any
-moment, and [`test-plan.md`](test-plan.md) how all of it is tested.
+moment, and [`../test-plan.md`](../test-plan.md) how all of it is tested.
 How the project itself is built and checked is in
-[`process-use-cases.md`](process-use-cases.md).
+[`../process/use-cases.md`](../process/use-cases.md).

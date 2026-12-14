@@ -9,7 +9,7 @@ milestone = ["minimal"]
 depends_on = ["test-every-master-commit", "run-ci-locally"]
 
 [refs]
-files = ["requirements/process.trlc", "docs/test-plan.md", "docs/process-activity-diagrams.md"]
+files = ["requirements/process.trlc", "docs/test-plan.md", "docs/process/activity-diagrams.md"]
 +++
 
 Implement and verify `TRLC_GUI.Merge_Gate` (Must), from `requirements/process.trlc`:
@@ -18,7 +18,7 @@ Implement and verify `TRLC_GUI.Merge_Gate` (Must), from `requirements/process.tr
 
 Why: A check that runs after a commit lands can only report a broken master, not prevent it. Checking before the merge keeps every commit on master working, and refusing direct commits leaves the merge as the only way in.
 
-A development process requirement, derived from Continuous_Integration and Test_Every_Master_Commit. Activity diagram 1 in `docs/process-activity-diagrams.md` shows the flow.
+A development process requirement, derived from Continuous_Integration and Test_Every_Master_Commit. Activity diagram 1 in `docs/process/activity-diagrams.md` shows the flow.
 
 Not implemented yet. A `pre-commit` hook refuses a commit on master unless it concludes a merge (MERGE_HEAD exists). `branch.master.mergeOptions --no-ff` makes every merge into master create a merge commit, so `pre-merge-commit` always runs. The hook exits non-zero when any checked commit or the merge result failed, which leaves the merge in progress. A local gate can be skipped with `--no-verify` or in a clone without `core.hooksPath`; a hosted merge gate closes that later.
 

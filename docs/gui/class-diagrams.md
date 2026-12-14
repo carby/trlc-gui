@@ -536,7 +536,7 @@ classDiagram
     `Default_To_Current_Directory`);
   - creates the `Tk` root, a `BackgroundLoader` and a `FileWatcher`, and
     passes all three to `App`. UI tests pass fakes for the loader and the
-    watcher instead (see the [test plan](test-plan.md)). If `Tk()` raises
+    watcher instead (see the [test plan](../test-plan.md)). If `Tk()` raises
     `TclError`, for example when there's no display, it prints only the
     message and returns 1.
 

@@ -3,7 +3,7 @@
 This plan says what to test, how, at which level, and when testing is done.
 Its structure is borrowed from ISO/IEC/IEEE 29119-3, and the test design
 techniques are the ones in the ISTQB Foundation syllabus. Most test
-conditions come straight from the design: each diagram type in `docs/`
+conditions come straight from the design: each diagram type in `docs/gui/`
 feeds one technique.
 
 Status: **accepted**. The [decisions](#9-decisions) at the end were settled
@@ -331,7 +331,7 @@ run happens there, as a merge gate (`Merge_Gate`):
   command, so the checks themselves don't change.
 
 The control flow is in
-[`process-activity-diagrams.md`](process-activity-diagrams.md).
+[`process/activity-diagrams.md`](process/activity-diagrams.md).
 
 Each CI run checks one exact commit, and runs:
 1. `trlc` on `requirements/`, so the requirements themselves stay valid.

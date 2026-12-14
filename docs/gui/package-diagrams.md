@@ -75,12 +75,12 @@ flowchart TB
   runs with cvc5's native library in the process. That adds to the startup
   time, and it's one more native library that could crash
   (`Fatal_Crash_Trace`). The GUI can't avoid it without patching trlc, so
-  it's on the [upstream wish list](trlc-upstream-wishlist.md).
+  it's on the [upstream wish list](../trlc-upstream-wishlist.md).
 - **tkinter comes with Python.** uv's managed Python builds always include
   it (`Python_With_Tk`), so it isn't a declared dependency.
 - **Tests aren't shipped.** `tests/` sits next to `src/`, outside the
   wheel. The model tests run without a display. The UI tests are skipped
-  when no display is available. See the [test plan](test-plan.md).
+  when no display is available. See the [test plan](../test-plan.md).
 
 ## 2. Import dependencies between modules
 
@@ -138,8 +138,10 @@ trlc-gui/
 ├── pyproject.toml
 ├── uv.lock
 ├── .python-version
-├── requirements/            TRLC requirements for the GUI itself
-├── docs/
+├── requirements/            TRLC requirements: gui.trlc and process.trlc
+├── docs/                    test plan and trlc upstream wish list
+│   ├── gui/                 diagrams of the application
+│   └── process/             diagrams of the build and check process
 ├── src/
 │   └── trlc_gui/
 │       ├── __init__.py      __version__ from importlib.metadata
@@ -207,4 +209,4 @@ build-backend = "uv_build"
 | Source layout? | `src/trlc_gui`, with `tests/` outside the wheel. |
 | Build backend? | `uv_build`, uv's own backend. `pyproject.toml` lacked one, so `trlc-gui` couldn't be installed as a command yet. |
 | trlc's `cvc5`? | It's installed and imported, because trlc requires `PyVCG[api]` and imports cvc5 eagerly. Accepted, and added to the upstream wish list. |
-| Test framework? | Not decided here. See the [test plan](test-plan.md). |
+| Test framework? | Not decided here. See the [test plan](../test-plan.md). |
