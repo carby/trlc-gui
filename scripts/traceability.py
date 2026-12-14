@@ -80,8 +80,8 @@ def main():
             waiting += 1
         else:
             problems.append(f"{where(item)}: {item['name']} has no test and "
-                            "no verified_without_test, and its roadmap "
-                            "item is closed")
+                            "no verified_without_test, and no open roadmap "
+                            "item")
 
     for item in levels["tests"]:
         if item["tracing_status"] not in OK:
