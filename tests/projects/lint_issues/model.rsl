@@ -1,0 +1,10 @@
+package Lint
+import Other
+
+abstract type Base {
+  name String
+}
+
+type Item {
+  name String
+}

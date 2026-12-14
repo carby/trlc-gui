@@ -148,3 +148,12 @@ def test_stamps_skip_a_file_deleted_after_discovery(tmp_path):
     stamps = stamp_files(paths)
     info = (tmp_path / "b.trlc").stat()
     assert stamps == {tmp_path / "b.trlc": (info.st_mtime_ns, info.st_size)}
+
+
+def test_unreadable_subdirectory_without_on_error_is_skipped(project,
+                                                            monkeypatch):
+    # lobster-trace: TRLC_GUI.Discover_Files
+    directory = project("layout")
+    unreadable(monkeypatch, directory / "nested")
+    assert relative(discover_files(directory), directory) == [
+        "doc.trlc.md", "top.rsl", "top.trlc", "another/b.trlc"]

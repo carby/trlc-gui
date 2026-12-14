@@ -1,0 +1,28 @@
+#!/bin/sh
+# Runs a git hook as committed on master (Merge_Gate).
+#
+# scripts/setup-hooks installs a copy of this script under each hook's name,
+# in a directory inside the git directory, and points core.hooksPath there.
+# Each call extracts .githooks/ and scripts/check from master and runs the
+# hook from that copy. A merge writes the branch's files into the working
+# tree before the hooks run, so hooks read from the working tree would let a
+# branch change the gate that checks it. This way a change to the gate or to
+# the check command only takes effect once it is on master.
+
+hook=$(basename "$0")
+
+# Most ref updates don't need the guard: skip the extraction for them.
+if [ "$hook" = reference-transaction ] && [ "$1" != prepared ]; then
+    exit 0
+fi
+
+# Before master exists there is nothing to protect.
+git rev-parse -q --verify refs/heads/master >/dev/null || exit 0
+
+from=$(mktemp -d "${TMPDIR:-/tmp}/trlc-gui-hooks.XXXXXX") || exit 1
+trap 'rm -rf "$from"' EXIT
+trap 'exit 130' INT TERM HUP
+git archive refs/heads/master .githooks scripts/check | tar -x -C "$from" || exit 1
+[ -x "$from/.githooks/$hook" ] || exit 0
+
+CI_FROM_MASTER=$from "$from/.githooks/$hook" "$@"

@@ -4,13 +4,19 @@
 #   scripts/check
 #
 # Runs each step, even after one fails, prints each step's result, and
-# exits 1 if any step failed (Continuous_Integration). The git hooks in
+# exits 1 if any step failed (Continuous_Integration). Exits 2, before any
+# step, if this machine lacks what the steps need: then the commit wasn't
+# checked, and the git hooks record nothing against it. The git hooks in
 # .githooks/ run this same script on the commit being merged into master.
 # See docs/process/activity-diagrams.md, diagram 2.
 
 cd "$(dirname "$0")/.." || exit 2
 
 failed=""
+
+# Tells the tests they run inside the CI run, where a test that needs a
+# display must fail rather than be skipped (docs/test-plan.md, section 2).
+export TRLC_GUI_CI=1
 
 # Which platform this run is on, for Supported_Platforms: the kernel, the
 # distribution, and whether it is WSL. The git hooks copy it into the note.
@@ -42,39 +48,60 @@ step() {
 }
 
 # The roadmap CLI at the version roadmap/roadmap.toml pins, so the result
-# matches everyone else's.
+# matches everyone else's: the installed one if it is that version, or else
+# that version through npx.
+pin=$(sed -n 's/^version *= *"\(.*\)"/\1/p' roadmap/roadmap.toml)
+roadmap_cli() {
+    if [ "$(roadmap --version 2>/dev/null)" = "roadmap $pin" ]; then
+        roadmap "$@"
+    else
+        npx --yes --package="simple-agentic-roadmap-skill@$pin" -- roadmap "$@"
+    fi
+}
+
+# What the steps need from this machine, checked before any step runs, so a
+# missing tool isn't reported as a failure of the commit.
+missing=""
+command -v uv >/dev/null 2>&1 || missing="$missing uv"
+if [ -z "$DISPLAY" ] && ! command -v xvfb-run >/dev/null 2>&1; then
+    missing="$missing a-display-or-xvfb-run"
+fi
+if [ -n "$pin" ] && ! roadmap_cli --version >/dev/null 2>&1; then
+    missing="$missing roadmap-$pin"
+fi
+if [ -n "$missing" ]; then
+    echo "check: environment: missing:$missing"
+    echo "This machine can't run the checks, so nothing was checked."
+    echo "Install what is missing (Xvfb is the xvfb package; the roadmap CLI is"
+    echo "npm install -g simple-agentic-roadmap-skill@$pin, or npx with network)."
+    exit 2
+fi
+
 roadmap_check() {
-    pin=$(sed -n 's/^version *= *"\(.*\)"/\1/p' roadmap/roadmap.toml)
     if [ -z "$pin" ]; then
         echo "roadmap/roadmap.toml pins no version" >&2
         return 1
     fi
-    if [ "$(roadmap --version 2>/dev/null)" = "roadmap $pin" ]; then
-        roadmap check
-    elif command -v npx >/dev/null 2>&1; then
-        npx --yes --package="simple-agentic-roadmap-skill@$pin" -- roadmap check
-    else
-        echo "needs roadmap $pin: install it with npm install -g simple-agentic-roadmap-skill@$pin" >&2
-        return 1
-    fi
+    roadmap_cli check
 }
 
 # The full suite, UI tests included: without a display they run under Xvfb,
-# never skipped (Test_Every_Master_Commit).
+# never skipped (Test_Every_Master_Commit). It runs under coverage.py, for
+# the coverage step.
 tests() {
     if [ -n "$DISPLAY" ]; then
-        uv run --locked pytest
-    elif command -v xvfb-run >/dev/null 2>&1; then
-        xvfb-run -a uv run --locked pytest
+        uv run --locked coverage run -m pytest
     else
-        echo "no display and no xvfb-run: install Xvfb (the xvfb package) so no test is skipped" >&2
-        return 1
+        xvfb-run -a uv run --locked coverage run -m pytest
     fi
 }
 
 step requirements uv run --locked trlc requirements
 step roadmap roadmap_check
 step tests tests
+# Branch coverage of trlc_gui by that run, at least 98% (Code_Coverage);
+# pyproject.toml sets the threshold.
+step coverage uv run --locked coverage report
 # Every requirement traced to a test, or justified, or pending on the
 # roadmap; the report goes to build/lobster/ (Requirements_Traceability).
 step traceability uv run --locked python scripts/traceability.py

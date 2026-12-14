@@ -37,8 +37,13 @@ def cannot_read(project, path):
     assert project.diagnostics[0].message.startswith(f"cannot read {path}: ")
 
 
-def test_missing_directory(tmp_path):
+def test_missing_directory(tmp_path, monkeypatch):
     # lobster-trace: TRLC_GUI.Unreadable_Files
+    # trlc doesn't run at all, so its checks can't count as run on no files.
+    def no_trlc(*args, **kwargs):
+        raise AssertionError("trlc ran for a missing directory")
+
+    monkeypatch.setattr(loader, "Source_Manager", no_trlc)
     missing = tmp_path / "missing"
     loaded = ProjectLoader().load(missing)
     cannot_read(loaded, missing)
@@ -101,3 +106,18 @@ def test_file_deleted_after_discovery(tmp_path, monkeypatch):
     loaded = ProjectLoader().load(directory)
     cannot_read(loaded, vanishing)
     assert set(loaded.records) == LAYOUT_RECORDS - {"Layout.B"}
+
+
+def test_trlc_assert_on_a_file_that_exists_is_not_unreadable(project,
+                                                             monkeypatch):
+    # lobster-trace: TRLC_GUI.Unreadable_Files
+    # Only a file that is really gone counts as unreadable. Any other failed
+    # assert is trlc's own, and contain-trlc-failures will report it as an
+    # internal error; until then it isn't disguised as "cannot read".
+    def failing_assert(sm, file_name, *args, **kwargs):
+        raise AssertionError("trlc's own assert")
+
+    monkeypatch.setattr(loader.Source_Manager, "register_file",
+                        failing_assert)
+    with pytest.raises(AssertionError, match="trlc's own assert"):
+        ProjectLoader().load(project("minimal"))

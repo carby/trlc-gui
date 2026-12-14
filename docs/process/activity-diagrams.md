@@ -41,32 +41,39 @@ flowchart TD
     refuse --> exit1a("exit 1")
     exit1a --> end1(((" "))):::final
 
-    merging -->|"[yes]"| list("list the commits the merge brings<br/>onto master (master..MERGE_HEAD)<br/>that have no CI note, oldest first")
+    merging -->|"[yes]"| list("list the commits the merge brings<br/>onto master (master..MERGE_HEAD),<br/>oldest first")
     list --> m1{" "}
     m1 --> more{"a commit left?"}
     more -->|"[yes]"| next("take the next one")
+    next --> noted{"has a CI note?"}
+    noted -->|"[yes]"| reuse("keep the note's result:<br/>an earlier fail still counts")
+    reuse --> m1
     subgraph one ["Check one commit"]
         direction TB
-        wt("create a clean, detached worktree<br/>at exactly that commit")
+        wt("create a clean, detached worktree<br/>at exactly that commit, with<br/>master's check command copied in")
         wt --> suite("run the check command<br/>in the worktree [diagram 2]")
-        suite --> note("record the result as a note on the commit:<br/>pass or fail, the failed steps, the date")
+        suite --> ran{"could it run here?<br/>(not exit 2)"}
+        ran -->|"[yes]"| note("record the result as a note on the commit:<br/>pass or fail, the failed steps, the platform,<br/>whose check command, the date")
         note --> rm("remove the worktree")
     end
-    next --> wt
+    noted -->|"[no]"| wt
     rm --> m1
+    ran -->|"[no]"| unchecked("refuse without a note: fix the machine,<br/>then git commit runs the gate again")
+    unchecked --> exit1c("exit 1")
+    exit1c --> end4(((" "))):::final
 
     more -->|"[no]"| tree("write the index as a tree: the merge result")
     tree --> tmp("make a temporary commit of that tree,<br/>with parents master and MERGE_HEAD")
-    tmp --> wt2("check it in a clean worktree<br/>[diagram 2], then remove it")
+    tmp --> wt2("check it the same way [diagram 2]:<br/>a clean worktree, master's check command;<br/>exit 2 refuses without a note")
     wt2 --> all{"every brought-in commit<br/>and the merge result passed?"}
     all -->|"[no]"| fail("refuse: print the failed commits<br/>and steps; the merge stays<br/>in progress")
     fail --> exit1b("exit 1")
     exit1b --> end2(((" "))):::final
-    all -->|"[yes]"| keep("remember the passing tree")
+    all -->|"[yes]"| keep("remember the passing tree<br/>and the merge's parents")
     keep --> allow("allow: exit 0")
     allow --> made("git creates the merge commit")
-    made --> guard("reference-transaction hook:<br/>let master move to it, since it's a merge<br/>of master whose tree just passed")
-    guard --> post("post-merge or post-commit hook:<br/>record a pass note on the merge commit,<br/>whose tree is the one that passed")
+    made --> guard("reference-transaction hook:<br/>let master move to it, since it's the merge<br/>whose tree and parents just passed")
+    guard --> post("post-merge or post-commit hook:<br/>record a pass note on the merge commit,<br/>whose tree and parents are the ones that passed")
     post --> end3(((" "))):::final
 
     classDef initial fill:#000,stroke:#000
@@ -88,8 +95,10 @@ flowchart TD
   pass.
 - **The merge result is checked before it exists.** The merged files are in
   the index, not yet in a commit. A temporary commit with the same tree and
-  parents is checked instead. The real merge commit has the same tree, so
-  the post hook moves the pass onto it as a note.
+  parents is checked instead. The real merge commit has the same tree and
+  parents, so the post hook moves the pass onto it as a note. Both are
+  compared, not only the tree: a passing result left behind by an aborted
+  commit would otherwise let through any merge with the same files.
 - **A refused merge stays in progress.** The developer fixes the branch and
   merges again, or gives up with `git merge --abort`.
 - **Master can't move any other way.** `prepare-commit-msg` only runs when
@@ -103,29 +112,50 @@ flowchart TD
   working tree before it moves the ref, so a refused fast-forward or reset
   leaves the other commit's files there. `git reset --merge` puts master's
   back and keeps changes that weren't staged, and the refusal says so.
-- **What a local gate can't stop.** `--no-verify` skips neither hook, but a
-  clone without `scripts/setup-hooks` has no hooks, and
-  `git -c core.hooksPath= ...` turns them off for one command. A hosted
-  merge gate closes that gap later.
+- **The gate runs as committed on master.** A merge writes the branch's
+  files into the working tree before any hook runs, so hooks read from the
+  working tree would let a branch change the gate that checks it.
+  `scripts/setup-hooks` points `core.hooksPath` at wrappers inside the git
+  directory, which run `.githooks/` from master, and the gate puts master's
+  `scripts/check` into each worktree before running it. A change to the gate
+  or the check command takes effect once it is on master. Each note names the
+  master whose check command ran.
+- **What a local gate can't stop.** It catches mistakes, not someone set on
+  getting round it. `--no-verify` skips neither hook, but:
+  - a clone without `scripts/setup-hooks` has no hooks;
+  - `git -c core.hooksPath= ...` turns them off for one command;
+  - the notes aren't protected: `git notes --ref=ci add -m "result: pass"`
+    marks a commit as passed without a check, and the gate then reuses that
+    note;
+  - the wrappers `scripts/setup-hooks` put in the git directory can be
+    edited or replaced.
+
+  A hosted merge gate closes these gaps later.
 - The notes are kept under their own ref, `refs/notes/ci`, so they don't mix
   with other notes. `git log --notes=ci` shows them.
 
 ## 2. Run the check suite
 
-Covers `Continuous_Integration`, `Run_CI_Locally`, `Requirements_Traceability`
-and `Test_Every_Master_Commit`. This is the one command. Diagram 1 runs it
-in a worktree, and a developer runs it by hand in their own working tree.
+Covers `Continuous_Integration`, `Run_CI_Locally`, `Requirements_Traceability`,
+`Code_Coverage` and `Test_Every_Master_Commit`. This is the one command.
+Diagram 1 runs it in a worktree, and a developer runs it by hand in their
+own working tree.
 
 ```mermaid
 flowchart TD
-    start((" ")):::initial --> s1("trlc on requirements/")
+    start((" ")):::initial --> plat("print the platform:<br/>kernel, distribution, WSL or not")
+    plat --> env{"does this machine have<br/>uv, a display or xvfb-run,<br/>and the pinned roadmap CLI?"}
+    env -->|"[no]"| exit2("exit 2: nothing checked")
+    exit2 --> d2(((" "))):::final
+    env -->|"[yes]"| s1("trlc on requirements/")
     s1 --> s2("roadmap check, at the version<br/>roadmap.toml pins")
     s2 --> disp{"display available?"}
     disp -->|"[yes]"| py("uv run pytest")
     disp -->|"[no]"| xpy("xvfb-run uv run pytest")
     py --> m1{" "}
     xpy --> m1
-    m1 --> s4("build the LOBSTER report,<br/>which fails for a requirement<br/>with no test, no justification<br/>and no open roadmap item")
+    m1 --> cov("coverage report: branch coverage<br/>of trlc_gui, fails below 98%")
+    cov --> s4("build the LOBSTER report,<br/>which fails for a requirement<br/>with no test, no justification<br/>and no open roadmap item")
     s4 --> sum("print each step's result")
     sum --> ok{"did every step pass?"}
     ok -->|"[yes]"| exit0("exit 0")
@@ -141,6 +171,11 @@ flowchart TD
   problem in the commit at once, and the note in diagram 1 can name each
   failed step. The command still fails if any step failed
   (`Continuous_Integration`).
+- **A machine that can't run the checks isn't a failing commit.** If a
+  tool the steps need is missing, the command exits 2 before any step, and
+  the gate stops the merge without writing a note, so a retry after fixing
+  the machine checks the commit afresh. A fail note written by mistake can
+  be removed with `git notes --ref=ci remove <commit>`.
 - **No test is skipped for lack of a display.** Without one, pytest runs
   under `xvfb-run`, so the UI and system tests run too and the suite is the
   full one (`Test_Every_Master_Commit`).
@@ -158,7 +193,7 @@ flowchart TD
 | Diagram | Requirements |
 |---|---|
 | 1. Gate a commit or merge on master | `Merge_Gate`, `Continuous_Integration`, `Test_Every_Master_Commit` |
-| 2. Run the check suite | `Continuous_Integration`, `Run_CI_Locally`, `Requirements_Traceability`, `Test_Every_Master_Commit` |
+| 2. Run the check suite | `Continuous_Integration`, `Run_CI_Locally`, `Requirements_Traceability`, `Code_Coverage`, `Test_Every_Master_Commit` |
 
 ## Decisions made while drawing
 
@@ -168,6 +203,7 @@ flowchart TD
 | Commits made directly on master? | Refused. Work happens on branches and comes in through a merge. | `Merge_Gate`, diagram 1 |
 | Fast-forward merges into master? | Turned off with `branch.master.mergeOptions --no-ff`, so every merge makes a merge commit and the gate runs. | Diagram 1 |
 | Other ways to move master: a fast-forward, `git reset`, `git branch -f`, `git update-ref`? | Refused by a `reference-transaction` hook, unless master moves back to an ancestor. Found while implementing: `prepare-commit-msg` never sees them. | Diagram 1 |
+| Whose hooks and check command gate a merge? | Master's, extracted by `scripts/run-hook-from-master`. Found in the first architecture review: with `core.hooksPath=.githooks`, a branch that replaced both hooks merged a failing test unchecked. | Diagram 1 |
 | How does a clone get the per-clone settings? | `scripts/setup-hooks` sets `core.hooksPath` and `branch.master.mergeOptions`. Git doesn't copy either with a clone. | Diagram 1 |
 | A merge that stopped on a conflict? | Gated when `git commit` concludes it, by the same hook and steps. | Diagram 1 |
 | Which hook runs the gate? | `prepare-commit-msg`. `pre-merge-commit` runs before `MERGE_HEAD` exists, and `--no-verify` skips it and `pre-commit`. Found while implementing. | Diagram 1 |
@@ -175,7 +211,9 @@ flowchart TD
 | Check the branch's own commits, or only the merge result? | Both. Every commit that lands on master needs its own run (`Test_Every_Master_Commit`), and the merge can only pass if all of them passed. | Diagram 1 |
 | How is the merge result checked before it's committed? | As a temporary commit of the index's tree with the same parents. The real merge commit gets the pass note afterwards. | Diagram 1 |
 | Check old history? | No. Only the commits a merge brings onto master are checked. | Diagram 1 |
+| A check that can't run on this machine? | Exit 2 before any step, and the gate records nothing and stops the merge. Found in the first architecture review: a missing tool was noted as the commit's failure, and the gate reuses notes. | Diagram 2 |
 | Stop the suite at the first failure? | No. Every step runs, and the command fails if any did. | Diagram 2 |
+| What if the gate is interrupted or killed? | Ctrl-C, TERM or a hang-up stop the merge at once, and the worktree and temporary files are removed. A check killed outright can leave a worktree registered; the next gate prunes it. Found in the first architecture review. | Diagram 1 |
 | Where do the results go? | Git notes under `refs/notes/ci`. | Diagram 1 |
 | Does the gate make the developer wait? | Yes. A merge only completes once its checks have passed. | Diagram 1 |
 | Requirements with no test yet, because they aren't implemented? | Pending while their roadmap item is open, read from the item's "Implement and verify `TRLC_GUI.<Name>`" line. They must have a test, or a `verified_without_test` justification, once the item closes. Found while implementing: a strict report would have failed every merge. | Diagram 2 |

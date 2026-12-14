@@ -14,9 +14,11 @@
 #     commit passed. ci-note-merge then records the merge commit's note, and
 #     the reference-transaction hook lets master move to it.
 #
-# Each check runs scripts/check from the commit itself, in a clean worktree
-# of exactly that commit. A non-zero exit stops the merge and leaves it in
-# progress.
+# Each check runs scripts/check in a clean worktree of exactly that commit.
+# Run through scripts/run-hook-from-master, as scripts/setup-hooks sets up,
+# the check command is master's, as this gate is, so a branch can't change
+# how its own merge is checked. A non-zero exit stops the merge and leaves it
+# in progress.
 #
 # See docs/process/activity-diagrams.md, diagram 1.
 
@@ -40,6 +42,7 @@ pending="$git_dir/ci-merge-result"
 rm -f "$pending"
 
 top=$(git rev-parse --show-toplevel) || exit 1
+master=$(git rev-parse --short refs/heads/master) || exit 1
 heads=$(cat "$git_dir/MERGE_HEAD")
 
 # The commits the merge brings onto master, oldest first.
@@ -65,13 +68,22 @@ cleanup() {
     git -C "$top" worktree remove --force "$work/tree" 2>/dev/null
     rm -rf "$work"
 }
-trap cleanup EXIT INT TERM
+# Clean up on any exit, and make an interrupt or hang-up exit at once:
+# in sh, a trapped signal would otherwise run the trap and carry on.
+trap cleanup EXIT
+trap 'exit 130' INT TERM HUP
+# Drop worktrees left registered by a check that was killed outright.
+git -C "$top" worktree prune
 
 # check COMMIT: run scripts/check in a clean worktree of exactly COMMIT,
 # showing its output. Sets $result to pass or fail, and writes the note for
 # COMMIT to $work/note.
 check() {
     git -C "$top" worktree add --quiet --detach "$work/tree" "$1" || return 1
+    if [ -n "$CI_FROM_MASTER" ]; then
+        mkdir -p "$work/tree/scripts" &&
+            cp "$CI_FROM_MASTER/scripts/check" "$work/tree/scripts/check" || return 1
+    fi
     if [ -x "$work/tree/scripts/check" ]; then
         { (cd "$work/tree" && ./scripts/check); echo $? > "$work/status"; } | tee "$work/log"
         failed=$(sed -n 's/^check: \(.*\): fail$/\1/p' "$work/log" | tr '\n' ' ')
@@ -81,17 +93,31 @@ check() {
         failed="no scripts/check"
     fi
     git -C "$top" worktree remove --force "$work/tree"
-    if [ "$(cat "$work/status")" = 0 ]; then
-        result=pass
-    else
-        result=fail
-    fi
+    case $(cat "$work/status") in
+        0) result=pass ;;
+        2) result=unchecked ;; # this machine can't run the checks
+        *) result=fail ;;
+    esac
     {
         echo "result: $result"
         [ "$result" = fail ] && echo "failed: ${failed% }"
         sed -n 's/^check: platform: /platform: /p' "$work/log"
+        [ -n "$CI_FROM_MASTER" ] && echo "check command: master's, at $master"
         echo "checked: $(date -Iseconds)"
     } > "$work/note"
+}
+
+# unchecked COMMIT: stop, without a note, if the check couldn't run here. The
+# fault is this machine's, not the commit's, so nothing is recorded and the
+# merge can be tried again once the machine is fixed.
+unchecked() {
+    [ "$result" = unchecked ] || return 0
+    cat >&2 <<MSG
+The CI run couldn't check $(git -C "$top" rev-parse --short "$1") on this machine (see above), so
+the merge was stopped and nothing was recorded. Fix the machine, then run
+git commit to run the gate again, or git merge --abort.
+MSG
+    exit 1
 }
 
 has_note() {
@@ -109,6 +135,7 @@ for commit in $brought; do
     fi
     echo "CI run of $title"
     check "$commit" || exit 1
+    unchecked "$commit"
     git -C "$top" notes --ref=ci add -f -F "$work/note" "$commit" || exit 1
     echo "Noted $title: $result"
     echo
@@ -117,6 +144,7 @@ done
 
 echo "CI run of the merge result, as $(git -C "$top" rev-parse --short "$candidate")"
 check "$candidate" || exit 1
+unchecked "$candidate"
 if [ "$result" != pass ]; then
     echo "The CI run of the merge result failed, so the merge was stopped. Fix the branch and merge again, or run: git merge --abort" >&2
     exit 1
@@ -130,5 +158,7 @@ git merge --abort
 MSG
     exit 1
 fi
-{ echo "$tree"; cat "$work/note"; } > "$pending"
+# The tree and the parents identify the merge that was checked: a merge
+# commit is let through and noted only if both match.
+{ echo "$tree"; echo $(git rev-parse HEAD) $heads; cat "$work/note"; } > "$pending"
 exit 0

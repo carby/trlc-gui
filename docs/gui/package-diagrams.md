@@ -79,8 +79,10 @@ flowchart TB
 - **tkinter comes with Python.** uv's managed Python builds always include
   it (`Python_With_Tk`), so it isn't a declared dependency.
 - **Tests aren't shipped.** `tests/` sits next to `src/`, outside the
-  wheel. The model tests run without a display. The UI tests are skipped
-  when no display is available. See the [test plan](../test-plan.md).
+  wheel. The model tests run without a display. The UI tests need one:
+  run by hand without a display they are skipped, but the CI run gives
+  them one with Xvfb and never skips them. See the
+  [test plan](../test-plan.md).
 
 ## 2. Import dependencies between modules
 
@@ -142,6 +144,10 @@ trlc-gui/
 ├── docs/                    test plan and trlc upstream wish list
 │   ├── gui/                 diagrams of the application
 │   └── process/             diagrams of the build and check process
+├── roadmap/                 one Markdown file per roadmap item
+├── lobster/                 LOBSTER configuration for the traceability report
+├── scripts/                 check (the CI run), setup-hooks, traceability.py
+├── .githooks/               the merge gate's git hooks
 ├── src/
 │   └── trlc_gui/
 │       ├── __init__.py      __version__ from importlib.metadata
@@ -162,13 +168,19 @@ trlc-gui/
 │           ├── search_bar.py
 │           └── banners.py
 └── tests/
-    ├── model/
-    ├── ui/
-    └── test_imports.py
+    ├── conftest.py          the project fixture: a copy that must not change
+    ├── projects/            test data: one small TRLC project per situation
+    ├── model/               discovery, loader and unreadable files
+    ├── ui/                  needs a display
+    ├── test_imports.py      the import rules above
+    ├── test_dependencies.py
+    ├── test_platform.py
+    ├── test_project.py
+    └── test_read_only.py
 ```
 
-`pyproject.toml` needs two additions before `trlc-gui` can be installed as a
-command (`Command_Line_Launch`):
+`pyproject.toml` has a build backend, and gets a console script with
+`cli.py` (`Command_Line_Launch`):
 
 ```toml
 [project.scripts]
@@ -179,9 +191,9 @@ requires = ["uv_build>=0.11,<0.12"]
 build-backend = "uv_build"
 ```
 
-- **Today there's no `[build-system]`.** Without one, uv treats the project
-  as a virtual project. It installs the dependencies, but not the project
-  itself, so there's no `trlc-gui` command.
+- **The `[build-system]` makes uv install the project itself**, not only
+  its dependencies. Without one, uv would treat it as a virtual project,
+  and there would be no `trlc-gui` command.
 - **`uv_build`** is uv's own build backend. It expects the `src/` layout
   above, needs no configuration, and is used only to build, so it adds no
   runtime dependency (`Python_Project`, `Minimal_Dependencies`). The range

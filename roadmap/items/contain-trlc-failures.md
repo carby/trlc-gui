@@ -2,7 +2,7 @@
 id = "contain-trlc-failures"
 title = "Implement and test Contain_TRLC_Failures"
 bucket = "now"
-rank = 14
+rank = 15
 filed = 2026-12-14
 gate = "a test tagged `# lobster-trace: TRLC_GUI.Contain_TRLC_Failures` passes in CI"
 milestone = ["minimal"]

@@ -45,9 +45,13 @@ testable without a display, so most tests run anywhere.
 - `App` gets its `BackgroundLoader` and `FileWatcher` through its
   constructor. UI tests pass fakes that return results on demand, so no
   test waits on a thread or a timer.
-- UI and system tests are skipped when there's no display. On a machine
-  without one they run under Xvfb (`xvfb-run`), and the CI run never
-  skips them (section 7).
+- UI and system tests need a display. Run by hand with plain `pytest` on a
+  machine without one, they are skipped. `scripts/check` runs them under
+  Xvfb (`xvfb-run`) there, so the CI run never skips them (section 7).
+  Inside the CI run the display skip turns into a failure instead: LOBSTER
+  reads only the trace tags, so a skipped UI test would still count as
+  covering its requirement. `scripts/check` exports `TRLC_GUI_CI=1` for
+  this, and the skip marker that comes with `tkinter-gui` checks it.
 - Time-dependent code takes its clock and its sleep as parameters with
   defaults: the watcher's interval and backoff, and the 50 ms polling. So
   tests don't sleep.
@@ -253,6 +257,7 @@ Inspection (I), Analysis (A) and Demonstration (D, a manual check).
 | `Run_CI_Locally` | I, D | Review that the git hooks only call the command; run by hand, the command runs every automated test, UI and system tests included (with Xvfb where there is no display), and gives the same result as the CI run of the same commit |
 | `Test_Every_Master_Commit` | I, D | Review of the git hooks; a merge that brings two commits onto master is seen to give each of them, and the merge commit, a full test run, with the result in each commit's git note |
 | `Merge_Gate` | I, D | Review of the git hooks; a direct commit on master is seen to be refused, and a merge with one failing commit is seen not to complete |
+| `Code_Coverage` | I, D | Review of `scripts/check` and the coverage settings; code added without a test is seen to fail the CI run |
 | `Requirements_Traceability` | I, D | Review of the LOBSTER configuration; removing a requirement's only test is seen to fail the CI run |
 
 **Tracing with LOBSTER.** BMW's LOBSTER tools check this table
@@ -284,7 +289,7 @@ how `Read_Only` is checked.
 | `minimal` | One `.rsl`, one `.trlc`, two records, one reference |
 | `all_value_kinds` | Every kind of field value: markup with references, arrays, tuples with references, null, negative and decimal numbers, enumerations |
 | `layout` | Nested directories, a `bazel-out` directory, a symlinked directory, unrelated files, a `.trlc.md` file |
-| `parse_errors` | An error in a section header between records, and errors at each record range boundary |
+| `parse_errors` | An error in a section header between records, errors at each record range boundary, and a reference to a record declared later in the file, which trlc leaves without a target after a parse error |
 | `unresolved` | A reference to a record that doesn't exist |
 | `model_error` | An error in the `.rsl`, so the checks don't run |
 | `check_results` | A failing warning, error and fatal check, and a check that evaluates to null |
@@ -332,9 +337,16 @@ run happens there, as a merge gate (`Merge_Gate`):
   master, such as a fast-forward, `git reset` or `git update-ref`.
 - The hooks are kept in the repository, so they are versioned like any
   other file. Turn them on once per clone with `scripts/setup-hooks`, which
-  sets `core.hooksPath` and `branch.master.mergeOptions --no-ff`.
+  sets `branch.master.mergeOptions --no-ff` and points `core.hooksPath` at
+  wrappers that run the hooks as committed on master. The gate also runs
+  master's `scripts/check` on each commit, so a branch can't change how its
+  own merge is checked. Run `scripts/setup-hooks` again after a hook is
+  added.
 - `scripts/check` is the one command (`Run_CI_Locally`). Run it by hand from
-  anywhere in the repository.
+  anywhere in the repository. It exits 2, before any step, if the machine
+  lacks uv, a display or `xvfb-run`, or the pinned roadmap CLI; the gate
+  then records nothing and stops the merge, so `git commit` retries it once
+  the machine is fixed.
 - The result is recorded against each commit as a git note under
   `refs/notes/ci` (`Test_Every_Master_Commit`), so `git log --notes=ci`
   shows which commits passed. The merge result is checked before the merge
@@ -354,17 +366,21 @@ Each CI run checks one exact commit, and runs:
 2. `roadmap check`, at the version `roadmap/roadmap.toml` pins.
 3. `uv run pytest`, the full suite. UI and system tests run under
    `xvfb-run` where there is no display, so none are skipped.
-4. The LOBSTER report, which fails the run for a requirement with no test,
+4. `coverage report`, which fails the run below 98% branch coverage of
+   `trlc_gui` (`Code_Coverage`). Step 3 runs pytest under `coverage run`.
+5. The LOBSTER report, which fails the run for a requirement with no test,
    no `verified_without_test` justification and no open roadmap item, and
    for a test that traces to no requirement (`Requirements_Traceability`).
 
 The hooks run these through one command that a developer can also start by
 hand before merging (`Run_CI_Locally`), so the two can't drift apart.
 
-A local gate can be skipped: `--no-verify` skips neither hook, but a clone
-without `scripts/setup-hooks` has no hooks, and `git -c core.hooksPath= ...`
-turns them off for one command. Closing that gap is the job of the
-later hosted merge gate.
+A local gate catches mistakes, but can be got round: `--no-verify` skips
+neither hook, but a clone without `scripts/setup-hooks` has no hooks,
+`git -c core.hooksPath= ...` turns them off for one command, and a note
+written by hand with `git notes --ref=ci add` counts as a pass. Process
+diagram 1 lists them all. Closing those gaps is the job of the later hosted
+merge gate.
 
 No test can show that the CI run, the command or the report exists, so
 these requirements are verified by inspection and demonstration, and say
@@ -382,9 +398,12 @@ it. The test data project a test needs exists first.
    justified as inspection, analysis or demonstration, and none pending.
 3. Every transition in the state diagrams and every decision outcome in the
    activity diagrams has a test.
-4. Branch coverage has been reviewed. Every uncovered branch is either
-   tested or explained. There's no fixed percentage, because a number
-   invites tests written to reach it.
+4. Branch coverage of `trlc_gui` is at least 98%, as every CI run checks
+   (`Code_Coverage`). An uncovered branch is either tested or excluded with
+   a `# pragma: no cover` comment saying why. The threshold was first left
+   out, because a number invites tests written to reach it; the
+   requirement sets it, so coverage can't slip unnoticed as the
+   application grows.
 5. The manual checklist has been run.
 
 ## 9. Decisions
@@ -393,7 +412,7 @@ it. The test data project a test needs exists first.
 |---|---|---|---|
 | 1 | Test framework? | pytest, with coverage.py, as dev-only dependencies. | Section 7 |
 | 2 | Use LOBSTER for traceability? | Yes, after a short trial to confirm that `lobster-python --activity` picks up pytest-style test functions. Its docs name unittest, but it selects tests by function name. Trial done 2026-12-14: it picks them up, with the tag inside the function body. | Section 5 |
-| 3 | Record each requirement's verification method in TRLC, as a field in `model.rsl`? | Later. The table in section 5 is enough until LOBSTER is set up. | Section 5 |
+| 3 | Record each requirement's verification method in TRLC, as a field in `model.rsl`? | Partly, since LOBSTER was set up: `verified_without_test` records why a requirement has no test and how it is verified instead, and the report counts it as justified. The method of a tested requirement stays in the table in section 5. | Section 5 |
 | 4 | What does "stay responsive" mean in numbers? | User input is handled within 100 ms during a load. | `Responsive_While_Loading` |
 | 5 | Which platforms? | Linux, including WSL. | New `Supported_Platforms` |
 | 6 | Does `App` get its loader and watcher through its constructor, for fakes in tests? | Yes. It changes no behaviour. | Class diagrams, UI layer |

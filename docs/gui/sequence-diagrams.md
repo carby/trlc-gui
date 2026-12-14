@@ -71,8 +71,11 @@ at the end. So the GUI ignores the return value and reads the records from
 **Unexpected failures.** trlc reports its own internal errors through
 `Message_Handler.ice_loc()`, which ends in `sys.exit(1)`. It also uses
 `assert` statements. The handler overrides `ice_loc()` to raise
-`TrlcInternalError` instead. The loader catches every `BaseException` around
-all of trlc's work, so neither `SystemExit` nor `AssertionError` can escape.
+`TrlcInternalError` instead. The loader guards each of trlc's calls with
+`except BaseException`, so neither `SystemExit` nor `AssertionError` can
+escape. An `AssertionError` while registering a file counts as "cannot
+read" only when the file is really gone; any other is trlc's own, an
+internal error.
 This runs on a worker thread, which never receives `KeyboardInterrupt`.
 
 ```mermaid
@@ -83,12 +86,13 @@ sequenceDiagram
     participant SM as TrackingSourceManager
     participant FS as File system
 
+    PL->>MH: create, to collect every diagnostic,<br/>the loader's own included
     PL->>D: discover_files(dir)
     D->>FS: os.walk, sorted, skip bazel-*
     alt directory missing or unreadable
         D-->>PL: OSError
-        PL->>PL: ERROR diagnostic naming the directory,<br/>empty project
-        Note right of PL: Unreadable_Files
+        PL->>PL: ERROR diagnostic naming the directory,<br/>empty project, checks NOT_RUN
+        Note right of PL: Unreadable_Files. trlc never runs:<br/>the load ends here
     else
         D-->>PL: .rsl, .trlc and .trlc.md paths
         Note over D,FS: Discover_Files. Read_Only: files are only read
@@ -101,20 +105,25 @@ sequenceDiagram
         PL->>PL: keep the stamps for Project.stamps,<br/>taken before any file is read
     end
 
-    PL->>MH: create
     PL->>SM: TrackingSourceManager(mh)
 
-    critical every trlc call is guarded by except BaseException
-        loop each path
+    loop each path
+        critical register_file() is guarded by except BaseException
             PL->>SM: register_file(path)
             SM->>FS: read file
-            opt file vanished or can't be read
-                SM-->>PL: AssertionError or OSError
-                PL->>PL: ERROR diagnostic "cannot read PATH",<br/>go on with the next file
-                Note right of PL: Unreadable_Files
-            end
+        option file vanished or can't be read
+            SM-->>PL: OSError, or AssertionError<br/>and the file is gone
+            PL->>PL: ERROR diagnostic "cannot read PATH"
+            Note right of PL: Unreadable_Files
+        option any other exception
+            SM-->>PL: exception
+            PL->>PL: INTERNAL_ERROR diagnostic with the stack trace,<br/>print it to stderr
+            Note right of PL: Contain_TRLC_Failures
         end
+        Note right of PL: either way, go on with the next file
+    end
 
+    critical process() is guarded by except BaseException
         PL->>SM: process()
         loop each parse message
             SM->>MH: emit(location, kind, message, fatal, extrainfo, category)

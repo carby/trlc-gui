@@ -89,23 +89,27 @@ load thread. Sequence diagram 2 shows the same steps as calls into trlc.
 
 ```mermaid
 flowchart TD
-    start((" ")):::initial --> disc("discover_files(directory)")
+    start((" ")):::initial --> mh("create CollectingMessageHandler,<br/>which also collects the loader's<br/>own diagnostics")
+    mh --> disc("discover_files(directory)")
     disc --> rootok{"directory readable?"}
     rootok -->|"[no]"| rooterr("ERROR diagnostic<br/>naming the directory,<br/>empty stamps")
     rootok -->|"[yes]"| paths("the .rsl, .trlc and .trlc.md paths;<br/>an ERROR diagnostic for each<br/>unreadable subdirectory")
     paths --> stamp("stat each path:<br/>the stamps for Project.stamps")
-    stamp --> create("create CollectingMessageHandler<br/>and TrackingSourceManager")
+    stamp --> create("create TrackingSourceManager(mh)")
     create --> reg
 
-    subgraph guard ["Guarded by except BaseException"]
-        reg("register_file(next path)") --> regok{"read?"}
-        regok -->|"[no: OSError or<br/>AssertionError]"| regerr("ERROR diagnostic<br/>cannot read PATH")
-        regok -->|"[yes]"| m1{" "}
-        regerr --> m1
-        m1 --> more{"more paths?"}
-        more -->|"[yes]"| reg
-        more -->|"[no]"| process("process(): parse and resolve,<br/>collecting diagnostics")
-        process --> phases{"every phase<br/>succeeded?"}
+    reg("register_file(next path),<br/>guarded by except BaseException") --> regok{"outcome?"}
+    regok -->|"[read]"| m1{" "}
+    regok -->|"[OSError, or<br/>AssertionError and<br/>the file is gone]"| regerr("ERROR diagnostic<br/>cannot read PATH")
+    regok -->|"[any other exception]"| regint("INTERNAL_ERROR diagnostic<br/>with the stack trace,<br/>printed to stderr")
+    regerr --> m1
+    regint --> m1
+    m1 --> more{"more paths?"}
+    more -->|"[yes]"| reg
+    more -->|"[no]"| process
+
+    subgraph guard ["process(), guarded by except BaseException"]
+        process("parse and resolve,<br/>collecting diagnostics") --> phases{"every phase<br/>succeeded?"}
         phases -->|"[yes]"| checks("perform_checks():<br/>checks_started = True,<br/>check each record with<br/>current_record set")
         checks --> finished("checks_finished = True")
         phases -->|"[no]"| m2{" "}
@@ -142,6 +146,12 @@ flowchart TD
     classDef final fill:#000,stroke:#000
 ```
 
+- **One guard per trlc call.** Each `register_file()` is guarded on its
+  own, and so is `process()`. An internal error while registering one file
+  loses only that file: the rest are registered and processed
+  (`Unreadable_Files`, `Partial_Results`). One guard around all of it, as
+  first drawn, would have skipped every later file and `process()` itself
+  (found in the first architecture review).
 - **Unreadable subdirectories.** `discover_files()` checks the root directory
   first, and raises `OSError` if that can't be read. It walks with an
   `onerror` callback. Without one, `os.walk` skips an unreadable subdirectory
@@ -163,10 +173,13 @@ flowchart TD
 
   When no project directory can be read, trlc never runs, so the result is
   `NOT_RUN`, and the cause is the directory error.
-- **References to records that failed to snapshot.** trlc resolved these, but
-  their target isn't in the project, so following them would lead nowhere.
-  A second pass sets `resolved=False` on them, and the details show them as
-  unresolved (`Unresolved_References`).
+- **Which references are resolved.** A second pass sets `resolved` on every
+  reference: true exactly when its target's name is in the project. trlc's
+  own resolution isn't used, because trlc skips it when any file fails to
+  parse, leaving a reference to a later record without a target. A record
+  whose snapshot failed isn't in the project either, so a link to it is
+  unresolved too, and following a link never leads nowhere
+  (`Unresolved_References`).
 - `BackgroundLoader.run()` wraps all of this. If the GUI's own code fails, it
   prints the stack trace and the `LoadResult` carries the error instead of a
   project (sequence diagram 8).

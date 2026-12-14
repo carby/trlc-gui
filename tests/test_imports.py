@@ -3,6 +3,13 @@
 The rules are the table in docs/gui/component-diagrams.md, section 3, with
 the arrows of docs/gui/package-diagrams.md, diagram 2. Every module of the
 package must be listed in RULES, so a new module can't slip past them.
+
+What it can't see:
+- It reads import statements, so an import made at run time, with
+  importlib or __import__, isn't checked.
+- "stdlib" allows any standard library module except tkinter itself, so a
+  module that pulls tkinter in, such as turtle or idlelib, would pass. No
+  model module has a reason to import those.
 """
 
 import ast

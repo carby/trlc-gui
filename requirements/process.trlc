@@ -48,4 +48,13 @@ section "Development process" {
     derived_from = [Continuous_Integration]
     verified_without_test = "Inspection and demonstration: the LOBSTER configuration is reviewed, and removing a requirement's only test is seen to fail the CI run."
   }
+
+  Requirement Code_Coverage {
+    description = "The CI run shall measure the branch coverage of the application's code by the automated tests, and shall fail if it is below 98%."
+    kind        = Kind.Constraint
+    priority    = Priority.Must
+    rationale   = "Untested code is where a requirement can be broken without any test noticing. A fixed threshold, checked on every run, keeps the coverage from slipping as the application grows; the few lines that can't be tested reasonably are excluded explicitly, with a reason, rather than lowering the threshold."
+    derived_from = [Continuous_Integration]
+    verified_without_test = "Inspection and demonstration: scripts/check and the coverage settings in pyproject.toml are reviewed, and code added without a test is seen to fail the CI run on coverage."
+  }
 }

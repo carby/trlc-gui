@@ -281,9 +281,10 @@ classDiagram
     project (`Unreadable_Files`).
 
 **Containing trlc failures**
-- **`ProjectLoader.run_trlc()`** guards all of trlc's work, registering and
-  `process()` alike, with `except BaseException`. That catches `SystemExit`
-  and failed asserts. It runs on the load thread, which never receives
+- **`ProjectLoader.run_trlc()`** guards each of trlc's calls on its own,
+  every `register_file()` and then `process()`, with `except BaseException`,
+  so an internal error while registering one file loses only that file.
+  That catches `SystemExit` and failed asserts. It runs on the load thread, which never receives
   `KeyboardInterrupt`. A caught exception becomes an `INTERNAL_ERROR`
   diagnostic with its `traceback`, also printed to stderr
   (`Contain_TRLC_Failures`).
@@ -365,17 +366,28 @@ classDiagram
 
   | trlc expression | FieldValue |
   |---|---|
-  | `Record_Reference` with a `target` | `ReferenceValue(resolved=True)` |
-  | `Record_Reference` without a `target` | `ReferenceValue(resolved=False)` (`Unresolved_References`) |
+  | `Record_Reference` | `ReferenceValue(target_fqn=package.name + "." + name)`; `resolved` is set afterwards, see below (`Unresolved_References`) |
   | `String_Literal` with `references` (markup strings) | `MarkupValue`, keeping every embedded reference |
   | `Array_Aggregate` | `ListValue` |
   | `Tuple_Aggregate` | `TupleValue`, so references inside tuples stay followable |
   | `Null_Literal`, `Implicit_Null`, a missing optional field | `NullValue` |
   | Integer, decimal (a `Fraction`), Boolean, enumeration, negative numbers (`Unary_Expression`) | `TextValue(expression.to_string())` |
 
-  After the snapshot, a second pass sets `resolved=False` on every reference
-  whose target isn't in `records`, because that record's own snapshot
-  failed. So following a link never leads to a missing record.
+  After the snapshot, a second pass sets `resolved` on every reference: it
+  is `True` exactly when `target_fqn` is in `records`. trlc's own `target`
+  isn't used. When any `.trlc` file fails to parse, `process()` returns
+  before `resolve_record_references()`, so a reference to a record declared
+  later has no `target` even though the record exists (found in the first
+  architecture review). Looking the name up also covers a record whose own
+  snapshot failed: following a link never leads to a missing record, and
+  never marks a link to a loaded record as unresolved.
+
+**One directory, one project**
+- **`ProjectLoader.load()` resolves the directory first** (`Path.resolve()`).
+  `Project.directory`, the file paths and the diagnostics' file names are
+  all absolute, so `.` and the same directory picked with Ctrl+O are the
+  same project when `App` compares directories (`Fresh_State_On_Open`,
+  `Keep_State_On_Reload`). Found in the first architecture review.
 
 **Immutability**
 - **`Project` really is immutable.** Collections are tuples or

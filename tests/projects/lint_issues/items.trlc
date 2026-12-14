@@ -1,0 +1,7 @@
+package Lint
+import Other
+import Other
+
+Item One {
+  name = "one"
+}
