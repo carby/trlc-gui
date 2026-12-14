@@ -1,1 +1,5 @@
 package Layout
+
+Note B {
+  text = "B"
+}

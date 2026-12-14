@@ -1,3 +1,1 @@
-# Layout notes
-
-No records here.
+# Layout
