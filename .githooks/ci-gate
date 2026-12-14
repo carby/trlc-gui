@@ -1,0 +1,49 @@
+#!/bin/sh
+# The CI run of a merge into master (Continuous_Integration).
+#
+# Called by the prepare-commit-msg hook, for every commit. On master, while a
+# merge is in progress (MERGE_HEAD exists), it checks the merge result, as a
+# clean worktree of exactly the tree about to be committed, with scripts/check
+# from that tree. A non-zero exit stops the merge and leaves it in progress.
+#
+# See docs/process/activity-diagrams.md, diagram 1. Not yet here: checking
+# each commit the merge brings in and recording git notes
+# (Test_Every_Master_Commit), and refusing direct commits on master
+# (Merge_Gate).
+
+[ "$(git symbolic-ref --short -q HEAD)" = master ] || exit 0
+
+git_dir=$(git rev-parse --absolute-git-dir) || exit 1
+[ -f "$git_dir/MERGE_HEAD" ] || exit 0
+
+# The merge result is in the index, not yet in a commit. A temporary commit
+# with the same tree and parents stands in for it.
+tree=$(git write-tree) || exit 1
+parents="-p HEAD"
+for head in $(cat "$git_dir/MERGE_HEAD"); do
+    parents="$parents -p $head"
+done
+# shellcheck disable=SC2086 # $parents is a list of options
+candidate=$(echo "CI run of a merge into master" | git commit-tree "$tree" $parents) || exit 1
+
+top=$(git rev-parse --show-toplevel) || exit 1
+
+# Git exports these to hooks. They point at the merge's own index and
+# repository, so they must not leak into the worktree or the checks.
+unset GIT_INDEX_FILE GIT_DIR GIT_WORK_TREE GIT_PREFIX
+
+work=$(mktemp -d "${TMPDIR:-/tmp}/trlc-gui-ci.XXXXXX") || exit 1
+cleanup() {
+    git -C "$top" worktree remove --force "$work/tree" 2>/dev/null
+    rm -rf "$work"
+}
+trap cleanup EXIT INT TERM
+
+echo "CI run of the merge into master, as $(git rev-parse --short "$candidate")"
+git -C "$top" worktree add --quiet --detach "$work/tree" "$candidate" || exit 1
+(cd "$work/tree" && ./scripts/check)
+status=$?
+if [ $status -ne 0 ]; then
+    echo "The CI run failed, so the merge was stopped. Fix the branch and merge again, or run: git merge --abort" >&2
+fi
+exit $status

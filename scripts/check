@@ -1,0 +1,68 @@
+#!/bin/sh
+# Run every check the CI run performs: the one command (Run_CI_Locally).
+#
+#   scripts/check
+#
+# Runs each step, even after one fails, prints each step's result, and
+# exits 1 if any step failed (Continuous_Integration). The git hooks in
+# .githooks/ run this same script on the commit being merged into master.
+# See docs/process/activity-diagrams.md, diagram 2.
+
+cd "$(dirname "$0")/.." || exit 2
+
+failed=""
+
+step() {
+    name=$1
+    shift
+    echo "==> $name"
+    if "$@"; then
+        result="pass"
+    else
+        result="fail"
+        failed="$failed $name"
+    fi
+    echo "check: $name: $result"
+    echo
+}
+
+# The roadmap CLI at the version roadmap/roadmap.toml pins, so the result
+# matches everyone else's.
+roadmap_check() {
+    pin=$(sed -n 's/^version *= *"\(.*\)"/\1/p' roadmap/roadmap.toml)
+    if [ -z "$pin" ]; then
+        echo "roadmap/roadmap.toml pins no version" >&2
+        return 1
+    fi
+    if [ "$(roadmap --version 2>/dev/null)" = "roadmap $pin" ]; then
+        roadmap check
+    elif command -v npx >/dev/null 2>&1; then
+        npx --yes --package="simple-agentic-roadmap-skill@$pin" -- roadmap check
+    else
+        echo "needs roadmap $pin: install it with npm install -g simple-agentic-roadmap-skill@$pin" >&2
+        return 1
+    fi
+}
+
+# The full suite, UI tests included: without a display they run under Xvfb,
+# never skipped (Test_Every_Master_Commit).
+tests() {
+    if [ -n "$DISPLAY" ]; then
+        uv run --locked pytest
+    elif command -v xvfb-run >/dev/null 2>&1; then
+        xvfb-run -a uv run --locked pytest
+    else
+        echo "no display and no xvfb-run: install Xvfb (the xvfb package) so no test is skipped" >&2
+        return 1
+    fi
+}
+
+step requirements uv run --locked trlc requirements
+step roadmap roadmap_check
+step tests tests
+
+if [ -n "$failed" ]; then
+    echo "check: FAILED:$failed"
+    exit 1
+fi
+echo "check: all passed"
