@@ -2,7 +2,7 @@
 id = "command-line-launch"
 title = "Implement and test Command_Line_Launch"
 bucket = "now"
-rank = 22
+rank = 23
 filed = 2026-12-14
 gate = "a test tagged `# lobster-trace: TRLC_GUI.Command_Line_Launch` passes in CI"
 milestone = ["minimal"]

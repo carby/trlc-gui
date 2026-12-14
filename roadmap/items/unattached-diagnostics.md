@@ -2,7 +2,7 @@
 id = "unattached-diagnostics"
 title = "Implement and test Unattached_Diagnostics"
 bucket = "now"
-rank = 20
+rank = 21
 filed = 2026-12-14
 gate = "a test tagged `# lobster-trace: TRLC_GUI.Unattached_Diagnostics` passes in CI"
 milestone = ["minimal"]
