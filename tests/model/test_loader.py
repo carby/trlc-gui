@@ -92,3 +92,17 @@ def test_snapshot_holds_no_trlc_objects(project):
         assert loaded.records and [v for v in walk(loaded)
                                    if type(v).__module__.startswith("trlc.")
                                    ] == []
+
+
+def test_the_same_directory_is_the_same_project(project, monkeypatch):
+    # lobster-trace: TRLC_GUI.Fresh_State_On_Open
+    # However the directory is named, the loader resolves it, so the GUI can
+    # tell when the same project is opened again.
+    directory = project("minimal")
+    (directory.parent / "link").symlink_to(directory)
+    monkeypatch.chdir(directory.parent)
+    names = [directory, "minimal", "./minimal/", "minimal/../minimal", "link"]
+    loaded = [ProjectLoader().load(name) for name in names]
+    assert {p.directory for p in loaded} == {directory.resolve()}
+    assert {r.file for p in loaded for r in p.records.values()} == {
+        str(directory.resolve() / "requirements.trlc")}

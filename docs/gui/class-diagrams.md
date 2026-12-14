@@ -382,6 +382,13 @@ classDiagram
   snapshot failed: following a link never leads to a missing record, and
   never marks a link to a loaded record as unresolved.
 
+**One directory, one project**
+- **`ProjectLoader.load()` resolves the directory first** (`Path.resolve()`).
+  `Project.directory`, the file paths and the diagnostics' file names are
+  all absolute, so `.` and the same directory picked with Ctrl+O are the
+  same project when `App` compares directories (`Fresh_State_On_Open`,
+  `Keep_State_On_Reload`). Found in the first architecture review.
+
 **Immutability**
 - **`Project` really is immutable.** Collections are tuples or
   `MappingProxyType`, never `list` or `dict`. `counts_by_record` and

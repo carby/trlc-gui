@@ -52,7 +52,10 @@ class ProjectLoader:
     thread."""
 
     def load(self, directory):
-        directory = Path(directory)
+        # Absolute, with symlinks resolved, so the same directory is always
+        # the same project however it was named, and file names in
+        # diagnostics don't depend on the current directory.
+        directory = Path(directory).resolve()
         mh = CollectingMessageHandler()
 
         def unreadable(path, error):
