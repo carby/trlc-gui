@@ -255,18 +255,23 @@ Inspection (I), Analysis (A) and Demonstration (D, a manual check).
 | `Merge_Gate` | I, D | Review of the git hooks; a direct commit on master is seen to be refused, and a merge with one failing commit is seen not to complete |
 | `Requirements_Traceability` | I, D | Review of the LOBSTER configuration; removing a requirement's only test is seen to fail the CI run |
 
-**Tracing with LOBSTER.** BMW's LOBSTER tools can check this table
-automatically:
-- `lobster-trlc` reads the requirements.
-- Each test names what it verifies in a comment, `# lobster-trace:
-  TRLC_GUI.Search`. `lobster-python --activity` collects them from the
-  test functions.
-- The report lists every requirement without a test.
+**Tracing with LOBSTER.** BMW's LOBSTER tools check this table
+automatically, in `scripts/traceability.py`:
+- `lobster-trlc` reads the requirements, configured in `lobster/trlc.yaml`.
+- Each test names what it verifies in a comment inside the test function,
+  `# lobster-trace: TRLC_GUI.Search`. `lobster-python --activity` collects
+  them. A comment above the `def` isn't picked up.
+- `lobster-report` links the two, as `lobster/report.yaml` says. The report
+  is written to `build/lobster/`, with `report.html` to read in a browser.
 
-Requirements verified by inspection or analysis get a `# lobster-exclude:`
-justification in the static test that covers them, or a note in the
-LOBSTER configuration. LOBSTER is AGPL-licensed. That's fine for a dev tool
-that is never shipped with trlc-gui.
+A requirement verified by inspection, analysis or demonstration, with no
+test, says why in its `verified_without_test` field in TRLC, and the report
+counts it as justified. A test that verifies no requirement, such as a smoke
+test, says why with `# lobster-exclude:`; that comment excuses the test, not
+a requirement. A requirement whose roadmap item is still open is pending:
+the report doesn't fail for it until the item closes. LOBSTER is
+AGPL-licensed. That's fine for a dev tool that is never shipped with
+trlc-gui.
 
 ## 6. Test data
 
@@ -302,10 +307,11 @@ missing directory, and the 5,000-record performance project.
 ```toml
 [dependency-groups]
 dev = [
-    "pytest",
-    "coverage",
-    "bmw-lobster-tool-trlc",
+    "bmw-lobster-core",
     "bmw-lobster-tool-python",
+    "bmw-lobster-tool-trlc",
+    "coverage",
+    "pytest",
 ]
 ```
 
@@ -345,8 +351,9 @@ Each CI run checks one exact commit, and runs:
 2. `roadmap check`, at the version `roadmap/roadmap.toml` pins.
 3. `uv run pytest`, the full suite. UI and system tests run under
    `xvfb-run` where there is no display, so none are skipped.
-4. The LOBSTER report, which fails the run for a requirement with no test
-   and no `# lobster-exclude:` justification (`Requirements_Traceability`).
+4. The LOBSTER report, which fails the run for a requirement with no test,
+   no `verified_without_test` justification and no open roadmap item, and
+   for a test that traces to no requirement (`Requirements_Traceability`).
 
 The hooks run these through one command that a developer can also start by
 hand before merging (`Run_CI_Locally`), so the two can't drift apart.
@@ -357,8 +364,8 @@ turns them off for one command. Closing that gap is the job of the
 later hosted merge gate.
 
 No test can show that the CI run, the command or the report exists, so
-these requirements are verified by inspection and demonstration, and get a
-`# lobster-exclude:` justification.
+these requirements are verified by inspection and demonstration, and say
+so in their `verified_without_test` field.
 
 ## 8. Entry and exit criteria
 
@@ -369,7 +376,7 @@ it. The test data project a test needs exists first.
 1. All automated tests pass, on Linux and under WSL, with a display and
    without one.
 2. The LOBSTER report shows every requirement traced to a test, or
-   justified as inspection or analysis.
+   justified as inspection, analysis or demonstration, and none pending.
 3. Every transition in the state diagrams and every decision outcome in the
    activity diagrams has a test.
 4. Branch coverage has been reviewed. Every uncovered branch is either
@@ -382,7 +389,7 @@ it. The test data project a test needs exists first.
 | # | Question | Decision | Where |
 |---|---|---|---|
 | 1 | Test framework? | pytest, with coverage.py, as dev-only dependencies. | Section 7 |
-| 2 | Use LOBSTER for traceability? | Yes, after a short trial to confirm that `lobster-python --activity` picks up pytest-style test functions. Its docs name unittest, but it selects tests by function name. | Section 5 |
+| 2 | Use LOBSTER for traceability? | Yes, after a short trial to confirm that `lobster-python --activity` picks up pytest-style test functions. Its docs name unittest, but it selects tests by function name. Trial done 2026-12-14: it picks them up, with the tag inside the function body. | Section 5 |
 | 3 | Record each requirement's verification method in TRLC, as a field in `model.rsl`? | Later. The table in section 5 is enough until LOBSTER is set up. | Section 5 |
 | 4 | What does "stay responsive" mean in numbers? | User input is handled within 100 ms during a load. | `Responsive_While_Loading` |
 | 5 | Which platforms? | Linux, including WSL. | New `Supported_Platforms` |

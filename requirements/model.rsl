@@ -17,6 +17,10 @@ type Requirement {
   priority     Priority
   rationale    optional String
   derived_from optional Requirement [1 .. *]
+
+  // Why no automated test can verify this requirement, and how it is
+  // verified instead. The traceability report counts it as covered.
+  verified_without_test optional String
 }
 
 checks Requirement {
@@ -28,4 +32,7 @@ checks Requirement {
 
   priority == Priority.Must or rationale != null,
     warning "Should and Could requirements need a rationale", rationale
+
+  verified_without_test == null or len(verified_without_test) >= 10,
+    error "say how the requirement is verified instead", verified_without_test
 }

@@ -60,6 +60,9 @@ tests() {
 step requirements uv run --locked trlc requirements
 step roadmap roadmap_check
 step tests tests
+# Every requirement traced to a test, or justified, or pending on the
+# roadmap; the report goes to build/lobster/ (Requirements_Traceability).
+step traceability uv run --locked python scripts/traceability.py
 
 if [ -n "$failed" ]; then
     echo "check: FAILED:$failed"

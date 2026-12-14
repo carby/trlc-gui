@@ -17,15 +17,15 @@ def pyproject():
         return tomllib.load(f)
 
 
-# lobster-trace: TRLC_GUI.Python_Project
 def test_project_targets_python_3_11():
+    # lobster-trace: TRLC_GUI.Python_Project
     assert (ROOT / ".python-version").read_text().strip() == "3.11"
     assert pyproject()["project"]["requires-python"] == ">=3.11"
     assert sys.version_info[:2] == (3, 11)
 
 
-# lobster-trace: TRLC_GUI.Python_Project
 def test_dependencies_are_managed_with_uv():
+    # lobster-trace: TRLC_GUI.Python_Project
     # The CI run uses `uv run --locked`, which fails if uv.lock is out of
     # date with pyproject.toml, so its presence is what's left to check.
     assert (ROOT / "uv.lock").is_file()

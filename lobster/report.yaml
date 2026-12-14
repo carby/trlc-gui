@@ -1,0 +1,12 @@
+# lobster-report: every requirement needs a test that traces to it, and
+# every test must trace to a requirement (or say why not, with
+# `# lobster-exclude:`). scripts/traceability writes the inputs to build/lobster/.
+levels:
+  - name: requirements
+    kind: requirements
+    source: [build/lobster/requirements.lobster]
+    requires: [[tests]]
+  - name: tests
+    kind: activity
+    source: [build/lobster/tests.lobster]
+    trace-to: [requirements]

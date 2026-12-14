@@ -125,7 +125,7 @@ flowchart TD
     disp -->|"[no]"| xpy("xvfb-run uv run pytest")
     py --> m1{" "}
     xpy --> m1
-    m1 --> s4("build the LOBSTER report,<br/>which fails for a requirement<br/>with no test and no justification")
+    m1 --> s4("build the LOBSTER report,<br/>which fails for a requirement<br/>with no test, no justification<br/>and no open roadmap item")
     s4 --> sum("print each step's result")
     sum --> ok{"did every step pass?"}
     ok -->|"[yes]"| exit0("exit 0")
@@ -147,8 +147,11 @@ flowchart TD
 - **Nothing here needs a CI service** (`Run_CI_Locally`). The hooks in
   diagram 1 and a developer at the terminal run exactly the same steps. A
   later hosted merge gate would call this command too.
-- **The LOBSTER step** joins once `Requirements_Traceability` is
-  implemented. Until then the suite has three steps.
+- **A requirement isn't required to have a test until its roadmap item
+  closes** (`Requirements_Traceability`). The open item records that the
+  requirement isn't implemented yet, so the report can be strict from the
+  start without failing for the work still ahead. Closing the item without
+  a test fails the next run.
 
 ## Traceability
 
@@ -175,3 +178,5 @@ flowchart TD
 | Stop the suite at the first failure? | No. Every step runs, and the command fails if any did. | Diagram 2 |
 | Where do the results go? | Git notes under `refs/notes/ci`. | Diagram 1 |
 | Does the gate make the developer wait? | Yes. A merge only completes once its checks have passed. | Diagram 1 |
+| Requirements with no test yet, because they aren't implemented? | Pending while their roadmap item is open, read from the item's "Implement and verify `TRLC_GUI.<Name>`" line. They must have a test, or a `verified_without_test` justification, once the item closes. Found while implementing: a strict report would have failed every merge. | Diagram 2 |
+| Where is a requirement's reason for having no test recorded? | In a `verified_without_test` field on the requirement in TRLC. `# lobster-exclude:` can't do it: in a test it excuses the test from tracing, not a requirement. | Diagram 2 |

@@ -12,6 +12,9 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
+    "bmw-lobster-core>=1.1.2",
+    "bmw-lobster-tool-python>=1.1.2",
+    "bmw-lobster-tool-trlc>=1.1.2",
     "pytest",
 ]
 
