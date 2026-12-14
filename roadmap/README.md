@@ -41,7 +41,6 @@ work is done. **Close it in the same branch as the code**, so it moves to
 ```mermaid
 flowchart LR
   subgraph b_now ["Now"]
-    i_read_only["10 · Implement and test Read_Only"]
     i_use_trlc_api["11 · Implement and test Use_TRLC_API"]
     i_discover_files["12 · Implement and test Discover_Files"]
     i_unreadable_files["13 · Implement and test Unreadable_Files"]
@@ -129,7 +128,6 @@ flowchart LR
   i_errors_to_stderr --> i_fatal_crash_trace
   i_command_line_launch --> i_debug_option
   m_minimal{{"Minimal release: every Must requirement implemented and tested (2026-12-16)"}}
-  i_read_only --> m_minimal
   i_use_trlc_api --> m_minimal
   i_discover_files --> m_minimal
   i_unreadable_files --> m_minimal
@@ -146,14 +144,13 @@ flowchart LR
   i_select_directory --> m_minimal
   i_errors_to_stderr --> m_minimal
   classDef ready stroke-width: 3px
-  class i_read_only,i_use_trlc_api,i_discover_files,i_tkinter_gui,i_python_with_tk ready
+  class i_use_trlc_api,i_discover_files,i_tkinter_gui,i_python_with_tk ready
   classDef later stroke-dasharray: 5 5
   class i_supported_platforms_plain_linux later
 ```
 
-### Now (16)
+### Now (15)
 
-10. [Implement and test Read_Only](items/read-only.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Read_Only` passes in CI; the static check from the test plan passes in CI<br>  **Due for:** Minimal release: every Must requirement implemented and tested (2026-12-16)<br>  **Depends on:** [Implement and test Python_Project](archive/python-project.md) (shipped)
 11. [Implement and test Use_TRLC_API](items/use-trlc-api.md) — filed 2026-12-14<br>  **Gate:** the static check from the test plan passes in CI<br>  **Due for:** Minimal release: every Must requirement implemented and tested (2026-12-16)<br>  **Depends on:** [Implement and test Python_Project](archive/python-project.md) (shipped)
 12. [Implement and test Discover_Files](items/discover-files.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Discover_Files` passes in CI<br>  **Due for:** Minimal release: every Must requirement implemented and tested (2026-12-16)<br>  **Depends on:** [Implement and test Python_Project](archive/python-project.md) (shipped)
 13. [Implement and test Unreadable_Files](items/unreadable-files.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Unreadable_Files` passes in CI<br>  **Due for:** Minimal release: every Must requirement implemented and tested (2026-12-16)<br>  **Depends on:** [Implement and test Discover_Files](items/discover-files.md)
