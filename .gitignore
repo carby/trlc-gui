@@ -1,0 +1,3 @@
+# Installed by `roadmap init`/`roadmap update`; not part of the project
+.claude/skills/
+.claude/settings.local.json
