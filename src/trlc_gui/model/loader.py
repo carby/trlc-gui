@@ -65,8 +65,11 @@ class ProjectLoader:
         try:
             paths = discover_files(directory, on_error=unreadable)
         except OSError as error:
+            # Nothing to load, so trlc doesn't run at all: its checks didn't
+            # run either, rather than running on no files.
             unreadable(directory, error)
-            paths = []
+            return Project(directory=directory, records={},
+                           diagnostics=mh.diagnostics, stamps={})
         stamps = stamp_files(paths)
 
         sm = Source_Manager(mh)

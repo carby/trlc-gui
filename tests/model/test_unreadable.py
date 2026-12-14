@@ -37,8 +37,13 @@ def cannot_read(project, path):
     assert project.diagnostics[0].message.startswith(f"cannot read {path}: ")
 
 
-def test_missing_directory(tmp_path):
+def test_missing_directory(tmp_path, monkeypatch):
     # lobster-trace: TRLC_GUI.Unreadable_Files
+    # trlc doesn't run at all, so its checks can't count as run on no files.
+    def no_trlc(*args, **kwargs):
+        raise AssertionError("trlc ran for a missing directory")
+
+    monkeypatch.setattr(loader, "Source_Manager", no_trlc)
     missing = tmp_path / "missing"
     loaded = ProjectLoader().load(missing)
     cannot_read(loaded, missing)

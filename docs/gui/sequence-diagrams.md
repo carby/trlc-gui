@@ -87,8 +87,8 @@ sequenceDiagram
     D->>FS: os.walk, sorted, skip bazel-*
     alt directory missing or unreadable
         D-->>PL: OSError
-        PL->>PL: ERROR diagnostic naming the directory,<br/>empty project
-        Note right of PL: Unreadable_Files
+        PL->>PL: ERROR diagnostic naming the directory,<br/>empty project, checks NOT_RUN
+        Note right of PL: Unreadable_Files. trlc never runs:<br/>the load ends here
     else
         D-->>PL: .rsl, .trlc and .trlc.md paths
         Note over D,FS: Discover_Files. Read_Only: files are only read
