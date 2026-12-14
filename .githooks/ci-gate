@@ -89,6 +89,7 @@ check() {
     {
         echo "result: $result"
         [ "$result" = fail ] && echo "failed: ${failed% }"
+        sed -n 's/^check: platform: /platform: /p' "$work/log"
         echo "checked: $(date -Iseconds)"
     } > "$work/note"
 }

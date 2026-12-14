@@ -12,6 +12,21 @@ cd "$(dirname "$0")/.." || exit 2
 
 failed=""
 
+# Which platform this run is on, for Supported_Platforms: the kernel, the
+# distribution, and whether it is WSL. The git hooks copy it into the note.
+platform() {
+    desc="$(uname -sr)"
+    if [ -r /etc/os-release ]; then
+        desc="$desc, $(. /etc/os-release && echo "$PRETTY_NAME")"
+    fi
+    if grep -qi microsoft /proc/version 2>/dev/null; then
+        desc="$desc, WSL"
+    fi
+    echo "$desc"
+}
+echo "check: platform: $(platform)"
+echo
+
 step() {
     name=$1
     shift
