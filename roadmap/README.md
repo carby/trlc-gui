@@ -41,7 +41,6 @@ work is done. **Close it in the same branch as the code**, so it moves to
 ```mermaid
 flowchart LR
   subgraph b_now ["Now"]
-    i_run_ci_locally["2 · Implement and verify Run_CI_Locally"]
     i_test_every_master_commit["3 · Implement and verify…"]
     i_merge_gate["4 · Implement and verify Merge_Gate"]
     i_python_project["5 · Implement and test Python_Project"]
@@ -87,9 +86,7 @@ flowchart LR
     i_debug_option["19 · Implement and test Debug_Option"]
   end
   b_now ~~~ b_next
-  i_run_ci_locally --> i_test_every_master_commit
   i_test_every_master_commit --> i_merge_gate
-  i_run_ci_locally --> i_merge_gate
   i_python_project --> i_lobster_traceability
   i_python_project --> i_minimal_dependencies
   i_python_project --> i_read_only
@@ -143,7 +140,6 @@ flowchart LR
   i_errors_to_stderr --> i_fatal_crash_trace
   i_command_line_launch --> i_debug_option
   m_minimal{{"Minimal release: every Must requirement implemented and tested (2026-12-16)"}}
-  i_run_ci_locally --> m_minimal
   i_test_every_master_commit --> m_minimal
   i_merge_gate --> m_minimal
   i_python_project --> m_minimal
@@ -167,14 +163,13 @@ flowchart LR
   i_select_directory --> m_minimal
   i_errors_to_stderr --> m_minimal
   classDef ready stroke-width: 3px
-  class i_run_ci_locally,i_python_project,i_supported_platforms ready
+  class i_test_every_master_commit,i_python_project,i_supported_platforms ready
 ```
 
-### Now (23)
+### Now (22)
 
-2. [Implement and verify Run_CI_Locally](items/run-ci-locally.md) — filed 2026-12-14<br>  **Gate:** one command runs every automated test and every other check, the git hooks only call that command, and a run by hand was seen to give the same result as the CI run of the same commit<br>  **Due for:** Minimal release: every Must requirement implemented and tested (2026-12-16)<br>  **Depends on:** [Implement and verify Continuous_Integration](archive/continuous-integration.md) (shipped)
-3. [Implement and verify Test_Every_Master_Commit](items/test-every-master-commit.md) — filed 2026-12-14<br>  **Gate:** a merge that brings two commits onto master was seen to give each of them, and the merge commit, a full test run, with its result recorded in that commit's git note<br>  **Due for:** Minimal release: every Must requirement implemented and tested (2026-12-16)<br>  **Depends on:** [Implement and verify Continuous_Integration](archive/continuous-integration.md) (shipped), [Implement and verify Run_CI_Locally](items/run-ci-locally.md)
-4. [Implement and verify Merge_Gate](items/merge-gate.md) — filed 2026-12-14<br>  **Gate:** a commit made directly on master was seen to be refused, and a merge bringing in one failing commit was seen not to complete<br>  **Due for:** Minimal release: every Must requirement implemented and tested (2026-12-16)<br>  **Depends on:** [Implement and verify Test_Every_Master_Commit](items/test-every-master-commit.md), [Implement and verify Run_CI_Locally](items/run-ci-locally.md)
+3. [Implement and verify Test_Every_Master_Commit](items/test-every-master-commit.md) — filed 2026-12-14<br>  **Gate:** a merge that brings two commits onto master was seen to give each of them, and the merge commit, a full test run, with its result recorded in that commit's git note<br>  **Due for:** Minimal release: every Must requirement implemented and tested (2026-12-16)<br>  **Depends on:** [Implement and verify Continuous_Integration](archive/continuous-integration.md) (shipped), [Implement and verify Run_CI_Locally](archive/run-ci-locally.md) (shipped)
+4. [Implement and verify Merge_Gate](items/merge-gate.md) — filed 2026-12-14<br>  **Gate:** a commit made directly on master was seen to be refused, and a merge bringing in one failing commit was seen not to complete<br>  **Due for:** Minimal release: every Must requirement implemented and tested (2026-12-16)<br>  **Depends on:** [Implement and verify Test_Every_Master_Commit](items/test-every-master-commit.md), [Implement and verify Run_CI_Locally](archive/run-ci-locally.md) (shipped)
 5. [Implement and test Python_Project](items/python-project.md) — filed 2026-12-14<br>  **Gate:** the review is recorded with a `# lobster-exclude:` justification<br>  **Due for:** Minimal release: every Must requirement implemented and tested (2026-12-16)
 6. [Implement and verify Requirements_Traceability](items/lobster-traceability.md) — filed 2026-12-14<br>  **Gate:** the CI run builds the LOBSTER report, and removing a requirement's only test was seen to fail the run<br>  **Due for:** Minimal release: every Must requirement implemented and tested (2026-12-16)<br>  **Depends on:** [Implement and verify Continuous_Integration](archive/continuous-integration.md) (shipped), [Implement and test Python_Project](items/python-project.md)
 7. [Implement and test Minimal_Dependencies](items/minimal-dependencies.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Minimal_Dependencies` passes in CI; the static check from the test plan passes in CI<br>  **Due for:** Minimal release: every Must requirement implemented and tested (2026-12-16)<br>  **Depends on:** [Implement and test Python_Project](items/python-project.md)

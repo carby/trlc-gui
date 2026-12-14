@@ -12,10 +12,11 @@ append-only. See [`README.md`](README.md).
 
 ### Milestones (1)
 
-- **Minimal release: every Must requirement implemented and tested** — 2026-12-16: 1 shipped
+- **Minimal release: every Must requirement implemented and tested** — 2026-12-16: 2 shipped
 
-### 2026-12 (1)
+### 2026-12 (2)
 
 - **shipped** [Implement and verify Continuous_Integration](archive/continuous-integration.md) — closed 2026-12-14 as `branch continuous-integration` — for Minimal release: every Must requirement implemented and tested (2026-12-16) — changed from the plan
+- **shipped** [Implement and verify Run_CI_Locally](archive/run-ci-locally.md) — closed 2026-12-14 as `branch run-ci-locally` — for Minimal release: every Must requirement implemented and tested (2026-12-16)
 
 <!-- END DONE -->
