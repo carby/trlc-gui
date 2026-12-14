@@ -253,6 +253,7 @@ Inspection (I), Analysis (A) and Demonstration (D, a manual check).
 | `Run_CI_Locally` | I, D | Review that the git hooks only call the command; run by hand, the command runs every automated test, UI and system tests included (with Xvfb where there is no display), and gives the same result as the CI run of the same commit |
 | `Test_Every_Master_Commit` | I, D | Review of the git hooks; a merge that brings two commits onto master is seen to give each of them, and the merge commit, a full test run, with the result in each commit's git note |
 | `Merge_Gate` | I, D | Review of the git hooks; a direct commit on master is seen to be refused, and a merge with one failing commit is seen not to complete |
+| `Code_Coverage` | I, D | Review of `scripts/check` and the coverage settings; code added without a test is seen to fail the CI run |
 | `Requirements_Traceability` | I, D | Review of the LOBSTER configuration; removing a requirement's only test is seen to fail the CI run |
 
 **Tracing with LOBSTER.** BMW's LOBSTER tools check this table
@@ -361,7 +362,9 @@ Each CI run checks one exact commit, and runs:
 2. `roadmap check`, at the version `roadmap/roadmap.toml` pins.
 3. `uv run pytest`, the full suite. UI and system tests run under
    `xvfb-run` where there is no display, so none are skipped.
-4. The LOBSTER report, which fails the run for a requirement with no test,
+4. `coverage report`, which fails the run below 98% branch coverage of
+   `trlc_gui` (`Code_Coverage`). Step 3 runs pytest under `coverage run`.
+5. The LOBSTER report, which fails the run for a requirement with no test,
    no `verified_without_test` justification and no open roadmap item, and
    for a test that traces to no requirement (`Requirements_Traceability`).
 
@@ -391,9 +394,12 @@ it. The test data project a test needs exists first.
    justified as inspection, analysis or demonstration, and none pending.
 3. Every transition in the state diagrams and every decision outcome in the
    activity diagrams has a test.
-4. Branch coverage has been reviewed. Every uncovered branch is either
-   tested or explained. There's no fixed percentage, because a number
-   invites tests written to reach it.
+4. Branch coverage of `trlc_gui` is at least 98%, as every CI run checks
+   (`Code_Coverage`). An uncovered branch is either tested or excluded with
+   a `# pragma: no cover` comment saying why. The threshold was first left
+   out, because a number invites tests written to reach it; the
+   requirement sets it, so coverage can't slip unnoticed as the
+   application grows.
 5. The manual checklist has been run.
 
 ## 9. Decisions

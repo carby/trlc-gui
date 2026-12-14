@@ -129,9 +129,10 @@ flowchart TD
 
 ## 2. Run the check suite
 
-Covers `Continuous_Integration`, `Run_CI_Locally`, `Requirements_Traceability`
-and `Test_Every_Master_Commit`. This is the one command. Diagram 1 runs it
-in a worktree, and a developer runs it by hand in their own working tree.
+Covers `Continuous_Integration`, `Run_CI_Locally`, `Requirements_Traceability`,
+`Code_Coverage` and `Test_Every_Master_Commit`. This is the one command.
+Diagram 1 runs it in a worktree, and a developer runs it by hand in their
+own working tree.
 
 ```mermaid
 flowchart TD
@@ -145,7 +146,8 @@ flowchart TD
     disp -->|"[no]"| xpy("xvfb-run uv run pytest")
     py --> m1{" "}
     xpy --> m1
-    m1 --> s4("build the LOBSTER report,<br/>which fails for a requirement<br/>with no test, no justification<br/>and no open roadmap item")
+    m1 --> cov("coverage report: branch coverage<br/>of trlc_gui, fails below 98%")
+    cov --> s4("build the LOBSTER report,<br/>which fails for a requirement<br/>with no test, no justification<br/>and no open roadmap item")
     s4 --> sum("print each step's result")
     sum --> ok{"did every step pass?"}
     ok -->|"[yes]"| exit0("exit 0")
@@ -183,7 +185,7 @@ flowchart TD
 | Diagram | Requirements |
 |---|---|
 | 1. Gate a commit or merge on master | `Merge_Gate`, `Continuous_Integration`, `Test_Every_Master_Commit` |
-| 2. Run the check suite | `Continuous_Integration`, `Run_CI_Locally`, `Requirements_Traceability`, `Test_Every_Master_Commit` |
+| 2. Run the check suite | `Continuous_Integration`, `Run_CI_Locally`, `Requirements_Traceability`, `Code_Coverage`, `Test_Every_Master_Commit` |
 
 ## Decisions made while drawing
 

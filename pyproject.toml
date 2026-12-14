@@ -20,6 +20,7 @@ dev = [
     "bmw-lobster-core>=1.1.2",
     "bmw-lobster-tool-python>=1.1.2",
     "bmw-lobster-tool-trlc>=1.1.2",
+    "coverage>=7.18.0",
     "pytest",
 ]
 
@@ -27,3 +28,14 @@ dev = [
 # Use uv's own Python builds: they always include Tkinter, while some Linux
 # system Pythons (Debian, Ubuntu) need a separate python3-tk package.
 python-preference = "only-managed"
+
+[tool.coverage.run]
+# Code_Coverage: branch coverage of the application's own code.
+branch = true
+source_pkgs = ["trlc_gui"]
+
+[tool.coverage.report]
+fail_under = 98
+precision = 2
+show_missing = true
+skip_covered = false

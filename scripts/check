@@ -82,18 +82,22 @@ roadmap_check() {
 }
 
 # The full suite, UI tests included: without a display they run under Xvfb,
-# never skipped (Test_Every_Master_Commit).
+# never skipped (Test_Every_Master_Commit). It runs under coverage.py, for
+# the coverage step.
 tests() {
     if [ -n "$DISPLAY" ]; then
-        uv run --locked pytest
+        uv run --locked coverage run -m pytest
     else
-        xvfb-run -a uv run --locked pytest
+        xvfb-run -a uv run --locked coverage run -m pytest
     fi
 }
 
 step requirements uv run --locked trlc requirements
 step roadmap roadmap_check
 step tests tests
+# Branch coverage of trlc_gui by that run, at least 98% (Code_Coverage);
+# pyproject.toml sets the threshold.
+step coverage uv run --locked coverage report
 # Every requirement traced to a test, or justified, or pending on the
 # roadmap; the report goes to build/lobster/ (Requirements_Traceability).
 step traceability uv run --locked python scripts/traceability.py
