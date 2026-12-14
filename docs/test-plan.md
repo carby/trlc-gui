@@ -412,7 +412,7 @@ it. The test data project a test needs exists first.
 |---|---|---|---|
 | 1 | Test framework? | pytest, with coverage.py, as dev-only dependencies. | Section 7 |
 | 2 | Use LOBSTER for traceability? | Yes, after a short trial to confirm that `lobster-python --activity` picks up pytest-style test functions. Its docs name unittest, but it selects tests by function name. Trial done 2026-12-14: it picks them up, with the tag inside the function body. | Section 5 |
-| 3 | Record each requirement's verification method in TRLC, as a field in `model.rsl`? | Later. The table in section 5 is enough until LOBSTER is set up. | Section 5 |
+| 3 | Record each requirement's verification method in TRLC, as a field in `model.rsl`? | Partly, since LOBSTER was set up: `verified_without_test` records why a requirement has no test and how it is verified instead, and the report counts it as justified. The method of a tested requirement stays in the table in section 5. | Section 5 |
 | 4 | What does "stay responsive" mean in numbers? | User input is handled within 100 ms during a load. | `Responsive_While_Loading` |
 | 5 | Which platforms? | Linux, including WSL. | New `Supported_Platforms` |
 | 6 | Does `App` get its loader and watcher through its constructor, for fakes in tests? | Yes. It changes no behaviour. | Class diagrams, UI layer |
