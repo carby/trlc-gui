@@ -92,7 +92,9 @@ failed_commits=""
 for commit in $brought; do
     title=$(git -C "$top" log -1 --format='%h %s' "$commit")
     if has_note "$commit"; then
-        echo "Already checked: $title ($(git -C "$top" notes --ref=ci show "$commit" | head -n 1))"
+        noted=$(git -C "$top" notes --ref=ci show "$commit" | head -n 1)
+        echo "Already checked: $title ($noted)"
+        [ "$noted" = "result: fail" ] && failed_commits="$failed_commits $(git -C "$top" rev-parse --short "$commit")"
         continue
     fi
     echo "CI run of $title"
