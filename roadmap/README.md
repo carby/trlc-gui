@@ -41,7 +41,6 @@ work is done. **Close it in the same branch as the code**, so it moves to
 ```mermaid
 flowchart LR
   subgraph b_now ["Now"]
-    i_python_project["5 · Implement and test Python_Project"]
     i_lobster_traceability["6 · Implement and verify…"]
     i_minimal_dependencies["7 · Implement and test Minimal_Dependencies"]
     i_supported_platforms["8 · Implement and test Supported_Platforms"]
@@ -84,15 +83,9 @@ flowchart LR
     i_debug_option["19 · Implement and test Debug_Option"]
   end
   b_now ~~~ b_next
-  i_python_project --> i_lobster_traceability
-  i_python_project --> i_minimal_dependencies
-  i_python_project --> i_read_only
-  i_python_project --> i_use_trlc_api
-  i_python_project --> i_discover_files
   i_discover_files --> i_unreadable_files
   i_use_trlc_api --> i_contain_trlc_failures
   i_use_trlc_api --> i_partial_results
-  i_python_project --> i_tkinter_gui
   i_use_trlc_api --> i_record_list
   i_tkinter_gui --> i_record_list
   i_record_list --> i_record_details
@@ -106,7 +99,6 @@ flowchart LR
   i_tkinter_gui --> i_select_directory
   i_discover_files --> i_select_directory
   i_tkinter_gui --> i_errors_to_stderr
-  i_python_project --> i_python_with_tk
   i_command_line_launch --> i_command_line_options
   i_command_line_launch --> i_directory_argument
   i_record_list --> i_search
@@ -137,7 +129,6 @@ flowchart LR
   i_errors_to_stderr --> i_fatal_crash_trace
   i_command_line_launch --> i_debug_option
   m_minimal{{"Minimal release: every Must requirement implemented and tested (2026-12-16)"}}
-  i_python_project --> m_minimal
   i_lobster_traceability --> m_minimal
   i_minimal_dependencies --> m_minimal
   i_supported_platforms --> m_minimal
@@ -158,22 +149,21 @@ flowchart LR
   i_select_directory --> m_minimal
   i_errors_to_stderr --> m_minimal
   classDef ready stroke-width: 3px
-  class i_python_project,i_supported_platforms ready
+  class i_lobster_traceability,i_minimal_dependencies,i_supported_platforms,i_read_only,i_use_trlc_api,i_discover_files,i_tkinter_gui,i_python_with_tk ready
 ```
 
-### Now (20)
+### Now (19)
 
-5. [Implement and test Python_Project](items/python-project.md) — filed 2026-12-14<br>  **Gate:** the review is recorded with a `# lobster-exclude:` justification<br>  **Due for:** Minimal release: every Must requirement implemented and tested (2026-12-16)
-6. [Implement and verify Requirements_Traceability](items/lobster-traceability.md) — filed 2026-12-14<br>  **Gate:** the CI run builds the LOBSTER report, and removing a requirement's only test was seen to fail the run<br>  **Due for:** Minimal release: every Must requirement implemented and tested (2026-12-16)<br>  **Depends on:** [Implement and verify Continuous_Integration](archive/continuous-integration.md) (shipped), [Implement and test Python_Project](items/python-project.md)
-7. [Implement and test Minimal_Dependencies](items/minimal-dependencies.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Minimal_Dependencies` passes in CI; the static check from the test plan passes in CI<br>  **Due for:** Minimal release: every Must requirement implemented and tested (2026-12-16)<br>  **Depends on:** [Implement and test Python_Project](items/python-project.md)
+6. [Implement and verify Requirements_Traceability](items/lobster-traceability.md) — filed 2026-12-14<br>  **Gate:** the CI run builds the LOBSTER report, and removing a requirement's only test was seen to fail the run<br>  **Due for:** Minimal release: every Must requirement implemented and tested (2026-12-16)<br>  **Depends on:** [Implement and verify Continuous_Integration](archive/continuous-integration.md) (shipped), [Implement and test Python_Project](archive/python-project.md) (shipped)
+7. [Implement and test Minimal_Dependencies](items/minimal-dependencies.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Minimal_Dependencies` passes in CI; the static check from the test plan passes in CI<br>  **Due for:** Minimal release: every Must requirement implemented and tested (2026-12-16)<br>  **Depends on:** [Implement and test Python_Project](archive/python-project.md) (shipped)
 8. [Implement and test Supported_Platforms](items/supported-platforms.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Supported_Platforms` passes in CI; the review is recorded with a `# lobster-exclude:` justification<br>  **Due for:** Minimal release: every Must requirement implemented and tested (2026-12-16)<br>  **Depends on:** [Implement and verify Continuous_Integration](archive/continuous-integration.md) (shipped)
-9. [Implement and test Read_Only](items/read-only.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Read_Only` passes in CI; the static check from the test plan passes in CI<br>  **Due for:** Minimal release: every Must requirement implemented and tested (2026-12-16)<br>  **Depends on:** [Implement and test Python_Project](items/python-project.md)
-10. [Implement and test Use_TRLC_API](items/use-trlc-api.md) — filed 2026-12-14<br>  **Gate:** the static check from the test plan passes in CI<br>  **Due for:** Minimal release: every Must requirement implemented and tested (2026-12-16)<br>  **Depends on:** [Implement and test Python_Project](items/python-project.md)
-11. [Implement and test Discover_Files](items/discover-files.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Discover_Files` passes in CI<br>  **Due for:** Minimal release: every Must requirement implemented and tested (2026-12-16)<br>  **Depends on:** [Implement and test Python_Project](items/python-project.md)
+9. [Implement and test Read_Only](items/read-only.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Read_Only` passes in CI; the static check from the test plan passes in CI<br>  **Due for:** Minimal release: every Must requirement implemented and tested (2026-12-16)<br>  **Depends on:** [Implement and test Python_Project](archive/python-project.md) (shipped)
+10. [Implement and test Use_TRLC_API](items/use-trlc-api.md) — filed 2026-12-14<br>  **Gate:** the static check from the test plan passes in CI<br>  **Due for:** Minimal release: every Must requirement implemented and tested (2026-12-16)<br>  **Depends on:** [Implement and test Python_Project](archive/python-project.md) (shipped)
+11. [Implement and test Discover_Files](items/discover-files.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Discover_Files` passes in CI<br>  **Due for:** Minimal release: every Must requirement implemented and tested (2026-12-16)<br>  **Depends on:** [Implement and test Python_Project](archive/python-project.md) (shipped)
 12. [Implement and test Unreadable_Files](items/unreadable-files.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Unreadable_Files` passes in CI<br>  **Due for:** Minimal release: every Must requirement implemented and tested (2026-12-16)<br>  **Depends on:** [Implement and test Discover_Files](items/discover-files.md)
 13. [Implement and test Contain_TRLC_Failures](items/contain-trlc-failures.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Contain_TRLC_Failures` passes in CI<br>  **Due for:** Minimal release: every Must requirement implemented and tested (2026-12-16)<br>  **Depends on:** [Implement and test Use_TRLC_API](items/use-trlc-api.md)
 14. [Implement and test Partial_Results](items/partial-results.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Partial_Results` passes in CI<br>  **Due for:** Minimal release: every Must requirement implemented and tested (2026-12-16)<br>  **Depends on:** [Implement and test Use_TRLC_API](items/use-trlc-api.md)
-15. [Implement and test Tkinter_GUI](items/tkinter-gui.md) — filed 2026-12-14<br>  **Gate:** the static check from the test plan passes in CI<br>  **Due for:** Minimal release: every Must requirement implemented and tested (2026-12-16)<br>  **Depends on:** [Implement and test Python_Project](items/python-project.md)
+15. [Implement and test Tkinter_GUI](items/tkinter-gui.md) — filed 2026-12-14<br>  **Gate:** the static check from the test plan passes in CI<br>  **Due for:** Minimal release: every Must requirement implemented and tested (2026-12-16)<br>  **Depends on:** [Implement and test Python_Project](archive/python-project.md) (shipped)
 16. [Implement and test Record_List](items/record-list.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Record_List` passes in CI<br>  **Due for:** Minimal release: every Must requirement implemented and tested (2026-12-16)<br>  **Depends on:** [Implement and test Use_TRLC_API](items/use-trlc-api.md), [Implement and test Tkinter_GUI](items/tkinter-gui.md)
 17. [Implement and test Record_Details](items/record-details.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Record_Details` passes in CI<br>  **Due for:** Minimal release: every Must requirement implemented and tested (2026-12-16)<br>  **Depends on:** [Implement and test Record_List](items/record-list.md)
 18. [Implement and test Show_Diagnostics](items/show-diagnostics.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Show_Diagnostics` passes in CI<br>  **Due for:** Minimal release: every Must requirement implemented and tested (2026-12-16)<br>  **Depends on:** [Implement and test Use_TRLC_API](items/use-trlc-api.md), [Implement and test Tkinter_GUI](items/tkinter-gui.md)
@@ -186,7 +176,7 @@ flowchart LR
 
 ### Next (19)
 
-1. [Implement and test Python_With_Tk](items/python-with-tk.md) — filed 2026-12-14<br>  **Gate:** the review is recorded with a `# lobster-exclude:` justification<br>  **Depends on:** [Implement and test Python_Project](items/python-project.md)
+1. [Implement and test Python_With_Tk](items/python-with-tk.md) — filed 2026-12-14<br>  **Gate:** the review is recorded with a `# lobster-exclude:` justification<br>  **Depends on:** [Implement and test Python_Project](archive/python-project.md) (shipped)
 2. [Implement and test Command_Line_Options](items/command-line-options.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Command_Line_Options` passes in CI<br>  **Depends on:** [Implement and test Command_Line_Launch](items/command-line-launch.md)
 3. [Implement and test Directory_Argument](items/directory-argument.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Directory_Argument` passes in CI<br>  **Depends on:** [Implement and test Command_Line_Launch](items/command-line-launch.md)
 4. [Implement and test Search](items/search.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Search` passes in CI<br>  **Depends on:** [Implement and test Record_List](items/record-list.md)
