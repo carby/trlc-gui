@@ -1,0 +1,48 @@
+#!/bin/sh
+# Lets master move forward only to a merge commit that passed the merge gate
+# (Merge_Gate).
+#
+# prepare-commit-msg only runs when a commit is made, so a fast-forward merge,
+# git reset, git branch -f or git update-ref could move master past the gate.
+# Git runs this hook for every ref update, and in the "prepared" state a
+# non-zero exit cancels the update.
+#
+# Allowed for refs/heads/master: creating or deleting it, moving it back to
+# one of its own ancestors, and moving it to a merge commit whose first parent
+# is the current master and whose tree is the one ci-gate just passed.
+
+[ "$1" = prepared ] || exit 0
+
+git_dir=$(git rev-parse --absolute-git-dir) || exit 0
+pending="$git_dir/ci-merge-result"
+status=0
+
+while read -r _old new ref; do
+    [ "$ref" = refs/heads/master ] || continue
+    case $new in
+        *[!0]*) ;;
+        *) continue ;; # deleting master
+    esac
+    # The old value in the hook's input may be zeros when git doesn't know
+    # it, so read master's current value instead.
+    current=$(git rev-parse -q --verify refs/heads/master) || continue
+    [ "$new" = "$current" ] && continue
+    git merge-base --is-ancestor "$new" "$current" 2>/dev/null && continue
+    if [ -f "$pending" ] &&
+        [ "$(git rev-parse -q --verify "$new^1")" = "$current" ] &&
+        git rev-parse -q --verify "$new^2" >/dev/null &&
+        [ "$(git rev-parse "$new^{tree}")" = "$(head -n 1 "$pending")" ]; then
+        continue
+    fi
+    cat >&2 <<'MSG'
+Refused: master only moves forward through a merge that passed the CI gate
+(Merge_Gate). Merge with a merge commit, so the gate runs:
+    git merge --no-ff <branch>
+scripts/setup-hooks makes --no-ff the default for master.
+Git may already have put the other commit's files in your index and working
+tree. To put back master's, and keep changes you hadn't staged, run:
+    git reset --merge
+MSG
+    status=1
+done
+exit $status

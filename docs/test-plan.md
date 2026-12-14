@@ -321,10 +321,12 @@ run happens there, as a merge gate (`Merge_Gate`):
   the merge brings onto master and the merge result, and the merge only
   completes if all of them passed. This includes a merge that stopped on a
   conflict, when `git commit` concludes it.
-- The `prepare-commit-msg` hook does this, through `.githooks/ci-gate`. The
-  hooks are kept in the repository and enabled once per clone with
-  `git config core.hooksPath .githooks`, so they are versioned like any
-  other file.
+- The `prepare-commit-msg` hook does this, through `.githooks/ci-gate`. A
+  `reference-transaction` hook also refuses any other forward move of
+  master, such as a fast-forward, `git reset` or `git update-ref`.
+- The hooks are kept in the repository, so they are versioned like any
+  other file. Turn them on once per clone with `scripts/setup-hooks`, which
+  sets `core.hooksPath` and `branch.master.mergeOptions --no-ff`.
 - `scripts/check` is the one command (`Run_CI_Locally`). Run it by hand from
   anywhere in the repository.
 - The result is recorded against each commit as a git note under
@@ -349,9 +351,9 @@ Each CI run checks one exact commit, and runs:
 The hooks run these through one command that a developer can also start by
 hand before merging (`Run_CI_Locally`), so the two can't drift apart.
 
-A local gate can be skipped: `--no-verify` doesn't skip
-`prepare-commit-msg`, but a clone without `core.hooksPath` set has no hooks,
-and git's plumbing commands run none. Closing that gap is the job of the
+A local gate can be skipped: `--no-verify` skips neither hook, but a clone
+without `scripts/setup-hooks` has no hooks, and `git -c core.hooksPath= ...`
+turns them off for one command. Closing that gap is the job of the
 later hosted merge gate.
 
 No test can show that the CI run, the command or the report exists, so
