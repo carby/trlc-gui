@@ -12,13 +12,14 @@ append-only. See [`README.md`](README.md).
 
 ### Milestones (1)
 
-- **Minimal release: every Must requirement implemented and tested** — 2026-12-16: 6 shipped
+- **Minimal release: every Must requirement implemented and tested** — 2026-12-16: 7 shipped
 
-### 2026-12 (6)
+### 2026-12 (7)
 
 - **shipped** [Implement and verify Continuous_Integration](archive/continuous-integration.md) — closed 2026-12-14 as `branch continuous-integration` — for Minimal release: every Must requirement implemented and tested (2026-12-16) — changed from the plan
 - **shipped** [Implement and verify Requirements_Traceability](archive/lobster-traceability.md) — closed 2026-12-14 as `branch lobster-traceability` — for Minimal release: every Must requirement implemented and tested (2026-12-16) — changed from the plan
 - **shipped** [Implement and verify Merge_Gate](archive/merge-gate.md) — closed 2026-12-14 as `branch merge-gate` — for Minimal release: every Must requirement implemented and tested (2026-12-16) — changed from the plan
+- **shipped** [Implement and test Minimal_Dependencies](archive/minimal-dependencies.md) — closed 2026-12-14 as `branch minimal-dependencies` — for Minimal release: every Must requirement implemented and tested (2026-12-16) — as planned
 - **shipped** [Implement and test Python_Project](archive/python-project.md) — closed 2026-12-14 as `branch python-project` — for Minimal release: every Must requirement implemented and tested (2026-12-16) — changed from the plan
 - **shipped** [Implement and verify Run_CI_Locally](archive/run-ci-locally.md) — closed 2026-12-14 as `branch run-ci-locally` — for Minimal release: every Must requirement implemented and tested (2026-12-16)
 - **shipped** [Implement and verify Test_Every_Master_Commit](archive/test-every-master-commit.md) — closed 2026-12-14 as `branch test-every-master-commit` — for Minimal release: every Must requirement implemented and tested (2026-12-16)

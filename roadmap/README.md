@@ -41,7 +41,6 @@ work is done. **Close it in the same branch as the code**, so it moves to
 ```mermaid
 flowchart LR
   subgraph b_now ["Now"]
-    i_minimal_dependencies["7 · Implement and test Minimal_Dependencies"]
     i_supported_platforms["8 · Implement and test Supported_Platforms"]
     i_read_only["9 · Implement and test Read_Only"]
     i_use_trlc_api["10 · Implement and test Use_TRLC_API"]
@@ -128,7 +127,6 @@ flowchart LR
   i_errors_to_stderr --> i_fatal_crash_trace
   i_command_line_launch --> i_debug_option
   m_minimal{{"Minimal release: every Must requirement implemented and tested (2026-12-16)"}}
-  i_minimal_dependencies --> m_minimal
   i_supported_platforms --> m_minimal
   i_read_only --> m_minimal
   i_use_trlc_api --> m_minimal
@@ -147,12 +145,11 @@ flowchart LR
   i_select_directory --> m_minimal
   i_errors_to_stderr --> m_minimal
   classDef ready stroke-width: 3px
-  class i_minimal_dependencies,i_supported_platforms,i_read_only,i_use_trlc_api,i_discover_files,i_tkinter_gui,i_python_with_tk ready
+  class i_supported_platforms,i_read_only,i_use_trlc_api,i_discover_files,i_tkinter_gui,i_python_with_tk ready
 ```
 
-### Now (18)
+### Now (17)
 
-7. [Implement and test Minimal_Dependencies](items/minimal-dependencies.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Minimal_Dependencies` passes in CI; the static check from the test plan passes in CI<br>  **Due for:** Minimal release: every Must requirement implemented and tested (2026-12-16)<br>  **Depends on:** [Implement and test Python_Project](archive/python-project.md) (shipped)
 8. [Implement and test Supported_Platforms](items/supported-platforms.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Supported_Platforms` passes in CI; the review is recorded with a `# lobster-exclude:` justification<br>  **Due for:** Minimal release: every Must requirement implemented and tested (2026-12-16)<br>  **Depends on:** [Implement and verify Continuous_Integration](archive/continuous-integration.md) (shipped)
 9. [Implement and test Read_Only](items/read-only.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Read_Only` passes in CI; the static check from the test plan passes in CI<br>  **Due for:** Minimal release: every Must requirement implemented and tested (2026-12-16)<br>  **Depends on:** [Implement and test Python_Project](archive/python-project.md) (shipped)
 10. [Implement and test Use_TRLC_API](items/use-trlc-api.md) — filed 2026-12-14<br>  **Gate:** the static check from the test plan passes in CI<br>  **Due for:** Minimal release: every Must requirement implemented and tested (2026-12-16)<br>  **Depends on:** [Implement and test Python_Project](archive/python-project.md) (shipped)
