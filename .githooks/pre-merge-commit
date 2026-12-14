@@ -1,0 +1,3 @@
+#!/bin/sh
+# Runs the CI run before a merge commit is made. See .githooks/ci-gate.
+exec "$(dirname "$0")/ci-gate"
