@@ -1,29 +1,38 @@
 #!/bin/sh
-# The CI run of a merge into master (Continuous_Integration,
+# The merge gate on master (Merge_Gate, Continuous_Integration,
 # Test_Every_Master_Commit).
 #
-# Called by the prepare-commit-msg hook, for every commit. On master, while a
-# merge is in progress (MERGE_HEAD exists), it:
+# Called by the prepare-commit-msg hook, for every commit. On master:
 #
-#   1. checks each commit the merge brings onto master that has no CI note
-#      yet, oldest first, and records the result as a note on that commit
-#      under refs/notes/ci;
-#   2. checks the merge result, which is about to become the merge commit,
-#      and stops the merge if it fails. If it passes, ci-note-merge records
-#      the note once git has made the merge commit.
+#   - A commit that doesn't conclude a merge is refused: changes reach
+#     master only through a merge from another branch.
+#   - While a merge is in progress (MERGE_HEAD exists), it checks each commit
+#     the merge brings onto master that has no CI note yet, oldest first, and
+#     records the result as a note on that commit under refs/notes/ci. Then it
+#     checks the merge result, which is about to become the merge commit.
+#   - The merge only goes ahead if the merge result and every brought-in
+#     commit passed. ci-note-merge then records the merge commit's note, and
+#     the reference-transaction hook lets master move to it.
 #
 # Each check runs scripts/check from the commit itself, in a clean worktree
 # of exactly that commit. A non-zero exit stops the merge and leaves it in
 # progress.
 #
-# See docs/process/activity-diagrams.md, diagram 1. Not yet here: stopping a
-# merge when one of the commits it brings in failed, and refusing direct
-# commits on master (Merge_Gate).
+# See docs/process/activity-diagrams.md, diagram 1.
 
 [ "$(git symbolic-ref --short -q HEAD)" = master ] || exit 0
 
 git_dir=$(git rev-parse --absolute-git-dir) || exit 1
-[ -f "$git_dir/MERGE_HEAD" ] || exit 0
+if [ ! -f "$git_dir/MERGE_HEAD" ]; then
+    cat >&2 <<'MSG'
+Refused: commits on master aren't allowed (Merge_Gate). Commit on a branch
+and merge it, so the CI run checks it first:
+    git switch -c <branch>      # your changes come along
+    git commit ...
+    git switch master && git merge <branch>
+MSG
+    exit 1
+fi
 
 # Where a passing merge result waits for ci-note-merge. Left over from a merge
 # that never made its commit, it would belong to the wrong merge.
@@ -111,9 +120,14 @@ if [ "$result" != pass ]; then
     echo "The CI run of the merge result failed, so the merge was stopped. Fix the branch and merge again, or run: git merge --abort" >&2
     exit 1
 fi
-{ echo "$tree"; cat "$work/note"; } > "$pending"
-
 if [ -n "$failed_commits" ]; then
-    echo "Warning: these commits failed their CI run:$failed_commits. The merge goes ahead because its result passed; stopping it is still to come (Merge_Gate)." >&2
+    cat >&2 <<MSG
+These commits failed their CI run:$failed_commits
+so the merge was stopped. A commit can't change, so rewrite the branch
+without them, for example with git rebase -i, and merge again, or run:
+git merge --abort
+MSG
+    exit 1
 fi
+{ echo "$tree"; cat "$work/note"; } > "$pending"
 exit 0

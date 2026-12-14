@@ -1,0 +1,16 @@
+#!/bin/sh
+# Turns on the merge gate in this clone. Run it once after cloning.
+#
+#   scripts/setup-hooks
+#
+# Git doesn't copy these settings with a clone, so each clone needs them:
+# - core.hooksPath runs the hooks in .githooks/, which are versioned with
+#   the code.
+# - branch.master.mergeOptions --no-ff makes every merge into master create
+#   a merge commit, so the gate runs. A fast-forward would be refused anyway.
+# See docs/test-plan.md, section 7.
+
+cd "$(dirname "$0")/.." || exit 2
+git config core.hooksPath .githooks &&
+    git config branch.master.mergeOptions --no-ff &&
+    echo "Merge gate on: core.hooksPath=.githooks, branch.master.mergeOptions=--no-ff"
