@@ -41,23 +41,30 @@ flowchart TD
     refuse --> exit1a("exit 1")
     exit1a --> end1(((" "))):::final
 
-    merging -->|"[yes]"| list("list the commits the merge brings<br/>onto master (master..MERGE_HEAD)<br/>that have no CI note, oldest first")
+    merging -->|"[yes]"| list("list the commits the merge brings<br/>onto master (master..MERGE_HEAD),<br/>oldest first")
     list --> m1{" "}
     m1 --> more{"a commit left?"}
     more -->|"[yes]"| next("take the next one")
+    next --> noted{"has a CI note?"}
+    noted -->|"[yes]"| reuse("keep the note's result:<br/>an earlier fail still counts")
+    reuse --> m1
     subgraph one ["Check one commit"]
         direction TB
-        wt("create a clean, detached worktree<br/>at exactly that commit")
+        wt("create a clean, detached worktree<br/>at exactly that commit, with<br/>master's check command copied in")
         wt --> suite("run the check command<br/>in the worktree [diagram 2]")
-        suite --> note("record the result as a note on the commit:<br/>pass or fail, the failed steps, the date")
+        suite --> ran{"could it run here?<br/>(not exit 2)"}
+        ran -->|"[yes]"| note("record the result as a note on the commit:<br/>pass or fail, the failed steps, the platform,<br/>whose check command, the date")
         note --> rm("remove the worktree")
     end
-    next --> wt
+    noted -->|"[no]"| wt
     rm --> m1
+    ran -->|"[no]"| unchecked("refuse without a note: fix the machine,<br/>then git commit runs the gate again")
+    unchecked --> exit1c("exit 1")
+    exit1c --> end4(((" "))):::final
 
     more -->|"[no]"| tree("write the index as a tree: the merge result")
     tree --> tmp("make a temporary commit of that tree,<br/>with parents master and MERGE_HEAD")
-    tmp --> wt2("check it in a clean worktree<br/>[diagram 2], then remove it")
+    tmp --> wt2("check it the same way [diagram 2]:<br/>a clean worktree, master's check command;<br/>exit 2 refuses without a note")
     wt2 --> all{"every brought-in commit<br/>and the merge result passed?"}
     all -->|"[no]"| fail("refuse: print the failed commits<br/>and steps; the merge stays<br/>in progress")
     fail --> exit1b("exit 1")
@@ -136,7 +143,8 @@ own working tree.
 
 ```mermaid
 flowchart TD
-    start((" ")):::initial --> env{"does this machine have<br/>uv, a display or xvfb-run,<br/>and the pinned roadmap CLI?"}
+    start((" ")):::initial --> plat("print the platform:<br/>kernel, distribution, WSL or not")
+    plat --> env{"does this machine have<br/>uv, a display or xvfb-run,<br/>and the pinned roadmap CLI?"}
     env -->|"[no]"| exit2("exit 2: nothing checked")
     exit2 --> d2(((" "))):::final
     env -->|"[yes]"| s1("trlc on requirements/")
