@@ -340,6 +340,9 @@ run happens there, as a merge gate (`Merge_Gate`):
   shows which commits passed. The merge result is checked before the merge
   commit exists, so the `post-merge` and `post-commit` hooks put its note on
   the merge commit once git has made it.
+- Each note has a `platform:` line, which `scripts/check` prints: the kernel,
+  the distribution, and whether it is WSL. It shows which platform each
+  result came from (`Supported_Platforms`).
 - A hosted merge gate and delivery come later. They will call the same
   command, so the checks themselves don't change.
 
