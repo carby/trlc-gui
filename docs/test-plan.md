@@ -219,8 +219,9 @@ doesn't stop reading.
 ### 4.5 System tests
 
 - `trlc-gui --help` and `--version` print and exit 0, without a display and
-  without importing tkinter or trlc (`Command_Line_Options`), in a fresh
-  process. `--version` shows both versions, one per line, checked against
+  without importing tkinter or trlc (`Command_Line_Options`): checked
+  in-process and in a fresh interpreter, and for the installed command in
+  the installability bullet below. `--version` shows both versions, one per line, checked against
   `pyproject.toml` and trlc's own `TRLC_VERSION`.
 - An invalid argument exits with status 2.
 - `cli.main()` with no argument, run in-process in a project directory

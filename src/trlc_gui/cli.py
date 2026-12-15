@@ -59,7 +59,9 @@ def parse_args(argv):
     parser = argparse.ArgumentParser(
         prog="trlc-gui",
         description="Browse the TRLC requirements in a directory.",
-        # Keeps --version's line breaks; argparse would join the lines.
+        # Raw for the description and --version only, which keeps its line
+        # breaks; option help is still wrapped. Not RawTextHelpFormatter,
+        # which would stop wrapping option help too.
         formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument(
         "--version", action="version", version=versions(),
