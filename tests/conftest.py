@@ -4,9 +4,11 @@ project: a copy of a test project from tests/projects/, which fails the
 test if anything in it changed by the end (Read_Only, test plan section 6).
 trlc_command_line: what the trlc command-line tool reports for a directory.
 reported: the same view of a loaded Project, to compare with it.
+tk_root: a real Tk root window for a UI test, which needs a display.
 """
 
 import hashlib
+import os
 import re
 import shutil
 import subprocess
@@ -88,3 +90,28 @@ def reported():
                  d.message + (f" [{d.category}]" if d.category else ""))
                 for d in project.diagnostics]
     return view
+
+
+@pytest.fixture
+def tk_root():
+    """A real Tk root window, destroyed after the test.
+
+    Without a display, a test run by hand is skipped. Inside the CI run,
+    where scripts/check sets TRLC_GUI_CI=1 and provides Xvfb, it fails
+    instead: LOBSTER reads only the trace tags, so a skipped UI test would
+    still count as covering its requirement (test plan, section 2).
+    """
+    # Imported here, so the tests that need no Tk still run without it.
+    import tkinter
+
+    try:
+        root = tkinter.Tk()
+    except tkinter.TclError as error:
+        if os.environ.get("TRLC_GUI_CI") == "1":
+            pytest.fail(f"no display in the CI run: {error}", pytrace=False)
+        pytest.skip(f"needs a display: {error}")
+    yield root
+    try:
+        root.destroy()
+    except tkinter.TclError:
+        pass  # the test destroyed it already, as quitting the App does

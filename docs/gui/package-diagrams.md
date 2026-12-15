@@ -211,7 +211,7 @@ build-backend = "uv_build"
 | `Python_Project` | `pyproject.toml`, `uv.lock`, `.python-version`, `uv_build` |
 | `Minimal_Dependencies` | Only `trlc` is declared. `PyVCG` and `cvc5` come with it |
 | `Command_Line_Launch` | `[project.scripts]` and `[build-system]` in `pyproject.toml`; `uv tool install` |
-| `Tkinter_GUI`, `Python_With_Tk` | `tkinter` from the standard library, imported only by `cli` and `ui` |
+| `Tkinter_GUI`, `Python_With_Tk` | `tkinter` from the standard library, imported only by `cli` and `ui`. A widget ttk has comes from ttk, and no module imports another standard library UI, such as `curses` or `turtle`. The import-rule test checks all three |
 | `Use_TRLC_API` | Only `trlc_gui.model.loader` imports `trlc` |
 
 ## Decisions made while drawing

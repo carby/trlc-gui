@@ -51,7 +51,9 @@ testable without a display, so most tests run anywhere.
   Inside the CI run the display skip turns into a failure instead: LOBSTER
   reads only the trace tags, so a skipped UI test would still count as
   covering its requirement. `scripts/check` exports `TRLC_GUI_CI=1` for
-  this, and the skip marker that comes with `tkinter-gui` checks it.
+  this. UI tests get their `Tk` root from the `tk_root` fixture in
+  `tests/conftest.py`, which skips without a display, or fails when
+  `TRLC_GUI_CI=1`.
 - Time-dependent code takes its clock and its sleep as parameters with
   defaults: the watcher's interval and backoff, and the 50 ms polling. So
   tests don't sleep.
