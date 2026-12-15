@@ -8,7 +8,8 @@ import pytest
 
 from trlc_gui.model.loader import ProjectLoader
 from trlc_gui.ui.app import (MIN_DETAILS_WIDTH, MIN_DIAGNOSTICS_HEIGHT,
-                             MIN_LIST_WIDTH, MIN_ROW_HEIGHT, App, clamp)
+                             MIN_LIST_WIDTH, MIN_ROW_HEIGHT, SASH, App,
+                             clamp)
 
 
 class FakeLoader:
@@ -20,9 +21,25 @@ class FakeWatcher:
 
 
 def settle(root):
-    # Geometry changes, <Configure> and the idle clamp each take a pass.
-    for _ in range(5):
+    """Run Tk until the window's layout stops changing. A window manager
+    answers geometry requests when it likes, so a fixed number of passes
+    isn't enough everywhere."""
+    def sizes():
+        return [(w.winfo_width(), w.winfo_height(), w.winfo_rootx(),
+                 w.winfo_rooty()) for w in walk(root)]
+    previous = None
+    for _ in range(50):
         root.update()
+        current = sizes()
+        if current == previous:
+            return
+        previous = current
+
+
+def walk(widget):
+    yield widget
+    for child in widget.winfo_children():
+        yield from walk(child)
 
 
 @pytest.fixture
@@ -84,14 +101,52 @@ def test_all_three_fit_at_the_smallest_size(app):
     assert_all_three_visible(app)
 
 
+def test_the_window_cannot_get_smaller_than_its_minimum(app):
+    # lobster-trace: TRLC_GUI.One_Window
+    # Tk itself holds a geometry request to minsize, window manager or not.
+    app.root.geometry("1x1")
+    settle(app.root)
+    assert (app.root.winfo_width(), app.root.winfo_height()) == \
+        app.root.minsize()
+    assert_all_three_visible(app)
+
+
 def test_all_three_fit_at_the_smallest_size_with_both_banners(app):
     # lobster-trace: TRLC_GUI.One_Window
-    # Stand-ins for StaleBanner and ChecksBanner, which their items build.
-    for _ in range(2):
-        ttk.Frame(app.banners, height=40).pack(fill="x")
+    # Stand-ins for StaleBanner and ChecksBanner, built the way their items
+    # will: both in the banners frame, hidden until needed, then
+    # update_minsize() called. The minimum counts them hidden too.
+    banners = [ttk.Frame(app.banners, height=40) for _ in range(2)]
     app.update_minsize()
+    for banner in banners:
+        banner.pack(fill="x")
     shrink_to_minimum(app)
     assert_all_three_visible(app)
+
+
+@pytest.mark.parametrize("area", ["search_area", "status_frame"])
+def test_the_minimum_follows_the_search_and_status_bars(app, area):
+    # lobster-trace: TRLC_GUI.One_Window
+    # Their views are packed in later, without App being told.
+    before = app.root.minsize()[1]
+    ttk.Frame(getattr(app, area), height=30).pack(fill="x")
+    settle(app.root)
+    assert app.root.minsize()[1] >= before + 29
+    shrink_to_minimum(app)
+    assert_all_three_visible(app)
+
+
+def test_every_theme_draws_a_divider_within_the_allowance(app):
+    # lobster-trace: TRLC_GUI.One_Window
+    style = ttk.Style(app.root)
+    for theme in style.theme_names():
+        style.theme_use(theme)
+        settle(app.root)
+        across = (app.columns.winfo_width() - app.list_area.winfo_width()
+                  - app.details_area.winfo_width())
+        down = (app.panes.winfo_height() - app.columns.winfo_height()
+                - app.diagnostics_area.winfo_height())
+        assert 0 <= across <= SASH and 0 <= down <= SASH, theme
 
 
 @pytest.mark.parametrize("paned, to", [
@@ -104,6 +159,13 @@ def test_a_divider_dragged_too_far_is_moved_back(app, paned, to):
     widget.event_generate("<ButtonRelease-1>")
     settle(app.root)
     assert_all_three_visible(app)
+
+
+def test_a_divider_is_held_at_the_minimum_while_dragging(app):
+    # lobster-trace: TRLC_GUI.One_Window
+    app.columns.sashpos(0, 0)
+    app.columns.event_generate("<B1-Motion>", x=0, y=10)
+    assert app.columns.sashpos(0) == MIN_LIST_WIDTH
 
 
 def test_shrinking_after_a_drag_keeps_all_three(app):
