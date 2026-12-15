@@ -7,10 +7,12 @@ sees the Project snapshot.
 
 import sys
 import traceback
+from dataclasses import replace
 from pathlib import Path
 
 from trlc.errors import Kind, Message_Handler, TRLC_Error
 from trlc.trlc import Source_Manager
+from trlc.version import BUGS_URL
 
 from trlc_gui.model.discovery import discover_files, stamp_files
 from trlc_gui.model.project import Diagnostic, DiagnosticKind, Project, Record
@@ -24,8 +26,19 @@ KINDS = {
 }
 
 
+class TrlcInternalError(Exception):
+    """Raised by CollectingMessageHandler.ice_loc() in place of trlc's
+    sys.exit(1). Not a TRLC_Error, so trlc's own error recovery doesn't
+    catch it. index is where ice_loc() stored its diagnostic."""
+
+    def __init__(self, index, message):
+        super().__init__(message)
+        self.index = index
+
+
 class CollectingMessageHandler(Message_Handler):
-    """Keeps every message as a Diagnostic instead of printing it."""
+    """Keeps every message as a Diagnostic instead of printing it, and the
+    loader's own diagnostics too."""
 
     def __init__(self):
         super().__init__()
@@ -48,6 +61,44 @@ class CollectingMessageHandler(Message_Handler):
         if fatal:
             raise TRLC_Error(location, kind, message)
 
+    def ice_loc(self, location, message):
+        # trlc's version emits the message and calls sys.exit(1), which
+        # would end the GUI (Contain_TRLC_Failures).
+        self.diagnostics.append(Diagnostic(
+            file=location.file_name,
+            line=location.line_no,
+            kind=DiagnosticKind.INTERNAL_ERROR,
+            message=message,
+            explanation=f"please report this to {BUGS_URL}",
+            record=self.current_record,
+        ))
+        raise TrlcInternalError(len(self.diagnostics) - 1, message)
+
+    def unreadable(self, path, error):
+        # Unreadable_Files: report the path, and load everything else.
+        reason = getattr(error, "strerror", None) or "no such file"
+        self.diagnostics.append(Diagnostic(
+            file=str(path), line=None, kind=DiagnosticKind.ERROR,
+            message=f"cannot read {path}: {reason}"))
+
+    def internal_error(self, file, error):
+        """Report an exception that escaped trlc as an INTERNAL_ERROR, with
+        its stack trace, also printed to standard error
+        (Contain_TRLC_Failures)."""
+        trace = "".join(traceback.format_exception(error))
+        sys.stderr.write(trace)
+        if isinstance(error, TrlcInternalError):
+            # ice_loc() already stored it: add the stack trace to that
+            # diagnostic, so the error appears once, not twice.
+            stored = self.diagnostics[error.index]
+            self.diagnostics[error.index] = replace(stored, traceback=trace)
+            return
+        self.diagnostics.append(Diagnostic(
+            file=str(file), line=None, kind=DiagnosticKind.INTERNAL_ERROR,
+            message=f"internal trlc error: {type(error).__name__}: {error}",
+            traceback=trace,
+        ))
+
 
 class ProjectLoader:
     """Builds a Project from a directory. Blocks, so it runs off the UI
@@ -60,39 +111,19 @@ class ProjectLoader:
         directory = Path(directory).resolve()
         mh = CollectingMessageHandler()
 
-        def unreadable(path, error):
-            # Unreadable_Files: report the path, and load everything else.
-            reason = getattr(error, "strerror", None) or "no such file"
-            mh.diagnostics.append(Diagnostic(
-                file=str(path), line=None, kind=DiagnosticKind.ERROR,
-                message=f"cannot read {path}: {reason}"))
-
         try:
-            paths = discover_files(directory, on_error=unreadable)
+            paths = discover_files(directory, on_error=mh.unreadable)
         except OSError as error:
             # Nothing to load, so trlc doesn't run at all: its checks didn't
             # run either, rather than running on no files.
-            unreadable(directory, error)
+            mh.unreadable(directory, error)
             return Project(directory=directory, records={},
                            diagnostics=mh.diagnostics, stamps={})
         stamps = stamp_files(paths)
 
         sm = Source_Manager(mh)
-        for path in paths:
-            try:
-                sm.register_file(str(path))
-            except OSError as error:
-                # trlc opens the file outside any try.
-                unreadable(path, error)
-            except AssertionError as error:
-                # trlc asserts the file exists; it vanished after discovery.
-                # Any other failed assert is trlc's own.
-                if path.is_file():
-                    raise
-                unreadable(path, error)
-        # With error recovery on, process() returns None after any error,
-        # but sm.stab still holds everything that was parsed.
-        sm.process()
+        self.register(sm, mh, paths)
+        self.run_trlc(sm, mh, directory)
 
         # Before building the Project: the snapshot adds to the diagnostics.
         records = self.snapshot(sm.stab, mh.diagnostics)
@@ -102,6 +133,39 @@ class ProjectLoader:
             diagnostics=mh.diagnostics,
             stamps=stamps,
         )
+
+    @staticmethod
+    def register(sm, mh, paths):
+        """Register each file in its own guard, so a file that fails is
+        the only one lost."""
+        for path in paths:
+            try:
+                sm.register_file(str(path))
+            except OSError as error:
+                # trlc opens the file outside any try.
+                mh.unreadable(path, error)
+            except AssertionError as error:
+                # trlc asserts the file exists; it vanished after discovery.
+                # Any other failed assert is trlc's own.
+                if path.is_file():
+                    mh.internal_error(path, error)
+                else:
+                    mh.unreadable(path, error)
+            except BaseException as error:
+                # SystemExit and TrlcInternalError included. This runs on
+                # the load thread, which never gets KeyboardInterrupt.
+                mh.internal_error(path, error)
+
+    @staticmethod
+    def run_trlc(sm, mh, directory):
+        """Parse and check, guarded: whatever was parsed before a failure
+        stays in sm.stab for the snapshot."""
+        try:
+            # With error recovery on, process() returns None after any
+            # error, but sm.stab still holds everything that was parsed.
+            sm.process()
+        except BaseException as error:
+            mh.internal_error(directory, error)
 
     def snapshot(self, stab, diagnostics):
         """Copy every record trlc parsed, even when process() returned None
