@@ -50,6 +50,7 @@ class App:
         self.loader = loader
         self.watcher = watcher
         self.project = None
+        self.requested = None  # the directory last asked for
         self.current = None  # the fqn of the record in the details
         self.clamp_job = None
 
@@ -147,6 +148,35 @@ class App:
         if self.clamp_job is not None:
             self.root.after_cancel(self.clamp_job)
         self.clamp_job = self.root.after_idle(self.clamp_panes)
+
+    def run(self, directory):
+        """Load directory as soon as the window is on screen, then handle
+        events until the window is closed (activity diagram 1)."""
+        self.root.after_idle(self.load, directory)
+        self.root.mainloop()
+
+    def load(self, directory):
+        """Load directory and show it.
+
+        Until responsive-while-loading, the loader is a ProjectLoader and
+        this loads in the UI thread. First it handles what the window
+        system has sent, such as a request to draw the window: update()
+        syncs with the X server, so a window just mapped is drawn, not
+        left blank while the load holds the loop. Then `tk busy` puts a
+        watch cursor over every widget, including those with their own
+        cursor, and holds clicks until the project is in. update() can run
+        other handlers, which is safe here only because nothing but run()
+        calls load() yet.
+        """
+        self.requested = directory
+        self.root.update()
+        self.root.tk.call("tk", "busy", "hold", self.root)
+        try:
+            self.root.update_idletasks()
+            project = self.loader.load(directory)
+        finally:
+            self.root.tk.call("tk", "busy", "forget", self.root)
+        self.swap_in(project)
 
     def swap_in(self, project):
         """Show a newly loaded project (Record_List)."""

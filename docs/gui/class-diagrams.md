@@ -685,7 +685,8 @@ classDiagram
     passes all three to `App`. UI tests pass fakes for the loader and the
     watcher instead (see the [test plan](../test-plan.md)). If `Tk()` raises
     `TclError`, for example when there's no display, it prints only the
-    message and returns 1.
+    message and returns 1. Until responsive-while-loading and the watcher's
+    item, it passes a `ProjectLoader` and no watcher.
 
   Activity diagram 1 shows the whole flow.
 
@@ -705,6 +706,20 @@ classDiagram
     when a file changed during the load.
 
 **Loading**
+- **`App.run(directory)`** schedules `load(directory)` with `after_idle`
+  and runs the main loop, so the load starts from the main loop, once the
+  window is on screen and the loop has answered the window manager.
+- **Until responsive-while-loading**, `App.load()` sets `requested` and
+  loads with a `ProjectLoader` in the UI thread; the window doesn't
+  respond until the project is in. The steps below replace it.
+  - It first calls `root.update()`, which syncs with the X server and
+    handles what the window system has sent, so a window just mapped is
+    drawn rather than left blank during the load. Not
+    `wait_visibility()`, which waits for the next visibility change and
+    can wait forever on a window already visible.
+  - `tk busy hold` on the root puts a watch cursor over every widget,
+    those with their own cursor included, and holds clicks; `tk busy
+    forget` releases it even when the load raises.
 - **`App.load()` and `App.reload()`** never block:
   1. They set `requested`, call `loader.start(directory)` and show
      `StatusBar.show_loading()`. They don't touch the watcher or `stale`:

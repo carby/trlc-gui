@@ -57,7 +57,8 @@ flowchart TB
     trlc -. "«import» when trlc.trlc loads" .-> cvc5
 
     cli -. "«import», late" .-> ui
-    cli -. "«import»" .-> tkinter
+    cli -. "«import», late" .-> model
+    cli -. "«import», late" .-> tkinter
     ui -. "«import»" .-> model
     ui -. "«import»" .-> tkinter
     model -. "«import», loader only" .-> trlc
@@ -109,7 +110,10 @@ flowchart TB
     trlc["«distribution» trlc"]
     tkinter["«package» tkinter"]
 
-    cli -.-> app
+    cli -. late .-> app
+    cli -. late .-> background
+    cli -. late .-> watcher
+    cli -. "late, until responsive-while-loading" .-> loader
     app -.-> views
     app -.-> background
     app -.-> watcher
@@ -125,6 +129,14 @@ flowchart TB
     watcher -.-> discovery
 ```
 
+- **`cli` creates the loader and the watcher it passes to `App`** (class
+  diagrams, `cli.main()`), so it imports them as well as `app`, all inside
+  `main()` after the arguments are parsed, so `--help` and `--version`
+  load neither Tkinter nor trlc. Until responsive-while-loading builds
+  `background`, `cli` imports `loader` instead and passes a
+  `ProjectLoader`. Found in default-to-current-directory: this diagram
+  showed only `cli` to `app`, which left no way to create the loader that
+  the class diagrams have `cli` create.
 - **`project` and `discovery` import nothing from trlc-gui.** They are the
   base the rest builds on, and can be tested alone.
 - **Views never import each other, or `model` beyond `project`.** They only

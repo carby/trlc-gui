@@ -55,7 +55,7 @@ flowchart TD
     exit1 --> done1(((" "))):::final
     tkok -->|"[yes]"| build("build the one window: list and<br/>details side by side, diagnostics below;<br/>set its minimum size,<br/>bind the shortcuts")
     build --> watch("start the watcher thread [diagram 6]<br/>and poll_files() [diagram 4]")
-    watch --> load("load(directory) [diagram 4]")
+    watch --> load("schedule load(directory) [diagram 4]<br/>for when the main loop is idle")
     load --> mainloop("Tk main loop:<br/>handle events and timers")
     mainloop -->|"Ctrl+Q or the window is closed"| destroy("root.destroy()")
     destroy --> exitq("return 0: daemon threads<br/>end with the process")
@@ -67,6 +67,11 @@ flowchart TD
 
 - `--help` and `--version` return before Tkinter is imported, so they work
   without a display (`Command_Line_Options`).
+- **The current directory** is read before `Tk()`. If it was deleted since
+  the user changed into it, `main()` prints that it no longer exists and
+  returns 1, before any window opens (`Default_To_Current_Directory`).
+- **The load starts from the main loop**, once it is idle, so the window
+  is on screen first.
 - **No display.** `Tk()` raises `TclError` when there's no display to open,
   for example over SSH without X forwarding. That isn't a bug, so `main()`
   prints just the message and returns 1 instead of showing a stack trace.
