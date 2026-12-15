@@ -314,4 +314,12 @@ section "Constraints" {
     rationale   = "Lets users check what is installed, and gives the versions to include in bug reports."
     derived_from = [Command_Line_Launch]
   }
+
+  Requirement Supports_Python_3_15 {
+    description = "The trlc-gui command shall install and run on CPython 3.15."
+    kind        = Kind.Constraint
+    priority    = Priority.Should
+    rationale   = "uv and pip install with the newest Python on the machine unless told otherwise, so a user whose newest Python is 3.15 would get an install error."
+    derived_from = [Command_Line_Launch]
+  }
 }

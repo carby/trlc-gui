@@ -276,6 +276,7 @@ Inspection (I), Analysis (A) and Demonstration (D, a manual check).
 | `Python_Project`, `Python_With_Tk` | I | Review of `pyproject.toml` and `.python-version` |
 | `Supported_Platforms` | T, I | All automated tests run on Linux and under WSL |
 | `Command_Line_Launch` | T | System (installability) |
+| `Supports_Python_3_15` | T | System (installability, and the test suite, on CPython 3.15) |
 | `Continuous_Integration` | I, D | Review of the git hooks; a merge that breaks each check in turn is seen to fail the CI run |
 | `Run_CI_Locally` | I, D | Review that the git hooks only call the command; run by hand, the command runs every automated test, UI and system tests included (with Xvfb where there is no display), and gives the same result as the CI run of the same commit |
 | `Test_Every_Master_Commit` | I, D | Review of the git hooks; a merge that brings two commits onto master is seen to give each of them, and the merge commit, a full test run, with the result in each commit's git note |
