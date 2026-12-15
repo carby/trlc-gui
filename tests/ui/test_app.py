@@ -423,7 +423,10 @@ def test_ctrl_o_and_file_open_ask_for_a_directory(opened, dialog, key):
     # Ctrl+O from anywhere in the window, Caps Lock or not, and the menu.
     opened.details.text.focus_force()
     settle(opened.root)
+    # Tk drops a generated key event when the window hasn't the focus.
+    assert opened.root.focus_get() is opened.details.text
     opened.details.text.event_generate(key)
+    assert len(dialog.asked) == 1
     opened.file_menu.invoke("Open…")
     assert len(dialog.asked) == 2
     assert opened.file_menu.entrycget("Open…", "accelerator") == "Ctrl+O"
@@ -446,7 +449,8 @@ def test_no_second_load_or_dialog_while_loading(opened, dialog):
     loader.then = lambda: nested.append((opened.load("elsewhere"),
                                          opened.choose_directory()))
     opened.load(opened.project.directory)
-    assert len(loader.calls) == 1 and nested and dialog.asked == []
+    assert len(loader.calls) == 1 and len(nested) == 1
+    assert dialog.asked == []
     assert not opened.loading
 
 

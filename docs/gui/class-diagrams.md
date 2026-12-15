@@ -532,7 +532,7 @@ classDiagram
         -details: DetailsPane
         -diagnostics: DiagnosticsPane
         -file_menu: tk.Menu
-        -loading: bool
+        -loading: bool (until responsive-while-loading)
         -loader: BackgroundLoader
         -watcher: FileWatcher
         -project: Project | None
@@ -724,7 +724,10 @@ classDiagram
     forget` releases it even when the load raises.
   - `update()` can run other handlers, such as a second Ctrl+O pressed
     during the load, so `load()` and `choose_directory()` do nothing while
-    `loading` is set.
+    `loading` is set: a load asked for during a load is ignored. This is
+    the opposite of state diagram 1, where the newer load wins
+    (`Latest_Load_Wins`); responsive-while-loading removes the flag, and
+    `loader.busy()` and the generation numbers take over.
 - **`App.choose_directory()`** asks with `tkinter.filedialog.askdirectory`
   over the window (`parent=root`, `mustexist=True`), starting at the shown
   project's directory, or `requested` before the first project, and loads
@@ -733,7 +736,8 @@ classDiagram
   main one (`One_Window`).
 - **The File menu** in the window's menu bar has Open…, which shows Ctrl+O
   as its accelerator, so the user can find how to choose a directory.
-  `Alt+F` and F10 reach it from the keyboard (`Keyboard_Navigation`).
+  Tk's standard menu keys, `Alt+F` and F10, reach it from the keyboard;
+  keyboard-navigation checks them.
 - **`App.load()` and `App.reload()`** never block:
   1. They set `requested`, call `loader.start(directory)` and show
      `StatusBar.show_loading()`. They don't touch the watcher or `stale`:

@@ -184,7 +184,8 @@ class App:
         widget, including those with their own cursor, and holds clicks
         until the project is in. update() can run other handlers, such as
         a second Ctrl+O pressed meanwhile, so a load asked for while one
-        runs is ignored.
+        runs is ignored. That is interim too: with responsive-while-loading
+        the newer load wins instead (Latest_Load_Wins).
         """
         if self.loading:
             return
