@@ -674,3 +674,51 @@ def test_a_record_hidden_without_clearing_has_no_row_selected(app,
     assert app.search.text() == "checked.large"
     assert app.record_tree.selected() is None
     assert details_title(app) == "Checked.Fine"
+
+
+def test_a_jump_to_the_shown_record_clears_the_search_hiding_it(app,
+                                                                project):
+    # lobster-trace: TRLC_GUI.Jump_To_Diagnostic
+    # Hidden -> Selected and Filtering -> NoFilter, for the record shown.
+    app.swap_in(ProjectLoader().load(project("check_results")))
+    select_diagnostic(app, 12)
+    app.search.set_text("checked.negative")
+    assert app.record_tree.selected() is None
+    shown = []
+    real = app.details.show
+    app.details.show = lambda *args: (shown.append(args), real(*args))
+    # Another row first, so selecting line 12 is a new selection.
+    app.diagnostics.tree.selection_set(())
+    select_diagnostic(app, 12)
+    assert app.search.text() == ""
+    assert app.record_tree.selected() == "Checked.Large"
+    assert details_title(app) == "Checked.Large"
+    assert shown == []  # the record shown isn't shown again
+
+
+def test_arrow_keys_through_explanation_rows_keep_the_record(app, tmp_path):
+    # lobster-trace: TRLC_GUI.Jump_To_Diagnostic
+    from trlc_gui.model.project import Diagnostic, DiagnosticKind, Record
+    record = Record("P.A", "A", "T", "P", (), str(tmp_path / "a.trlc"), 1)
+    other = Record("P.B", "B", "T", "P", (), str(tmp_path / "a.trlc"), 5)
+    project = Project(tmp_path, {"P.A": record, "P.B": other}, (
+        Diagnostic(record.file, 1, DiagnosticKind.WARNING, "one",
+                   explanation="first\nsecond", record="P.A"),
+        Diagnostic(record.file, 5, DiagnosticKind.ERROR, "two",
+                   record="P.B"),
+    ), {})
+    app.swap_in(project)
+    select_diagnostic(app, 1)
+    tree = app.diagnostics.tree
+    shown = []
+    real = app.details.show
+    app.details.show = lambda *args: (shown.append(args), real(*args))
+    for _ in range(2):  # down through the two explanation rows
+        tree.event_generate("<Down>")
+        settle(app.root)
+        assert details_title(app) == "P.A"
+    assert tree.parent(tree.selection()[0]) != ""
+    tree.event_generate("<Down>")
+    settle(app.root)
+    assert details_title(app) == "P.B"
+    assert len(shown) == 1

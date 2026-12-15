@@ -84,11 +84,10 @@ class DiagnosticsPane:
         # Also fired when show() deletes the selected row, with no row
         # selected after it.
         for row in self.tree.selection():
-            # An explanation row stands for the diagnostic above it.
-            diagnostic = self.rows.get(row) or self.rows.get(
-                self.tree.parent(row))
-            if diagnostic is not None:
-                self.on_select(diagnostic)
+            # Every row is a diagnostic's, or an explanation row, which
+            # stands for the diagnostic above it.
+            self.on_select(self.rows.get(row)
+                           or self.rows[self.tree.parent(row)])
 
     def _keep_open(self, event):
         # Fired after the focused row was closed.

@@ -274,15 +274,20 @@ class App:
         jumping to a diagnostic does; otherwise no row is selected.
         Reloading adds its steps with keep-state-on-reload.
         """
-        if fqn == self.current:
+        # Nothing to do for the record shown, unless a jump to it must
+        # clear the search that hides it.
+        if fqn == self.current and not (
+                clear_search and self.record_tree.selected() is None):
             return
         # Fires <<TreeviewSelect>>, which calls this again: the check
-        # above ends that call.
+        # above ends that call, as fqn is current by then and selected.
         if not self.record_tree.select(fqn) and clear_search:
             self.search.clear()
             self.record_tree.select(fqn)
-        self.details.show(self.project.records[fqn], self.project.directory)
-        self.current = fqn
+        if fqn != self.current:
+            self.details.show(self.project.records[fqn],
+                              self.project.directory)
+            self.current = fqn
 
 
 def clamp(paned, size, first, second):
