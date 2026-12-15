@@ -12,9 +12,9 @@ append-only. See [`README.md`](README.md).
 
 ### Milestones (1)
 
-- **Minimal release: every Must requirement implemented and tested** — 2026-12-16: 22 shipped, 1 declined
+- **Minimal release: every Must requirement implemented and tested** — 2026-12-16: 23 shipped, 1 declined
 
-### 2026-12 (23)
+### 2026-12 (24)
 
 - **declined** [Build App, the main window that shows a loaded project](archive/app-window.md) — closed 2026-12-15 — for Minimal release: every Must requirement implemented and tested (2026-12-16) — superseded by [Implement and test One_Window](archive/one-window.md)
 - **shipped** [Implement and test Command_Line_Launch](archive/command-line-launch.md) — closed 2026-12-15 as `branch command-line-launch` — for Minimal release: every Must requirement implemented and tested (2026-12-16)
@@ -24,6 +24,7 @@ append-only. See [`README.md`](README.md).
 - **shipped** [Implement and test Partial_Results](archive/partial-results.md) — closed 2026-12-15 as `branch partial-results` — for Minimal release: every Must requirement implemented and tested (2026-12-16)
 - **shipped** [Implement and test Record_Details](archive/record-details.md) — closed 2026-12-15 as `branch record-details` — for Minimal release: every Must requirement implemented and tested (2026-12-16)
 - **shipped** [Implement and test Record_List](archive/record-list.md) — closed 2026-12-15 as `branch record-list` — for Minimal release: every Must requirement implemented and tested (2026-12-16)
+- **shipped** [Implement and test Select_Directory](archive/select-directory.md) — closed 2026-12-15 as `branch select-directory` — for Minimal release: every Must requirement implemented and tested (2026-12-16)
 - **shipped** [Implement and test Show_Diagnostics](archive/show-diagnostics.md) — closed 2026-12-15 as `branch show-diagnostics` — for Minimal release: every Must requirement implemented and tested (2026-12-16)
 - **shipped** [Implement and test Tkinter_GUI](archive/tkinter-gui.md) — closed 2026-12-15 as `branch tkinter-gui` — for Minimal release: every Must requirement implemented and tested (2026-12-16)
 - **shipped** [Fix the findings of the first architecture review](archive/architecture-review-fixes.md) — closed 2026-12-14 as `branch review-fixes` — for Minimal release: every Must requirement implemented and tested (2026-12-16) — as planned
