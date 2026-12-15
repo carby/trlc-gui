@@ -5,3 +5,6 @@
 # Generated reports
 build/
 .coverage
+
+# Python bytecode
+__pycache__/

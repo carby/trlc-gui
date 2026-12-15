@@ -1,0 +1,139 @@
+"""DiagnosticsPane: every diagnostic trlc reports, with its file, line,
+message and lint category (Show_Diagnostics; test plan, section 4.3).
+Needs a display: see tk_root."""
+
+from pathlib import Path
+
+import pytest
+
+from trlc_gui.model.loader import ProjectLoader
+from trlc_gui.model.project import Diagnostic, DiagnosticKind
+from trlc_gui.ui.diagnostics_pane import DiagnosticsPane
+
+
+@pytest.fixture
+def pane(tk_root):
+    pane = DiagnosticsPane(tk_root)
+    pane.frame.pack(fill="both", expand=True)
+    tk_root.update()
+    return pane
+
+
+def diagnostic_rows(pane):
+    tree = pane.tree
+    return [dict(zip(("kind", "file", "line", "category", "message"),
+                     tree.item(row, "values")))
+            for row in tree.get_children("")]
+
+
+def explanations(pane):
+    tree = pane.tree
+    return [[tree.set(child, "message") for child in tree.get_children(row)]
+            for row in tree.get_children("")]
+
+
+@pytest.mark.parametrize("name", ["parse_errors", "lint_issues",
+                                  "check_results", "model_error"])
+def test_shows_what_the_trlc_command_line_tool_reports(
+        pane, project, trlc_command_line, name):
+    # lobster-trace: TRLC_GUI.Show_Diagnostics
+    # Every error, warning, check result and lint issue, in trlc's order,
+    # with its file, line, message and category. parse_errors has them on
+    # a record's first line, its last value's line, its closing brace,
+    # the line before a record, one line past a value, and in a section
+    # header between records.
+    directory = project(name)
+    loaded = ProjectLoader().load(directory)
+    pane.show(loaded.diagnostics, loaded.directory)
+    shown = [(str(directory / row["file"]), int(row["line"]), row["kind"],
+              row["message"] + (f" [{row['category']}]"
+                                if row["category"] else ""))
+             for row in diagnostic_rows(pane)]
+    assert shown and shown == trlc_command_line(directory)
+
+
+def test_files_are_relative_to_the_directory(pane, project):
+    # lobster-trace: TRLC_GUI.Show_Diagnostics
+    loaded = ProjectLoader().load(project("lint_issues"))
+    pane.show(loaded.diagnostics, loaded.directory)
+    assert [row["file"] for row in diagnostic_rows(pane)] == [
+        "items.trlc", "model.rsl", "items.trlc", "model.rsl"]
+
+
+def test_explanations_are_under_their_message(pane, project):
+    # lobster-trace: TRLC_GUI.Show_Diagnostics
+    loaded = ProjectLoader().load(project("lint_issues"))
+    pane.show(loaded.diagnostics, loaded.directory)
+    unused = "Consider deleting this import statement if not needed."
+    assert explanations(pane) == [
+        ["remove this redundant import statement, the package is already"
+         " imported"], [], [unused], [unused]]
+    first, *_ = pane.tree.get_children("")
+    assert pane.tree.item(first, "open")
+    child, = pane.tree.get_children(first)
+    assert "explanation" in pane.tree.item(child, "tags")
+
+
+def test_several_lines_and_no_line_number(pane):
+    # lobster-trace: TRLC_GUI.Show_Diagnostics
+    # An unreadable file has no line; an internal error's message and
+    # explanation can run over several lines. A file outside the directory
+    # can't come from the loader, but would be shown in full.
+    pane.show([
+        Diagnostic("/p/a.trlc", None, DiagnosticKind.ERROR, "cannot read"),
+        Diagnostic("/elsewhere/b.rsl", 7, DiagnosticKind.INTERNAL_ERROR,
+                   "first\nsecond", explanation="one\ntwo"),
+        # A category on a kind other than a lint issue is shown too.
+        Diagnostic("/p/c.trlc", 2, DiagnosticKind.WARNING, "odd",
+                   category="some_check"),
+    ], Path("/p"))
+    assert diagnostic_rows(pane) == [
+        {"kind": "error", "file": "a.trlc", "line": "",
+         "message": "cannot read", "category": ""},
+        {"kind": "internal error", "file": "/elsewhere/b.rsl", "line": "7",
+         "message": "first second", "category": ""},
+        {"kind": "warning", "file": "c.trlc", "line": "2",
+         "message": "odd", "category": "some_check"},
+    ]
+    assert explanations(pane) == [[], ["one", "two"], []]
+
+
+def test_an_explanation_cannot_be_hidden(tk_root, pane, project):
+    # lobster-trace: TRLC_GUI.Show_Diagnostics
+    # Treeview closes the focused row on Left, with no sign of it here.
+    loaded = ProjectLoader().load(project("lint_issues"))
+    pane.show(loaded.diagnostics, loaded.directory)
+    first, *_ = pane.tree.get_children("")
+    pane.tree.focus(first)
+    pane.tree.focus_force()
+    tk_root.update()
+    pane.tree.event_generate("<Left>")
+    tk_root.update()
+    assert pane.tree.item(first, "open")
+
+
+def test_every_column_can_be_scrolled_to_at_the_smallest_width(tk_root,
+                                                               pane):
+    # lobster-trace: TRLC_GUI.Show_Diagnostics
+    tk_root.geometry("200x150")
+    pane.show([Diagnostic("/p/a.trlc", 1, DiagnosticKind.ISSUE,
+                          "a long message " * 20, category="cat")],
+              Path("/p"))
+    tk_root.update()
+    across, = [child for child in pane.frame.winfo_children()
+               if child.winfo_class() == "TScrollbar"
+               and str(child.cget("orient")) == "horizontal"]
+    assert across.winfo_ismapped()
+    # The scrollbar follows the tree: part of it shown, then the end.
+    assert float(across.get()[1]) < 1
+    pane.tree.xview_moveto(1)
+    tk_root.update()
+    assert float(across.get()[1]) == 1
+
+
+def test_the_next_project_replaces_the_diagnostics(pane, project):
+    # lobster-trace: TRLC_GUI.Show_Diagnostics
+    loaded = ProjectLoader().load(project("lint_issues"))
+    pane.show(loaded.diagnostics, loaded.directory)
+    pane.show((), loaded.directory)
+    assert pane.tree.get_children("") == ()

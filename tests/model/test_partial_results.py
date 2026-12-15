@@ -11,7 +11,9 @@ from trlc_gui.model.project import DiagnosticKind
 # (.rsl) error, requirement (.trlc) parse errors, failed checks.
 PROJECTS_WITH_ERRORS = {
     "model_error": {"Modelled.One"},
-    "parse_errors": {"Broken.Good", "Broken.Bad", "Broken.Missing"},
+    "parse_errors": {"Broken.Good", "Broken.Bad", "Broken.Missing",
+                     "Broken.Wide", "Broken.After", "Broken.Brace",
+                     "Broken.Last"},
     "check_results": {"Checked.Fine", "Checked.Negative", "Checked.Large"},
 }
 
@@ -78,10 +80,11 @@ def test_every_record_failing_still_gives_the_diagnostics(
     loaded = ProjectLoader().load(directory)
 
     assert loaded.records == {}
-    # trlc's diagnostics, then one internal error for each of the 3 records.
-    assert reported(loaded)[:-3] == trlc_command_line(directory)
-    assert [d.kind for d in loaded.diagnostics][-3:] \
-        == [DiagnosticKind.INTERNAL_ERROR] * 3
+    # trlc's diagnostics, then one internal error for each record.
+    records = len(PROJECTS_WITH_ERRORS["parse_errors"])
+    assert reported(loaded)[:-records] == trlc_command_line(directory)
+    assert [d.kind for d in loaded.diagnostics][-records:] \
+        == [DiagnosticKind.INTERNAL_ERROR] * records
 
 
 def test_a_broken_name_and_location_still_give_a_diagnostic(project,

@@ -12,9 +12,9 @@ append-only. See [`README.md`](README.md).
 
 ### Milestones (1)
 
-- **Minimal release: every Must requirement implemented and tested** — 2026-12-16: 19 shipped, 1 declined
+- **Minimal release: every Must requirement implemented and tested** — 2026-12-16: 20 shipped, 1 declined
 
-### 2026-12 (20)
+### 2026-12 (21)
 
 - **declined** [Build App, the main window that shows a loaded project](archive/app-window.md) — closed 2026-12-15 — for Minimal release: every Must requirement implemented and tested (2026-12-16) — superseded by [Implement and test One_Window](archive/one-window.md)
 - **shipped** [Implement and test Contain_TRLC_Failures](archive/contain-trlc-failures.md) — closed 2026-12-15 as `branch contain-trlc-failures` — for Minimal release: every Must requirement implemented and tested (2026-12-16)
@@ -22,6 +22,7 @@ append-only. See [`README.md`](README.md).
 - **shipped** [Implement and test Partial_Results](archive/partial-results.md) — closed 2026-12-15 as `branch partial-results` — for Minimal release: every Must requirement implemented and tested (2026-12-16)
 - **shipped** [Implement and test Record_Details](archive/record-details.md) — closed 2026-12-15 as `branch record-details` — for Minimal release: every Must requirement implemented and tested (2026-12-16)
 - **shipped** [Implement and test Record_List](archive/record-list.md) — closed 2026-12-15 as `branch record-list` — for Minimal release: every Must requirement implemented and tested (2026-12-16)
+- **shipped** [Implement and test Show_Diagnostics](archive/show-diagnostics.md) — closed 2026-12-15 as `branch show-diagnostics` — for Minimal release: every Must requirement implemented and tested (2026-12-16)
 - **shipped** [Implement and test Tkinter_GUI](archive/tkinter-gui.md) — closed 2026-12-15 as `branch tkinter-gui` — for Minimal release: every Must requirement implemented and tested (2026-12-16)
 - **shipped** [Fix the findings of the first architecture review](archive/architecture-review-fixes.md) — closed 2026-12-14 as `branch review-fixes` — for Minimal release: every Must requirement implemented and tested (2026-12-16) — as planned
 - **shipped** [Implement and verify Continuous_Integration](archive/continuous-integration.md) — closed 2026-12-14 as `branch continuous-integration` — for Minimal release: every Must requirement implemented and tested (2026-12-16) — changed from the plan
