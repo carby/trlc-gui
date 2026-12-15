@@ -12,9 +12,15 @@ from trlc_gui.model.project import Diagnostic, DiagnosticKind
 
 MODEL = """package P
 
+tuple Pair {
+  low Integer
+  high Integer
+}
+
 type Item {
   value optional Integer
   items optional Integer [0 .. *]
+  pair  optional Pair
 }
 """
 
@@ -113,14 +119,16 @@ def test_a_record_runs_to_its_closing_brace(ranges):
 def test_without_braces_a_record_ends_at_its_last_value(ranges,
                                                          monkeypatch):
     # lobster-trace: TRLC_GUI.Unattached_Diagnostics
-    # As in a .trlc.md file; a list spread over lines ends at its last
-    # item.
+    # As in a .trlc.md file; a list or a tuple spread over lines ends at
+    # its last item.
     monkeypatch.setattr(ClosingBraces, "closing_line",
                         lambda self, file, name, line: None)
     found, _ = ranges({"a.trlc": (
         "package P\n\nItem A {\n  value = 1\n  items = [1,\n"
-        "    2,\n    3]\n\n}\n\nItem B {\n}\n")})
-    assert found == {"P.A": ("a.trlc", 3, 7), "P.B": ("a.trlc", 11, 11)}
+        "    2,\n    3]\n\n}\n\nItem B {\n}\n"
+        "Item C {\n  pair = (1,\n    2)\n\n}\n")})
+    assert found == {"P.A": ("a.trlc", 3, 7), "P.B": ("a.trlc", 11, 11),
+                     "P.C": ("a.trlc", 13, 15)}
 
 
 def test_a_value_from_the_rsl_file_does_not_count(ranges, monkeypatch):
