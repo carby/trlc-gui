@@ -1,34 +1,10 @@
 """Integration tests of trlc_gui.model.loader with the real trlc package
 (test plan, section 4.2)."""
 
-import re
-import subprocess
-import sys
-
 import pytest
 
 from trlc_gui.model.loader import ProjectLoader
 from trlc_gui.model.project import DiagnosticKind, Record
-
-# A message from `trlc --brief`: file:line:column: trlc kind: message
-BRIEF = re.compile(r"^(?P<file>.+?):(?P<line>\d+):\d+: trlc "
-                   r"(?P<kind>check error|check warning|error|warning|issue): "
-                   r"(?P<message>.*)$")
-
-
-def trlc_command_line(directory):
-    """What the trlc command-line tool reports for directory."""
-    result = subprocess.run(
-        [sys.executable, "-m", "trlc", "--brief", str(directory)],
-        capture_output=True, text=True)
-    return [(m["file"], int(m["line"]), m["kind"], m["message"])
-            for m in map(BRIEF.match, result.stdout.splitlines()) if m]
-
-
-def reported(project):
-    return [(d.file, d.line, d.kind.value,
-             d.message + (f" [{d.category}]" if d.category else ""))
-            for d in project.diagnostics]
 
 
 def test_loads_the_records_through_trlc(project):
@@ -50,8 +26,8 @@ PROJECTS_WITH_DIAGNOSTICS = ["check_results", "parse_errors", "lint_issues"]
 
 
 @pytest.mark.parametrize("name", ["minimal", *PROJECTS_WITH_DIAGNOSTICS])
-def test_reports_what_the_trlc_command_line_tool_reports(project, capsys,
-                                                         name):
+def test_reports_what_the_trlc_command_line_tool_reports(
+        project, capsys, reported, trlc_command_line, name):
     # lobster-trace: TRLC_GUI.Use_TRLC_API
     directory = project(name)
     loaded = ProjectLoader().load(directory)

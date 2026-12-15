@@ -122,7 +122,7 @@ flowchart TD
 
     m3 --> snap("next record in sm.stab")
     snap --> snapok{"snapshot<br/>succeeded?"}
-    snapok -->|"[no]"| snaperr("INTERNAL_ERROR diagnostic,<br/>skip the record")
+    snapok -->|"[no]"| snaperr("INTERNAL_ERROR diagnostic<br/>with the stack trace,<br/>printed to stderr;<br/>skip the record")
     snapok -->|"[yes]"| keep("keep the Record")
     snaperr --> m4{" "}
     keep --> m4

@@ -158,7 +158,7 @@ sequenceDiagram
     PL->>SM: read sm.stab
     SM-->>PL: packages, sections, records parsed so far
     loop each record
-        PL->>PL: snapshot into a Record, guarded:<br/>a failure becomes an INTERNAL_ERROR<br/>diagnostic and skips only that record
+        PL->>PL: snapshot into a Record, guarded:<br/>a failure becomes an INTERNAL_ERROR<br/>diagnostic with the stack trace, printed<br/>to stderr, and skips only that record
     end
     Note right of PL: Partial_Results
 

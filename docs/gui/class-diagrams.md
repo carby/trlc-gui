@@ -102,7 +102,8 @@ classDiagram
         +load(directory) Project
         -register(sm, paths)
         -run_trlc(sm)
-        -snapshot(stab) dict[str, Record]
+        -snapshot(stab, diagnostics) dict[str, Record]
+        -snapshot_record(obj) Record
         -snapshot_value(expression) FieldValue
         -attach(diagnostics, records)
     }
@@ -360,8 +361,12 @@ classDiagram
   fields covers only its first line.
 - **`ProjectLoader.snapshot()`** copies `sm.stab` into `Record` objects even
   when `process()` returned `None` (`Partial_Results`). Each record is copied
-  inside its own guard. A record that fails becomes an `INTERNAL_ERROR`
-  diagnostic, and the rest of the project is still shown.
+  by `snapshot_record()`, inside its own guard. A record that fails becomes
+  an `INTERNAL_ERROR` diagnostic at the record's location, read so that a
+  broken name or location can't fail the guard itself, with its
+  `traceback`, also printed to stderr. The rest of the project is still
+  shown. The guard catches `Exception`: this is the GUI's own code, and a
+  `SystemExit` from trlc is `Contain_TRLC_Failures`' to catch.
 - **`snapshot_value()`** covers every kind of trlc value:
 
   | trlc expression | FieldValue |
@@ -679,7 +684,7 @@ classDiagram
 | `Checks_Not_Run` | `TrackingSourceManager`, `Project.checks`, `ChecksStatus`, `ChecksBanner` |
 | `Record_Checks_Stopped` | `TrackingSourceManager`, `CollectingMessageHandler.current_record`, `Record.checks_stopped`, `RecordTree` |
 | `Jump_To_Diagnostic` | `App.on_diagnostic_selected`, `App.show_record` |
-| `Partial_Results` | `ProjectLoader.snapshot` |
+| `Partial_Results` | `ProjectLoader.snapshot`, `ProjectLoader.snapshot_record` |
 | `Keyboard_Navigation`, `Standard_Shortcuts` | Key bindings on `App.root` and `DetailsPane`. ttk widgets give Tab and arrow-key focus. |
 | `Contain_TRLC_Failures` | `ProjectLoader.run_trlc`, `CollectingMessageHandler.ice_loc`, `TrlcInternalError` |
 | `Errors_To_Stderr` | Tkinter's default `report_callback_exception`, `BackgroundLoader.run` |
