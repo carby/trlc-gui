@@ -4,9 +4,9 @@ The loader builds a Project from trlc's results, and everything else reads
 it. A reload builds a new Project and never changes the old one, so the UI
 thread can read one without locking.
 
-This holds the part of the class diagrams' snapshot that loading needs so
-far; the field values, the checks status and the queries come with the
-items that use them.
+This holds the part of the class diagrams' snapshot that the items so far
+need; the field values, the checks status and the other queries come with
+the items that use them.
 """
 
 import enum
@@ -50,6 +50,41 @@ class Record:
 
 
 @dataclass(frozen=True)
+class SectionNode:
+    """A section, with its records and subsections in file order."""
+    name: str
+    children: tuple["SectionNode | Record", ...]
+
+
+@dataclass(frozen=True)
+class PackageNode:
+    """A package, with the records outside any section and its sections,
+    in file order."""
+    name: str
+    children: tuple[SectionNode | Record, ...]
+
+
+class _Group:
+    """A package or section while tree() builds it."""
+
+    def __init__(self, name):
+        self.name = name
+        self.children = []
+        self.sections = {}
+
+    def section(self, name):
+        if name not in self.sections:
+            self.sections[name] = _Group(name)
+            self.children.append(self.sections[name])
+        return self.sections[name]
+
+    def freeze(self, node_type):
+        return node_type(self.name, tuple(
+            child.freeze(SectionNode) if isinstance(child, _Group) else child
+            for child in self.children))
+
+
+@dataclass(frozen=True)
 class Project:
     directory: Path
     records: Mapping[str, Record]
@@ -62,3 +97,23 @@ class Project:
                            MappingProxyType(dict(self.records)))
         object.__setattr__(self, "diagnostics", tuple(self.diagnostics))
         object.__setattr__(self, "stamps", MappingProxyType(dict(self.stamps)))
+
+    def tree(self):
+        """Every record, grouped by package and then by section, nested as
+        the sections are (Record_List).
+
+        Packages are sorted by name. Within one, records and sections come
+        in the order they first appear, by file and line, so the tree reads
+        like the files. A section that several files contribute to is one
+        node.
+        """
+        packages = {}
+        for record in sorted(self.records.values(),
+                             key=lambda r: (r.file, r.line)):
+            group = packages.setdefault(record.package,
+                                        _Group(record.package))
+            for name in record.sections:
+                group = group.section(name)
+            group.children.append(record)
+        return tuple(packages[name].freeze(PackageNode)
+                     for name in sorted(packages))

@@ -1,0 +1,5 @@
+package Docs
+
+type Item {
+  text String
+}

@@ -1,0 +1,5 @@
+package Notes
+
+Note Remember {
+  text = "another package"
+}
