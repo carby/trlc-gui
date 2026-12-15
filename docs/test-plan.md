@@ -178,7 +178,7 @@ events that must change nothing:
 | trlc calls `ice_loc()` | patch a trlc function to call it | one `INTERNAL_ERROR` with a stack trace, partial project, stack trace on stderr |
 | trlc raises `AssertionError` or `SystemExit` | patch | as above, and the process keeps running |
 | An exception during one record's checks | patch | `checks = STOPPED`, the records before it keep their diagnostics |
-| A record's snapshot fails | patch `snapshot_value()` for one record | that record is missing, an `INTERNAL_ERROR`, references to it unresolved |
+| A record's snapshot fails | patch `snapshot_record()` for one record | that record is missing, an `INTERNAL_ERROR`, references to it unresolved |
 | A file is unreadable, or vanishes after discovery | `chmod 000`, or delete it in a patched `register_file()` | "cannot read PATH", everything else loaded |
 | A subdirectory is unreadable | `chmod 000` | one error diagnostic, the rest loaded |
 | The project directory is missing | a path that doesn't exist | empty project, one error, `NOT_RUN` |

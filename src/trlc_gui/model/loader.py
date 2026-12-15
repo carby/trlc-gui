@@ -5,6 +5,8 @@ it's the one module to change, and the rest of the application only ever
 sees the Project snapshot.
 """
 
+import sys
+import traceback
 from pathlib import Path
 
 from trlc.errors import Kind, Message_Handler, TRLC_Error
@@ -94,23 +96,49 @@ class ProjectLoader:
 
         return Project(
             directory=directory,
-            records=self.snapshot(sm.stab),
+            records=self.snapshot(sm.stab, mh.diagnostics),
             diagnostics=mh.diagnostics,
             stamps=stamps,
         )
 
-    @staticmethod
-    def snapshot(stab):
+    def snapshot(self, stab, diagnostics):
+        """Copy every record trlc parsed, even when process() returned None
+        (Partial_Results).
+
+        Each record is copied in its own guard: a record that fails becomes
+        an INTERNAL_ERROR diagnostic, with its stack trace also printed to
+        standard error, and only that record is left out.
+        """
         records = {}
         for obj in stab.iter_record_objects():
-            record = Record(
-                fqn=obj.fully_qualified_name(),
-                name=obj.name,
-                type_name=obj.n_typ.name,
-                package=obj.n_package.name,
-                sections=tuple(s.name for s in obj.section or ()),
-                file=obj.location.file_name,
-                line=obj.location.line_no,
-            )
+            try:
+                record = self.snapshot_record(obj)
+            except Exception as error:
+                # The GUI's own code, or trlc's AST not being what it
+                # expects: a bug, so it is reported, but the rest still
+                # loads. trlc's SystemExit is contain-trlc-failures' to catch.
+                trace = traceback.format_exc()
+                print(trace, file=sys.stderr, end="")
+                diagnostics.append(Diagnostic(
+                    file=obj.location.file_name,
+                    line=obj.location.line_no,
+                    kind=DiagnosticKind.INTERNAL_ERROR,
+                    message=f"cannot show record {obj.name}: "
+                            f"{type(error).__name__}: {error}",
+                    traceback=trace,
+                ))
+                continue
             records[record.fqn] = record
         return records
+
+    @staticmethod
+    def snapshot_record(obj):
+        return Record(
+            fqn=obj.fully_qualified_name(),
+            name=obj.name,
+            type_name=obj.n_typ.name,
+            package=obj.n_package.name,
+            sections=tuple(s.name for s in obj.section or ()),
+            file=obj.location.file_name,
+            line=obj.location.line_no,
+        )
