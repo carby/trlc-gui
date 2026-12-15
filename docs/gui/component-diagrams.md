@@ -185,6 +185,7 @@ flowchart LR
 | Requirement | Where it shows |
 |---|---|
 | `Tkinter_GUI` | `ui` uses tkinter and ttk, and only on the main thread. It takes every widget ttk has from ttk; only widgets ttk lacks, such as `tk.Text`, come from tkinter |
+| `One_Window` | `ui`: `App` lays out every view's frame in the one `Tk` root; no view opens a window of its own |
 | `Use_TRLC_API` | `loader` is the only user of trlc's API |
 | `Minimal_Dependencies` | Only trlc and the standard library are imported; the import rules are checked with `ast` |
 | `Command_Line_Launch` | The `trlc-gui` console script calls `cli.main` |

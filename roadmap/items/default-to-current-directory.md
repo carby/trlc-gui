@@ -2,7 +2,7 @@
 id = "default-to-current-directory"
 title = "Implement and test Default_To_Current_Directory"
 bucket = "now"
-rank = 25
+rank = 26
 filed = 2026-12-14
 gate = "a test tagged `# lobster-trace: TRLC_GUI.Default_To_Current_Directory` passes in CI"
 milestone = ["minimal"]

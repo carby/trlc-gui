@@ -172,6 +172,10 @@ events that must change nothing:
 - **Jump to a diagnostic:** clears the search if needed. An unattached
   diagnostic leaves the selection alone.
 - **Shortcuts:** each one in `Standard_Shortcuts`, also with Caps Lock on.
+- **One window** (`One_Window`): the record list, details and diagnostics
+  areas are all mapped, with a non-zero size, in `root` itself, both at the
+  default size and with the window at its minimum size, and in every state
+  of state diagram 1. No `Toplevel` is created for them.
 
 ### 4.4 Errors: fault injection
 
@@ -223,7 +227,9 @@ Run before a release, on a real display:
    appears, F5 clears it.
 4. Start `trlc-gui` from a desktop launcher, and check that errors reach the
    journal (`Errors_To_Stderr`).
-5. Look at the window at small and large sizes, and in a dark theme.
+5. Look at the window at small and large sizes, and in a dark theme: the
+   record list, the details and the diagnostics are all readable together
+   (`One_Window`).
 
 ## 5. Requirements traceability
 
@@ -241,6 +247,7 @@ Inspection (I), Analysis (A) and Demonstration (D, a manual check).
 | `Responsive_While_Loading` | T | Non-functional |
 | `Latest_Load_Wins` | T | Unit |
 | `Record_List`, `Record_Details`, `Search` | T | Unit (`project`), UI |
+| `One_Window` | T, D | UI, manual |
 | `Follow_References`, `Unresolved_References` | T | Integration, UI |
 | `Show_Diagnostics`, `Diagnostic_Counts_In_List`, `Unattached_Diagnostics` | T | Integration, UI |
 | `Checks_Not_Run`, `Record_Checks_Stopped`, `Partial_Results` | T | Integration |

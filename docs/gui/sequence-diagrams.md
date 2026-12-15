@@ -233,8 +233,8 @@ sequenceDiagram
 ## 4. Browse records, view details and follow a reference
 
 Covers `Record_List`, `Diagnostic_Counts_In_List`, `Record_Details`,
-`Follow_References`, `Unresolved_References`, `Keyboard_Navigation` and
-`Standard_Shortcuts`.
+`Follow_References`, `Unresolved_References`, `Keyboard_Navigation`,
+`Standard_Shortcuts` and `One_Window`.
 
 ```mermaid
 sequenceDiagram
@@ -243,6 +243,7 @@ sequenceDiagram
 
     GUI->>User: record tree: package › section › record,<br/>with error/warning counts per record
     Note right of GUI: Record_List, Diagnostic_Counts_In_List
+    Note over User,GUI: One_Window: the list, the details and the<br/>diagnostics are on screen together throughout
 
     User->>GUI: select record (click or arrow keys)
     GUI-->>User: type, name, file:line, every field value,<br/>references shown as links
@@ -294,15 +295,15 @@ sequenceDiagram
 
 ## 6. Review diagnostics and jump to the record
 
-Covers `Show_Diagnostics`, `Unattached_Diagnostics`, `Checks_Not_Run` and
-`Jump_To_Diagnostic`.
+Covers `Show_Diagnostics`, `Unattached_Diagnostics`, `Checks_Not_Run`,
+`Jump_To_Diagnostic` and `One_Window`.
 
 ```mermaid
 sequenceDiagram
     actor User
     participant GUI as TRLC GUI
 
-    User->>GUI: open diagnostics view
+    Note over User,GUI: One_Window: the diagnostics are always shown,<br/>below the record list and the details
     GUI-->>User: every error, warning and lint issue: file, line,<br/>message, lint category, and trlc's explanation
     Note right of GUI: Show_Diagnostics
     GUI-->>User: diagnostics with no record marked "no record"
@@ -318,7 +319,7 @@ sequenceDiagram
             GUI->>GUI: clear the search
         end
         GUI->>GUI: select the record in the list
-        GUI-->>User: details of that record
+        GUI-->>User: details of that record, beside<br/>the diagnostic, which stays in view
         Note right of GUI: Jump_To_Diagnostic
     else unattached diagnostic
         GUI-->>User: file and line only, selection unchanged
@@ -424,9 +425,9 @@ sequenceDiagram
 | 1. Open project directory | `Select_Directory`, `Directory_Argument`, `Default_To_Current_Directory`, `Standard_Shortcuts` |
 | 2. Load and check files | `Discover_Files`, `Unreadable_Files`, `Use_TRLC_API`, `Partial_Results`, `Checks_Not_Run`, `Record_Checks_Stopped`, `Read_Only`, `Contain_TRLC_Failures` |
 | 3. Reload and prompt | `Reload`, `Prompt_Reload_On_Change`, `Keep_State_On_Reload` |
-| 4. Browse, details, follow | `Record_List`, `Diagnostic_Counts_In_List`, `Record_Details`, `Follow_References`, `Unresolved_References`, `Keyboard_Navigation`, `Standard_Shortcuts` |
+| 4. Browse, details, follow | `Record_List`, `Diagnostic_Counts_In_List`, `Record_Details`, `Follow_References`, `Unresolved_References`, `Keyboard_Navigation`, `Standard_Shortcuts`, `One_Window` |
 | 5. Search | `Search`, `Standard_Shortcuts` |
-| 6. Diagnostics | `Show_Diagnostics`, `Unattached_Diagnostics`, `Checks_Not_Run`, `Jump_To_Diagnostic` |
+| 6. Diagnostics | `Show_Diagnostics`, `Unattached_Diagnostics`, `Checks_Not_Run`, `Jump_To_Diagnostic`, `One_Window` |
 | 7. Errors in the GUI | `Errors_To_Stderr`, `Fatal_Crash_Trace`, `Debug_Option` |
 | 8. Load in the background | `Responsive_While_Loading`, `Latest_Load_Wins`, `Errors_To_Stderr` |
 
@@ -443,6 +444,7 @@ Each such gap has been resolved by a requirement:
 | Jump to a record that the search hides? | Clear the search, then select the record. | `Jump_To_Diagnostic` |
 | Load TRLC Markdown files? | Yes. Load `.trlc.md` files like the trlc command-line tool does, and skip `bazel-*` directories like it does. | `Discover_Files` |
 | What if a file or the directory can't be read? | Report an error diagnostic naming the path, and load everything else. | `Unreadable_Files` |
+| Are the record list, the details and the diagnostics on screen together, or does the user open each in turn, as diagram 6 first drew it? | Together, in one main window, all visible at the same time. Found after record-list, on 2026-12-15. | `One_Window` |
 
 The activity diagrams settled more of these. See their own
 [decisions table](activity-diagrams.md#decisions-made-while-drawing).

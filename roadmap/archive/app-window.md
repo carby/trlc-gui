@@ -1,12 +1,14 @@
 +++
 id = "app-window"
 title = "Build App, the main window that shows a loaded project"
-bucket = "now"
-rank = 19
 filed = 2026-12-15
 gate = "a UI test tagged `# lobster-trace: TRLC_GUI.Record_List` that checks App shows a loaded project in its RecordTree passes in CI"
 milestone = ["minimal"]
 depends_on = ["record-list"]
+closed = 2026-12-15
+outcome = "declined"
+reason = "superseded"
+superseded_by = "one-window"
 
 [refs]
 files = ["docs/gui/class-diagrams.md"]
@@ -36,3 +38,5 @@ Done when it is merged and a UI test tagged
 `# lobster-trace: TRLC_GUI.Record_List`, using the `tk_root` fixture and
 a fake loader, shows that `App` puts a loaded project's records in its
 `RecordTree`.
+
+**2026-12-15: declined, superseded by `one-window`.** Folded into one-window the same day it was filed, before any work on it: the One_Window requirement, drafted after app-window was filed, constrains exactly the window layout app-window was to build, so one item now builds App and verifies the requirement. Everything app-window covered, including its Record_List UI test of App, is in one-window's prose and gate.

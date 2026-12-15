@@ -20,7 +20,8 @@ conventions:
 ## 1. Startup and shutdown
 
 Covers `Command_Line_Options`, `Fatal_Crash_Trace`, `Debug_Option`,
-`Directory_Argument`, `Default_To_Current_Directory` and `Standard_Shortcuts`.
+`Directory_Argument`, `Default_To_Current_Directory`, `Standard_Shortcuts`
+and `One_Window`.
 This is `cli.main()` and `App.run()`.
 
 ```mermaid
@@ -52,7 +53,7 @@ flowchart TD
     tkok -->|"[no: TclError,<br/>such as no display]"| nodisplay("print the error to stderr,<br/>without a stack trace")
     nodisplay --> exit1("return 1")
     exit1 --> done1(((" "))):::final
-    tkok -->|"[yes]"| build("build the window,<br/>bind the shortcuts")
+    tkok -->|"[yes]"| build("build the one window: list, details<br/>and diagnostics side by side,<br/>bind the shortcuts")
     build --> watch("start the watcher thread [diagram 6]<br/>and poll_files() [diagram 4]")
     watch --> load("load(directory) [diagram 4]")
     load --> mainloop("Tk main loop:<br/>handle events and timers")
@@ -76,6 +77,9 @@ flowchart TD
 - A fatal signal can end the process at any point after
   `faulthandler.enable()`. faulthandler then prints the stack trace of every
   thread (`Fatal_Crash_Trace`).
+- **One window.** The record list, the details and the diagnostics are laid
+  out once, here, and stay on screen together for the whole run
+  (`One_Window`). No later step opens another window for them.
 - The first load starts right away. There's no dialog, even when `DIR` is
   missing. A missing directory loads as an empty project with an error
   diagnostic (diagram 2).
@@ -429,7 +433,7 @@ flowchart TD
 
 | Diagram | Requirements |
 |---|---|
-| 1. Startup and shutdown | `Command_Line_Options`, `Fatal_Crash_Trace`, `Debug_Option`, `Directory_Argument`, `Default_To_Current_Directory`, `Standard_Shortcuts`, `Errors_To_Stderr` |
+| 1. Startup and shutdown | `Command_Line_Options`, `Fatal_Crash_Trace`, `Debug_Option`, `Directory_Argument`, `Default_To_Current_Directory`, `Standard_Shortcuts`, `Errors_To_Stderr`, `One_Window` |
 | 2. Load and check files | `Discover_Files`, `Unreadable_Files`, `Use_TRLC_API`, `Partial_Results`, `Checks_Not_Run`, `Contain_TRLC_Failures`, `Unresolved_References`, `Prompt_Reload_On_Change` |
 | 3. Attach a diagnostic | `Unattached_Diagnostics`, `Diagnostic_Counts_In_List`, `Record_Checks_Stopped`, `Jump_To_Diagnostic` |
 | 4. Load, swap and poll | `Responsive_While_Loading`, `Latest_Load_Wins`, `Reload`, `Keep_State_On_Reload`, `Fresh_State_On_Open`, `Prompt_Reload_On_Change` |

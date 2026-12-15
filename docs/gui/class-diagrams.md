@@ -504,6 +504,7 @@ classDiagram
 
     class App {
         -root: Tk
+        -panes: ttk.PanedWindow
         -loader: BackgroundLoader
         -watcher: FileWatcher
         -project: Project | None
@@ -591,6 +592,24 @@ classDiagram
   created, and it never calls another view or the loader. `App` alone decides
   what happens, so the sequence diagrams' "TRLC GUI" lifeline is `App` plus
   its views.
+- **One window** (`One_Window`). `App` lays out every view in `root`, and
+  the record list, the details and the diagnostics are always on screen
+  together:
+
+  | Where | What |
+  |---|---|
+  | top | `StaleBanner` and `ChecksBanner`, each only while it has something to say |
+  | middle, left | `SearchBar` above `RecordTree` |
+  | middle, right | `DetailsPane` |
+  | below the middle | `DiagnosticsPane` |
+  | bottom | `StatusBar` |
+
+  `panes` is a vertical `ttk.PanedWindow`: a horizontal one with the list
+  and the details, above the diagnostics. The user can drag the dividers.
+  `App` gives each pane a weight and `root` a minimum size, so no area
+  starts hidden or shrinks to nothing when the window does. There are no
+  tabs, dialogs or extra windows for any of the three, apart from the
+  directory dialog of `Select_Directory`.
 - **`cli.main()`**:
   - handles `--help` and `--version` before importing Tkinter, so they work
     without a display (`Command_Line_Options`);
@@ -722,6 +741,7 @@ classDiagram
 | `Fresh_State_On_Open` | `App.swap_in`, `App.requested` |
 | `Record_List` | `Project.tree`, `RecordTree` |
 | `Record_Details` | `Record`, `Field`, `FieldValue`, `DetailsPane` |
+| `One_Window` | `App.panes`, the layout in `App.__init__`, `root.minsize` |
 | `Follow_References` | `ReferenceValue`, `MarkupValue`, `DetailsPane`, `App.on_follow`, `App.show_record` |
 | `Unresolved_References` | `ReferenceValue.resolved`, `DetailsPane` |
 | `Search` | `SearchBar`, `Project.search` (case-insensitive) |
@@ -744,6 +764,10 @@ classDiagram
 
 ## Decided
 
+- **One window, with paned windows** (`One_Window`). The record list, the
+  details and the diagnostics share the main window, all visible at once,
+  in `ttk.PanedWindow`s the user can resize. Rejected: a notebook of tabs,
+  or a separate diagnostics window, which show one view at a time.
 - **Loading runs on a background thread** (`Responsive_While_Loading`,
   `Latest_Load_Wins`). During a load, the old project stays on screen and
   usable. Asking to load again starts a new load right away, and the older
