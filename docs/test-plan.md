@@ -296,7 +296,7 @@ Inspection (I), Analysis (A) and Demonstration (D, a manual check).
 | `Read_Only` | T, A | Non-functional, static (no write-mode `open`) |
 | `Use_TRLC_API`, `Tkinter_GUI` | A | Static (import rules) |
 | `Minimal_Dependencies` | T, A | Static: the wheel's `Requires-Dist` is only `trlc` |
-| `Python_Project`, `Python_With_Tk` | I | Review of `pyproject.toml` and `.python-version` |
+| `Python_Project`, `Python_With_Tk` | I, T | Review of `pyproject.toml` and `.python-version`. Static tests repeat what a machine can check: the 3.11 pin, `uv.lock` and the `uv_build` backend, `python-preference = "only-managed"`, and that the tests themselves run on one of uv's own Pythons, which has Tkinter |
 | `Supported_Platforms` | T, I | All automated tests run on Linux and under WSL |
 | `Command_Line_Launch` | T | System (installability) |
 | `Continuous_Integration` | I, D | Review of the git hooks; a merge that breaks each check in turn is seen to fail the CI run |
