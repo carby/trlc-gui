@@ -72,11 +72,11 @@ at the end. So the GUI ignores the return value and reads the records from
 `Message_Handler.ice_loc()`, which ends in `sys.exit(1)`. It also uses
 `assert` statements. The handler overrides `ice_loc()` to raise
 `TrlcInternalError` instead. The loader guards each of trlc's calls with
-`except BaseException`, so neither `SystemExit` nor `AssertionError` can
-escape. An `AssertionError` while registering a file counts as "cannot
-read" only when the file is really gone; any other is trlc's own, an
-internal error.
-This runs on a worker thread, which never receives `KeyboardInterrupt`.
+`except (Exception, SystemExit)`, so neither `SystemExit` nor
+`AssertionError` can escape. `KeyboardInterrupt` and `GeneratorExit` are
+not failures, so they aren't caught. An `AssertionError` while registering
+a file counts as "cannot read" only when the file is really gone; any other
+is trlc's own, an internal error.
 
 ```mermaid
 sequenceDiagram
@@ -108,22 +108,30 @@ sequenceDiagram
     PL->>SM: TrackingSourceManager(mh)
 
     loop each path
-        critical register_file() is guarded by except BaseException
+        critical register_file() is guarded by except (Exception, SystemExit)
             PL->>SM: register_file(path)
             SM->>FS: read file
         option file vanished or can't be read
             SM-->>PL: OSError, or AssertionError<br/>and the file is gone
             PL->>PL: ERROR diagnostic "cannot read PATH"
             Note right of PL: Unreadable_Files
+        option trlc internal error
+            SM->>MH: ice_loc(location, message)
+            MH->>MH: store INTERNAL_ERROR Diagnostic
+            MH-->>PL: raise TrlcInternalError
+            PL->>MH: internal_error(error, path)
+            MH->>MH: add the stack trace to that diagnostic,<br/>print it to stderr
+            Note right of PL: Contain_TRLC_Failures
         option any other exception
             SM-->>PL: exception
-            PL->>PL: INTERNAL_ERROR diagnostic with the stack trace,<br/>print it to stderr
+            PL->>MH: internal_error(error, path)
+            MH->>MH: INTERNAL_ERROR diagnostic with the stack trace,<br/>print it to stderr
             Note right of PL: Contain_TRLC_Failures
         end
-        Note right of PL: either way, go on with the next file
+        Note right of PL: whichever, go on with the next file
     end
 
-    critical process() is guarded by except BaseException
+    critical process() is guarded by except (Exception, SystemExit)
         PL->>SM: process()
         loop each parse message
             SM->>MH: emit(location, kind, message, fatal, extrainfo, category)
@@ -147,11 +155,13 @@ sequenceDiagram
         SM->>MH: ice_loc(location, message)
         MH->>MH: store INTERNAL_ERROR Diagnostic
         MH-->>PL: raise TrlcInternalError
-        PL->>PL: add the stack trace to that diagnostic,<br/>print it to stderr
+        PL->>MH: internal_error(error, directory)
+        MH->>MH: add the stack trace to that diagnostic,<br/>print it to stderr
         Note right of PL: Contain_TRLC_Failures
     option any other exception, e.g. AssertionError
         SM-->>PL: exception
-        PL->>PL: INTERNAL_ERROR diagnostic with the stack trace,<br/>print it to stderr
+        PL->>MH: internal_error(error, directory)
+        MH->>MH: INTERNAL_ERROR diagnostic with the stack trace,<br/>print it to stderr
         Note right of PL: Contain_TRLC_Failures
     end
 

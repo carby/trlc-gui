@@ -82,9 +82,12 @@ classDiagram
         +current_record: str | None
         +emit(location, kind, message, fatal, extrainfo, category)
         +ice_loc(location, message)
+        +unreadable(path, error)
+        +internal_error(error, file, line, what)
     }
     class TrlcInternalError {
         <<exception>>
+        +index: int
     }
     Source_Manager <|-- TrackingSourceManager
     Message_Handler <|-- CollectingMessageHandler
@@ -100,8 +103,8 @@ classDiagram
 
     class ProjectLoader {
         +load(directory) Project
-        -register(sm, paths)
-        -run_trlc(sm)
+        -register(sm, mh, paths)
+        -run_trlc(sm, mh, directory)
         -snapshot(stab, diagnostics) dict[str, Record]
         -snapshot_record(obj) Record
         -snapshot_value(expression) FieldValue
@@ -282,19 +285,27 @@ classDiagram
     project (`Unreadable_Files`).
 
 **Containing trlc failures**
-- **`ProjectLoader.run_trlc()`** guards each of trlc's calls on its own,
-  every `register_file()` and then `process()`, with `except BaseException`,
-  so an internal error while registering one file loses only that file.
-  That catches `SystemExit` and failed asserts. It runs on the load thread, which never receives
-  `KeyboardInterrupt`. A caught exception becomes an `INTERNAL_ERROR`
-  diagnostic with its `traceback`, also printed to stderr
-  (`Contain_TRLC_Failures`).
+- **Each of trlc's calls is guarded on its own** with `except (Exception,
+  SystemExit)`: `ProjectLoader.register()` guards every `register_file()`,
+  and `ProjectLoader.run_trlc()` guards `process()`. So an internal error
+  while registering one file loses only that file. That catches
+  `SystemExit`, failed asserts and `TrlcInternalError`, but not
+  `KeyboardInterrupt` or `GeneratorExit`, which aren't failures. A caught
+  exception goes to `CollectingMessageHandler.internal_error()`, which
+  makes it an `INTERNAL_ERROR` diagnostic with its `traceback`, also
+  printed to stderr (`Contain_TRLC_Failures`). An exception other than
+  `TrlcInternalError` has no location, so the diagnostic names the file
+  being registered, or the project directory for `process()`, and says
+  "internal trlc error: Type: message". One from `ice_loc()` keeps trlc's
+  location.
 - **`CollectingMessageHandler.ice_loc()`** replaces trlc's version, which
   emits a message and then calls `sys.exit(1)`. Instead it stores a single
-  `INTERNAL_ERROR` diagnostic and raises `TrlcInternalError`. `run_trlc()`
-  adds the traceback to that same diagnostic, so an internal error appears
-  once, not twice. `TrlcInternalError` is not a `TRLC_Error`, so trlc's own
-  `except TRLC_Error` blocks don't swallow it.
+  `INTERNAL_ERROR` diagnostic at trlc's location, with trlc's "please report
+  this" text as its explanation, and raises `TrlcInternalError`, which
+  carries that diagnostic's `index`. `internal_error()` adds the traceback
+  to that same diagnostic, so an internal error appears once, not twice.
+  `TrlcInternalError` is not a `TRLC_Error`, so trlc's own `except
+  TRLC_Error` blocks don't swallow it.
 
 **Collecting diagnostics**
 - **`CollectingMessageHandler.emit()`** stores a `Diagnostic` instead of
@@ -361,12 +372,14 @@ classDiagram
   fields covers only its first line.
 - **`ProjectLoader.snapshot()`** copies `sm.stab` into `Record` objects even
   when `process()` returned `None` (`Partial_Results`). Each record is copied
-  by `snapshot_record()`, inside its own guard. A record that fails becomes
-  an `INTERNAL_ERROR` diagnostic at the record's location, read so that a
-  broken name or location can't fail the guard itself, with its
-  `traceback`, also printed to stderr. The rest of the project is still
-  shown. The guard catches `Exception`: this is the GUI's own code, and a
-  `SystemExit` from trlc is `Contain_TRLC_Failures`' to catch.
+  by `snapshot_record()`, inside its own guard. A record that fails goes to
+  `internal_error()` like a trlc failure, so an `ice_loc()` while reading a
+  value is reported once. It becomes an `INTERNAL_ERROR` diagnostic at the
+  record's location, read so that a broken name or location can't fail the
+  guard itself, with its `traceback`, also printed to stderr. The rest of
+  the project is still shown. The guard catches `Exception`: reading the
+  AST doesn't call `sys.exit()`, since `ice_loc()` raises
+  `TrlcInternalError` instead.
 - **`snapshot_value()`** covers every kind of trlc value:
 
   | trlc expression | FieldValue |
@@ -686,7 +699,7 @@ classDiagram
 | `Jump_To_Diagnostic` | `App.on_diagnostic_selected`, `App.show_record` |
 | `Partial_Results` | `ProjectLoader.snapshot`, `ProjectLoader.snapshot_record` |
 | `Keyboard_Navigation`, `Standard_Shortcuts` | Key bindings on `App.root` and `DetailsPane`. ttk widgets give Tab and arrow-key focus. |
-| `Contain_TRLC_Failures` | `ProjectLoader.run_trlc`, `CollectingMessageHandler.ice_loc`, `TrlcInternalError` |
+| `Contain_TRLC_Failures` | `ProjectLoader.register`, `ProjectLoader.run_trlc`, `CollectingMessageHandler.ice_loc`, `CollectingMessageHandler.internal_error`, `TrlcInternalError` |
 | `Errors_To_Stderr` | Tkinter's default `report_callback_exception`, `BackgroundLoader.run` |
 | `Fatal_Crash_Trace`, `Debug_Option`, `Command_Line_Options` | `cli.main` |
 | `Command_Line_Launch` | `[project.scripts] trlc-gui = "trlc_gui.cli:main"` |

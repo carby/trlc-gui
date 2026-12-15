@@ -41,7 +41,6 @@ work is done. **Close it in the same branch as the code**, so it moves to
 ```mermaid
 flowchart LR
   subgraph b_now ["Now"]
-    i_contain_trlc_failures["15 · Implement and test Contain_TRLC_Failures"]
     i_tkinter_gui["17 · Implement and test Tkinter_GUI"]
     i_record_list["18 · Implement and test Record_List"]
     i_record_details["19 · Implement and test Record_Details"]
@@ -115,7 +114,6 @@ flowchart LR
   i_errors_to_stderr --> i_fatal_crash_trace
   i_command_line_launch --> i_debug_option
   m_minimal{{"Minimal release: every Must requirement implemented and tested (2026-12-16)"}}
-  i_contain_trlc_failures --> m_minimal
   i_tkinter_gui --> m_minimal
   i_record_list --> m_minimal
   i_record_details --> m_minimal
@@ -127,14 +125,13 @@ flowchart LR
   i_select_directory --> m_minimal
   i_errors_to_stderr --> m_minimal
   classDef ready stroke-width: 3px
-  class i_contain_trlc_failures,i_tkinter_gui,i_python_with_tk ready
+  class i_tkinter_gui,i_python_with_tk ready
   classDef later stroke-dasharray: 5 5
   class i_supported_platforms_plain_linux later
 ```
 
-### Now (11)
+### Now (10)
 
-15. [Implement and test Contain_TRLC_Failures](items/contain-trlc-failures.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Contain_TRLC_Failures` passes in CI<br>  **Due for:** Minimal release: every Must requirement implemented and tested (2026-12-16)<br>  **Depends on:** [Implement and test Use_TRLC_API](archive/use-trlc-api.md) (shipped)
 17. [Implement and test Tkinter_GUI](items/tkinter-gui.md) — filed 2026-12-14<br>  **Gate:** the static check from the test plan passes in CI<br>  **Due for:** Minimal release: every Must requirement implemented and tested (2026-12-16)<br>  **Depends on:** [Implement and test Python_Project](archive/python-project.md) (shipped)
 18. [Implement and test Record_List](items/record-list.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Record_List` passes in CI<br>  **Due for:** Minimal release: every Must requirement implemented and tested (2026-12-16)<br>  **Depends on:** [Implement and test Use_TRLC_API](archive/use-trlc-api.md) (shipped), [Implement and test Tkinter_GUI](items/tkinter-gui.md)
 19. [Implement and test Record_Details](items/record-details.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Record_Details` passes in CI<br>  **Due for:** Minimal release: every Must requirement implemented and tested (2026-12-16)<br>  **Depends on:** [Implement and test Record_List](items/record-list.md)
