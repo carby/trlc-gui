@@ -471,3 +471,86 @@ def test_after_a_failed_load_the_dialog_starts_at_the_shown_project(
         opened.load(Path("/failed"))
     opened.choose_directory()
     assert dialog.asked[0]["initialdir"] == opened.project.directory
+
+
+def type_search(app, text):
+    """Type text into the search field, as the user would."""
+    entry = app.search.entry
+    entry.delete(0, "end")
+    entry.insert(0, text)
+    settle(app.root)
+
+
+def listed(app):
+    return list(record_rows(app.record_tree.tree))
+
+
+def test_typing_in_the_search_field_filters_the_list(app, project):
+    # lobster-trace: TRLC_GUI.Search
+    app.swap_in(ProjectLoader().load(project("all_value_kinds")))
+    entry = app.search.entry
+    assert entry.winfo_ismapped() and isinstance(entry, ttk.Entry)
+    type_search(app, "LEVEL.HIGH")
+    assert listed(app) == ["Values.Every"]
+    type_search(app, "")
+    assert len(listed(app)) == 4
+
+
+def test_the_search_field_comes_first_in_the_tab_order(app):
+    # lobster-trace: TRLC_GUI.Search
+    settle(app.root)
+    assert app.search.entry.tk_focusNext() is app.record_tree.tree
+
+
+def test_a_hidden_record_stays_in_the_details_with_no_row_selected(
+        app, project):
+    # lobster-trace: TRLC_GUI.Search
+    # State diagram 3: Selected -> Hidden -> Selected.
+    app.swap_in(ProjectLoader().load(project("all_value_kinds")))
+    app.record_tree.tree.selection_set("Values.Base")
+    settle(app.root)
+    type_search(app, "level.high")
+    assert details_title(app) == "Values.Base"
+    assert app.current == "Values.Base"
+    assert app.record_tree.selected() is None
+    type_search(app, "level.low")
+    assert app.record_tree.selected() == "Values.Base"
+    assert details_title(app) == "Values.Base"
+
+
+def test_selecting_a_listed_record_selects_its_row(app, project):
+    # lobster-trace: TRLC_GUI.Search
+    # show_record() from anywhere but the list selects the row too.
+    app.swap_in(ProjectLoader().load(project("all_value_kinds")))
+    app.show_record("Values.Other")
+    settle(app.root)
+    assert app.record_tree.selected() == "Values.Other"
+    assert details_title(app) == "Values.Other"
+
+
+def test_a_new_project_is_listed_through_the_search(app, project):
+    # lobster-trace: TRLC_GUI.Search
+    # Until fresh-state-on-open, the text stays across loads.
+    # Before any project there is nothing to filter. Called directly too:
+    # Tk only prints an error raised in the variable's trace.
+    app.on_search("refers")
+    type_search(app, "refers")
+    assert listed(app) == []
+    app.swap_in(ProjectLoader().load(project("minimal")))
+    assert app.search.text() == "refers"
+    assert listed(app) == ["Minimal.Child"]
+
+
+def test_set_text_clear_and_focus(app, project):
+    # lobster-trace: TRLC_GUI.Search
+    app.swap_in(ProjectLoader().load(project("all_value_kinds")))
+    app.search.set_text("other")
+    assert listed(app) == ["Values.Every", "Values.Other", "Values.Derived"]
+    app.search.clear()
+    assert len(listed(app)) == 4
+    app.search.set_text("text")
+    app.root.focus_force()
+    app.search.focus()
+    settle(app.root)
+    assert app.root.focus_get() is app.search.entry
+    assert app.search.entry.selection_present()

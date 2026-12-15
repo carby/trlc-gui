@@ -14,9 +14,8 @@ the window allows (One_Window).
     status bar
 
 An area whose view isn't built yet is an empty frame, which that view's
-roadmap item fills: search bar (search), banners
-(prompt-reload-on-change, checks-not-run) and status bar
-(responsive-while-loading).
+roadmap item fills: banners (prompt-reload-on-change, checks-not-run) and
+status bar (responsive-while-loading).
 """
 
 import tkinter as tk
@@ -27,6 +26,7 @@ from pathlib import Path
 from trlc_gui.ui.details_pane import DetailsPane
 from trlc_gui.ui.diagnostics_pane import DiagnosticsPane
 from trlc_gui.ui.record_tree import RecordTree
+from trlc_gui.ui.search_bar import SearchBar
 
 # The smallest each area may get, in pixels. ttk.PanedWindow has no
 # per-pane minimum, so clamp_panes() keeps the dividers within these.
@@ -90,6 +90,8 @@ class App:
         self.list_area = ttk.Frame(self.columns)
         self.search_area = ttk.Frame(self.list_area)
         self.search_area.pack(side="top", fill="x")
+        self.search = SearchBar(self.search_area, on_change=self.on_search)
+        self.search.frame.pack(fill="x", padx=2, pady=2)
         self.record_tree = RecordTree(self.list_area,
                                       on_select=self.on_record_selected)
         self.record_tree.frame.pack(side="top", fill="both", expand=True)
@@ -223,20 +225,41 @@ class App:
         # selected.
         self.current = None
         self.details.clear()
-        self.record_tree.show(project)
+        # The search text stays; fresh-state-on-open clears it for
+        # another directory.
+        self.on_search(self.search.text())
         self.diagnostics.show(project.diagnostics, project.directory)
 
     def on_record_selected(self, fqn):
         self.show_record(fqn)
 
+    def on_search(self, text):
+        """List only the records that match text (Search).
+
+        current doesn't change: if its row is still listed it is selected
+        and scrolled into view, otherwise the details keep showing it with
+        no row selected (state diagram 3).
+        """
+        if self.project is None:
+            return
+        matches = {record.fqn for record in self.project.search(text)}
+        self.record_tree.show(self.project, matches)
+        if self.current is not None:
+            self.record_tree.select(self.current)
+
     def show_record(self, fqn):
         """Show the record named fqn in the details (Record_Details).
 
-        Activity diagram 5; searching and reloading add their steps with
-        their items.
+        Activity diagram 5: its row is selected if the search lists it.
+        Clearing the search for a hidden record comes with
+        jump-to-diagnostic and follow-references; reloading adds its steps
+        with keep-state-on-reload.
         """
         if fqn == self.current:
             return
+        # Fires <<TreeviewSelect>>, which calls this again: the check
+        # above ends that call.
+        self.record_tree.select(fqn)
         self.details.show(self.project.records[fqn], self.project.directory)
         self.current = fqn
 

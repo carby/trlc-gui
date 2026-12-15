@@ -152,6 +152,20 @@ class Project:
         (Unattached_Diagnostics)."""
         return tuple(d for d in self.diagnostics if d.record is None)
 
+    def search(self, text):
+        """The records whose name or any field value contains text,
+        ignoring case (Search); every record for "".
+
+        Each piece of a value is searched on its own: a reference by its
+        target's full name, a list or tuple by each item, so a search
+        can't match across two items. A null value has no text, so "null"
+        doesn't find unset fields.
+        """
+        needle = text.casefold()
+        return tuple(record for record in self.records.values()
+                     if any(needle in found.casefold()
+                            for found in record_texts(record)))
+
     def tree(self):
         """Every record, grouped by package and then by section, nested as
         the sections are (Record_List).
@@ -173,3 +187,25 @@ class Project:
             group.children.append(record)
         return tuple(packages[name].freeze(PackageNode)
                      for name in sorted(packages))
+
+
+def record_texts(record):
+    """The texts Project.search() looks in: the record's name, then its
+    field values."""
+    yield record.name
+    for field in record.fields:
+        yield from value_texts(field.value)
+
+
+def value_texts(value):
+    if isinstance(value, (TextValue, MarkupValue)):
+        yield value.text
+    elif isinstance(value, ReferenceValue):
+        yield value.target_fqn
+    elif isinstance(value, ListValue):
+        for item in value.items:
+            yield from value_texts(item)
+    elif isinstance(value, TupleValue):
+        for field in value.fields:
+            yield from value_texts(field.value)
+    # A NullValue has no text.
