@@ -2,11 +2,11 @@
 id = "command-line-launch"
 title = "Implement and test Command_Line_Launch"
 bucket = "now"
-rank = 24
+rank = 6
 filed = 2026-12-14
 gate = "a test tagged `# lobster-trace: TRLC_GUI.Command_Line_Launch` passes in CI"
 milestone = ["minimal"]
-depends_on = ["tkinter-gui"]
+depends_on = ["tkinter-gui", "one-window"]
 
 [refs]
 files = ["requirements/gui.trlc"]

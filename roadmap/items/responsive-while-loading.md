@@ -5,7 +5,7 @@ bucket = "next"
 rank = 6
 filed = 2026-12-14
 gate = "a test tagged `# lobster-trace: TRLC_GUI.Responsive_While_Loading` passes in CI"
-depends_on = ["use-trlc-api", "tkinter-gui"]
+depends_on = ["use-trlc-api", "tkinter-gui", "one-window"]
 
 [refs]
 files = ["requirements/gui.trlc"]

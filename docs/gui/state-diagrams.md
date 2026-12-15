@@ -23,7 +23,7 @@ change made by another thread reaches them only through `poll_load()` and
 ## 1. Overview
 
 Covers `Default_To_Current_Directory`, `Directory_Argument`,
-`Responsive_While_Loading` and `Standard_Shortcuts`.
+`Responsive_While_Loading`, `Standard_Shortcuts` and `One_Window`.
 
 ```mermaid
 stateDiagram-v2
@@ -57,8 +57,12 @@ stateDiagram-v2
 - **The two regions are linked through `swap_in()`.** The project arrives in
   *Load*, and is shown in *Content*. They aren't otherwise tied: a project
   stays shown during *Loading* and *Load failed* (`Responsive_While_Loading`).
+- **Every state shows the same window** (`One_Window`). The record list, the
+  details and the diagnostics are on screen in every state of both regions;
+  the states change what they hold, never which of them are shown.
 - **No project.** Before the first project arrives, the window shows an empty
-  record list and "Loading…" in the status bar. If that first load fails,
+  record list, empty details and no diagnostics, and "Loading…" in the
+  status bar. If that first load fails,
   the list stays empty and the status bar shows the error. F5 then retries
   the requested directory.
 - **"Loading failed, see the terminal"** stays in the status bar until the
@@ -170,7 +174,7 @@ stateDiagram-v2
 
 | Diagram | Requirements |
 |---|---|
-| 1. Overview | `Default_To_Current_Directory`, `Directory_Argument`, `Responsive_While_Loading`, `Latest_Load_Wins`, `Standard_Shortcuts` |
+| 1. Overview | `Default_To_Current_Directory`, `Directory_Argument`, `Responsive_While_Loading`, `Latest_Load_Wins`, `Standard_Shortcuts`, `One_Window` |
 | 2. Staleness | `Prompt_Reload_On_Change`, `Reload`, `Fresh_State_On_Open` |
 | 3. Selection and search | `Record_Details`, `Search`, `Follow_References`, `Jump_To_Diagnostic`, `Keep_State_On_Reload`, `Fresh_State_On_Open`, `Unresolved_References` |
 
@@ -182,4 +186,4 @@ stateDiagram-v2
 | The search shows the hidden record again, for example on Escape? | Its row is selected again and scrolled into view. | Diagram 3 |
 | Opening another directory while the Reload banner shows? | The banner is hidden when the new project is shown. It was about the old directory. | Diagram 2 |
 | How long does "Loading failed" stay in the status bar? | Until the next load starts. | Diagram 1 |
-| What does the window show before the first project arrives? | An empty record list and "Loading…". If that load fails, the error. F5 retries. | Diagram 1 |
+| What does the window show before the first project arrives? | The same window as always: an empty record list, empty details, no diagnostics, and "Loading…". If that load fails, the error. F5 retries. | Diagram 1 |

@@ -2,11 +2,11 @@
 id = "errors-to-stderr"
 title = "Implement and test Errors_To_Stderr"
 bucket = "now"
-rank = 27
+rank = 9
 filed = 2026-12-14
 gate = "a test tagged `# lobster-trace: TRLC_GUI.Errors_To_Stderr` passes in CI"
 milestone = ["minimal"]
-depends_on = ["tkinter-gui"]
+depends_on = ["tkinter-gui", "one-window"]
 
 [refs]
 files = ["requirements/gui.trlc"]

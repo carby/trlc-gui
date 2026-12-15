@@ -104,6 +104,14 @@ section "Showing requirements" {
     derived_from = [Record_List]
   }
 
+  Requirement One_Window {
+    description = "The application shall show the record list, the selected record's details and the diagnostics in one main window, so that all three are visible at the same time at every window size the application allows."
+    kind        = Kind.Functional
+    priority    = Priority.Should
+    rationale   = "Reviewing a project means reading a record while checking what TRLC reports about it. Separate windows or tabs that show one view at a time would make the user switch back and forth."
+    derived_from = [Record_List, Record_Details, Show_Diagnostics]
+  }
+
   Requirement Follow_References {
     description = "The application shall let the user open a record that the selected record references by clicking the reference, and shall first clear the search if the search hides that record."
     kind        = Kind.Functional
@@ -141,7 +149,7 @@ section "Diagnostics" {
     description = "The record list shall show, next to each record, the number of errors and the number of warnings that belong to that record, and shall show nothing for a record that has none."
     kind        = Kind.Functional
     priority    = Priority.Should
-    rationale   = "Lets the user see which records need attention while browsing, without switching to the diagnostics view."
+    rationale   = "Lets the user see which records need attention while browsing, without reading through the diagnostics."
     derived_from = [Record_List, Show_Diagnostics]
   }
 

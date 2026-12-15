@@ -172,6 +172,13 @@ events that must change nothing:
 - **Jump to a diagnostic:** clears the search if needed. An unattached
   diagnostic leaves the selection alone.
 - **Shortcuts:** each one in `Standard_Shortcuts`, also with Caps Lock on.
+- **One window** (`One_Window`): after `root.update()`, the record list,
+  details and diagnostics areas each have `winfo_ismapped()` true, a size
+  of at least their pane minimum, and `root` as `winfo_toplevel()`; and
+  `root.winfo_children()` holds no `Toplevel`. Checked at the default size,
+  at the window's minimum size with both banners shown, and in the states
+  of state diagrams 1 to 3. Dragging a divider (`sashpos`) to 0 is clamped
+  back to the pane's minimum.
 
 ### 4.4 Errors: fault injection
 
@@ -223,7 +230,9 @@ Run before a release, on a real display:
    appears, F5 clears it.
 4. Start `trlc-gui` from a desktop launcher, and check that errors reach the
    journal (`Errors_To_Stderr`).
-5. Look at the window at small and large sizes, and in a dark theme.
+5. Look at the window at small and large sizes, and in a dark theme: the
+   record list, the details and the diagnostics are all readable together
+   (`One_Window`).
 
 ## 5. Requirements traceability
 
@@ -241,6 +250,7 @@ Inspection (I), Analysis (A) and Demonstration (D, a manual check).
 | `Responsive_While_Loading` | T | Non-functional |
 | `Latest_Load_Wins` | T | Unit |
 | `Record_List`, `Record_Details`, `Search` | T | Unit (`project`), UI |
+| `One_Window` | T, D | UI, manual |
 | `Follow_References`, `Unresolved_References` | T | Integration, UI |
 | `Show_Diagnostics`, `Diagnostic_Counts_In_List`, `Unattached_Diagnostics` | T | Integration, UI |
 | `Checks_Not_Run`, `Record_Checks_Stopped`, `Partial_Results` | T | Integration |

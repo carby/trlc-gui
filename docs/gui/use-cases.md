@@ -46,6 +46,10 @@ flowchart LR
 *See that files changed on disk* is the Reload button that stays visible
 while the view is stale. The user starts *Reload project* from it, or with F5.
 
+*Browse records*, *View record details* and *Review diagnostics* happen in
+one window, all on screen at once (`One_Window`), so the user can do them
+side by side rather than one after another.
+
 ## Traceability
 
 | Use case | Requirements |
@@ -54,11 +58,11 @@ while the view is stale. The user starts *Reload project* from it, or with F5.
 | Load and check files | `Discover_Files`, `Unreadable_Files`, `Use_TRLC_API`, `Partial_Results`, `Responsive_While_Loading`, `Latest_Load_Wins` |
 | Reload project | `Reload`, `Keep_State_On_Reload` |
 | See that files changed on disk | `Prompt_Reload_On_Change` |
-| Browse records | `Record_List`, `Diagnostic_Counts_In_List`, `Record_Checks_Stopped` |
-| View record details | `Record_Details` |
+| Browse records | `Record_List`, `Diagnostic_Counts_In_List`, `Record_Checks_Stopped`, `One_Window` |
+| View record details | `Record_Details`, `One_Window` |
 | Follow reference | `Follow_References`, `Unresolved_References` |
 | Search records | `Search` |
-| Review diagnostics | `Show_Diagnostics`, `Unattached_Diagnostics`, `Partial_Results`, `Checks_Not_Run` |
+| Review diagnostics | `Show_Diagnostics`, `Unattached_Diagnostics`, `Partial_Results`, `Checks_Not_Run`, `One_Window` |
 | Jump to record from diagnostic | `Jump_To_Diagnostic` |
 
 These requirements apply to every use case rather than to one, so they are not

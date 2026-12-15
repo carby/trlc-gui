@@ -504,6 +504,7 @@ classDiagram
 
     class App {
         -root: Tk
+        -panes: ttk.PanedWindow
         -loader: BackgroundLoader
         -watcher: FileWatcher
         -project: Project | None
@@ -511,6 +512,7 @@ classDiagram
         -current: str | None
         -stale: bool
         +__init__(root, loader, watcher)
+        -clamp_panes()
         +run(directory)
         +load(directory)
         +reload()
@@ -591,6 +593,37 @@ classDiagram
   created, and it never calls another view or the loader. `App` alone decides
   what happens, so the sequence diagrams' "TRLC GUI" lifeline is `App` plus
   its views.
+- **One window** (`One_Window`). `App` lays out every view in `root`, and
+  the record list, the details and the diagnostics are always on screen
+  together:
+
+  | Where | What |
+  |---|---|
+  | top | `StaleBanner` and `ChecksBanner`, each only while it has something to say |
+  | middle, left | `SearchBar` above `RecordTree` |
+  | middle, right | `DetailsPane` |
+  | below the middle | `DiagnosticsPane` |
+  | bottom | `StatusBar` |
+
+  `panes` is a vertical `ttk.PanedWindow`: a horizontal one with the list
+  and the details, above the diagnostics. The user can drag the dividers.
+  - **Every area keeps a minimum size**: 200 pixels wide for the list and
+    for the details, 150 high for the row they share, and 100 high for the
+    diagnostics. `ttk.PanedWindow` has no per-pane minimum, unlike
+    `tk.PanedWindow`, and gives space by weight only when growing. So
+    `App.clamp_panes()`, bound to `<ButtonRelease-1>` and `<Configure>` on
+    both paned windows, moves any divider (`sashpos`) that leaves a pane
+    below its minimum back to it.
+  - **`root.minsize`** is set once the window is built: the pane minimums,
+    plus the dividers, the search bar, both banners shown and the status
+    bar, each at its requested size. So at the smallest size the window
+    allows, all three areas still fit, even while both banners show.
+  - **Tab order** follows creation order, as it does for ttk widgets:
+    `SearchBar`, `RecordTree`, `DetailsPane`, `DiagnosticsPane`, then the
+    Reload button while the `StaleBanner` shows (`Keyboard_Navigation`).
+
+  There are no tabs, dialogs or extra windows for any of the three, apart
+  from the directory dialog of `Select_Directory`.
 - **`cli.main()`**:
   - handles `--help` and `--version` before importing Tkinter, so they work
     without a display (`Command_Line_Options`);
@@ -722,6 +755,7 @@ classDiagram
 | `Fresh_State_On_Open` | `App.swap_in`, `App.requested` |
 | `Record_List` | `Project.tree`, `RecordTree` |
 | `Record_Details` | `Record`, `Field`, `FieldValue`, `DetailsPane` |
+| `One_Window` | `App.panes`, the layout in `App.__init__`, `App.clamp_panes`, `root.minsize` |
 | `Follow_References` | `ReferenceValue`, `MarkupValue`, `DetailsPane`, `App.on_follow`, `App.show_record` |
 | `Unresolved_References` | `ReferenceValue.resolved`, `DetailsPane` |
 | `Search` | `SearchBar`, `Project.search` (case-insensitive) |
@@ -744,6 +778,12 @@ classDiagram
 
 ## Decided
 
+- **One window, with paned windows** (`One_Window`). The record list, the
+  details and the diagnostics share the main window, all visible at once,
+  in `ttk.PanedWindow`s the user can resize, each pane kept above a minimum
+  size by `clamp_panes()`. Rejected: a notebook of tabs, or a separate
+  diagnostics window, which show one view at a time; and `tk.PanedWindow`,
+  which has per-pane minimums but isn't a themed widget (`Tkinter_GUI`).
 - **Loading runs on a background thread** (`Responsive_While_Loading`,
   `Latest_Load_Wins`). During a load, the old project stays on screen and
   usable. Asking to load again starts a new load right away, and the older
