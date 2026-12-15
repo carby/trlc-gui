@@ -14,7 +14,7 @@ append-only. See [`README.md`](README.md).
 
 - **Minimal release: every Must requirement implemented and tested** — 2026-12-16: 26 shipped, 1 declined
 
-### 2026-12 (29)
+### 2026-12 (30)
 
 - **declined** [Build App, the main window that shows a loaded project](archive/app-window.md) — closed 2026-12-15 — for Minimal release: every Must requirement implemented and tested (2026-12-16) — superseded by [Implement and test One_Window](archive/one-window.md)
 - **shipped** [Implement and test Checks_Not_Run](archive/checks-not-run.md) — closed 2026-12-15 as `branch checks-not-run` — for Minimal release: every Must requirement implemented and tested (2026-12-16)
@@ -25,6 +25,7 @@ append-only. See [`README.md`](README.md).
 - **shipped** [Implement and test Jump_To_Diagnostic](archive/jump-to-diagnostic.md) — closed 2026-12-15 as `branch jump-to-diagnostic`
 - **shipped** [Implement and test One_Window](archive/one-window.md) — closed 2026-12-15 as `branch one-window-app` — for Minimal release: every Must requirement implemented and tested (2026-12-16)
 - **shipped** [Implement and test Partial_Results](archive/partial-results.md) — closed 2026-12-15 as `branch partial-results` — for Minimal release: every Must requirement implemented and tested (2026-12-16)
+- **shipped** [Implement and test Python_With_Tk](archive/python-with-tk.md) — closed 2026-12-15 as `branch python-with-tk` — changed from the plan
 - **shipped** [Implement and test Record_Details](archive/record-details.md) — closed 2026-12-15 as `branch record-details` — for Minimal release: every Must requirement implemented and tested (2026-12-16)
 - **shipped** [Implement and test Record_List](archive/record-list.md) — closed 2026-12-15 as `branch record-list` — for Minimal release: every Must requirement implemented and tested (2026-12-16)
 - **shipped** [Implement and test Search](archive/search.md) — closed 2026-12-15 as `branch search`
