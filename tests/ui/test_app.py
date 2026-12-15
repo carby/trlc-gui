@@ -612,3 +612,65 @@ def test_the_same_matches_do_not_rebuild_the_list(app, project,
     assert reloaded == app.project
     app.swap_in(reloaded)
     assert len(rebuilt) == 2
+
+
+def select_diagnostic(app, line):
+    """Select the diagnostic on line, as a click or arrow key would."""
+    tree = app.diagnostics.tree
+    row = next(row for row in tree.get_children("")
+               if tree.set(row, "line") == str(line))
+    tree.focus_force()
+    tree.focus(row)
+    tree.selection_set(row)
+    settle(app.root)
+
+
+def test_selecting_a_diagnostic_shows_its_record(app, project):
+    # lobster-trace: TRLC_GUI.Jump_To_Diagnostic
+    app.swap_in(ProjectLoader().load(project("check_results")))
+    select_diagnostic(app, 12)
+    assert details_title(app) == "Checked.Large"
+    assert app.record_tree.selected() == "Checked.Large"
+    # The diagnostics keep the focus, so the arrow keys move on.
+    assert app.root.focus_get() is app.diagnostics.tree
+    select_diagnostic(app, 8)
+    assert details_title(app) == "Checked.Negative"
+
+
+def test_a_jump_clears_the_search_only_if_it_hides_the_record(app,
+                                                             project):
+    # lobster-trace: TRLC_GUI.Jump_To_Diagnostic
+    # State diagram 3: Filtering -> NoFilter on a jump to a hidden record.
+    app.swap_in(ProjectLoader().load(project("check_results")))
+    app.search.set_text("checked.large")
+    select_diagnostic(app, 12)
+    assert app.search.text() == "checked.large"
+    select_diagnostic(app, 8)
+    assert app.search.text() == ""
+    assert app.record_tree.selected() == "Checked.Negative"
+    assert details_title(app) == "Checked.Negative"
+
+
+def test_a_diagnostic_of_no_record_leaves_the_selection(app, project):
+    # lobster-trace: TRLC_GUI.Jump_To_Diagnostic
+    app.swap_in(ProjectLoader().load(project("parse_errors")))
+    app.search.set_text("broken.bad")
+    select_diagnostic(app, 9)
+    select_diagnostic(app, 15)  # the section header: no record
+    # Called directly too: Tk only prints an error raised in a handler.
+    app.on_diagnostic_selected(app.project.unattached()[0])
+    assert details_title(app) == "Broken.Bad"
+    assert app.record_tree.selected() == "Broken.Bad"
+    assert app.search.text() == "broken.bad"
+
+
+def test_a_record_hidden_without_clearing_has_no_row_selected(app,
+                                                              project):
+    # lobster-trace: TRLC_GUI.Search
+    # show_record() from a reload keeps the search (activity diagram 5).
+    app.swap_in(ProjectLoader().load(project("check_results")))
+    app.search.set_text("checked.large")
+    app.show_record("Checked.Fine")
+    assert app.search.text() == "checked.large"
+    assert app.record_tree.selected() is None
+    assert details_title(app) == "Checked.Fine"

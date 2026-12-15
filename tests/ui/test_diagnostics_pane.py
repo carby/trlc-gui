@@ -148,3 +148,35 @@ def test_each_diagnostic_shows_its_record_or_no_record(pane, project):
         == [("9", "Broken.Bad"), ("12", "Broken.Missing"),
             ("15", "no record"), ("20", "Broken.Wide"),
             ("25", "Broken.After"), ("30", "Broken.Brace")]
+
+
+def test_selecting_a_row_or_its_explanation_reports_the_diagnostic(
+        tk_root):
+    # lobster-trace: TRLC_GUI.Jump_To_Diagnostic
+    selected = []
+    pane = DiagnosticsPane(tk_root, on_select=selected.append)
+    pane.frame.pack(fill="both", expand=True)
+    first = Diagnostic("/p/a.trlc", 1, DiagnosticKind.ERROR, "one",
+                       record="P.A")
+    second = Diagnostic("/p/a.trlc", 2, DiagnosticKind.WARNING, "two",
+                        explanation="why\nand how")
+    pane.show((first, second), Path("/p"))
+    one, two = pane.tree.get_children("")
+    for row in (one, pane.tree.get_children(two)[1], two):
+        pane.tree.selection_set(row)
+        tk_root.update()
+    assert selected == [first, second, second]
+    # Nor does show() deleting the selected row report anything.
+    pane.show((first,), Path("/p"))
+    tk_root.update()
+    assert selected == [first, second, second]
+    assert list(pane.rows.values()) == [first]
+
+
+def test_without_on_select_selecting_does_nothing(pane):
+    # lobster-trace: TRLC_GUI.Show_Diagnostics
+    # Called directly: Tk only prints an error raised in an event handler.
+    pane.show((Diagnostic("/p/a.trlc", 1, DiagnosticKind.ERROR, "one"),),
+              Path("/p"))
+    pane.tree.selection_set(pane.tree.get_children("")[0])
+    pane._selected(None)

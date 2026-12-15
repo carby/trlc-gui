@@ -601,6 +601,8 @@ classDiagram
     class DiagnosticsPane {
         +frame: ttk.Frame
         +tree: ttk.Treeview
+        -rows: dict[str, Diagnostic]
+        +__init__(parent, on_select)
         +show(diagnostics, directory)
     }
     class SearchBar {
@@ -828,8 +830,9 @@ classDiagram
   `<<TreeviewSelect>>` event that `RecordTree.select()` fires. Following a
   link and jumping to a diagnostic clear the search first when it hides the
   record (`Follow_References`, `Jump_To_Diagnostic`). See activity diagram 5.
-  Until those items, it is `show_record(fqn)`: it selects the row when the
-  search lists it, and otherwise leaves no row selected.
+  It selects the row when the search lists it. A hidden record with
+  `clear_search` clears the search, whose trace lists every record again,
+  and then selects it; without, no row is selected.
 - **`SearchBar`** is a labelled `ttk.Entry` at the top of `search_area`,
   first in the tab order. A trace on its `StringVar` calls
   `on_change(text)` on every change, typed, pasted or from `set_text()`,
@@ -863,16 +866,18 @@ classDiagram
     line up under the message rather than indented in a column of their
     own. With no tree column nothing shows that a row is closed, so
     `<<TreeviewClose>>` (Left, or a double-click) opens it again.
-  - An explanation row can be selected too, so `Jump_To_Diagnostic` must
-    map a selected row to its parent diagnostic.
+  - An explanation row can be selected too, so `Jump_To_Diagnostic` maps a
+    selected row to its parent diagnostic: `rows` maps each diagnostic's
+    row id to its `Diagnostic`, and `on_select(diagnostic)` is called for
+    either row.
   - An internal error's `traceback` isn't shown: it is on stderr
     (`Errors_To_Stderr`), and the explanation says where to report it.
   - The record column shows the record a diagnostic belongs to, or "no
-    record" (`Unattached_Diagnostics`). Selecting a diagnostic comes with
-    `Jump_To_Diagnostic`.
+    record" (`Unattached_Diagnostics`).
 - **`App.on_diagnostic_selected()`** calls
   `show_record(diagnostic.record, clear_search=True)` when the diagnostic
-  belongs to a record (`Jump_To_Diagnostic`).
+  belongs to a record (`Jump_To_Diagnostic`), and does nothing for one
+  that belongs to none. The focus stays in the diagnostics.
 
 **Shortcuts and errors**
 - **`App` binds the shortcuts on `root`** (`Standard_Shortcuts`): `<F5>`,
