@@ -14,13 +14,14 @@ the window allows (One_Window).
     status bar
 
 An area whose view isn't built yet is an empty frame, which that view's
-roadmap item replaces: details (record-details), diagnostics
-(show-diagnostics), search bar (search), banners (prompt-reload-on-change,
-checks-not-run) and status bar (responsive-while-loading).
+roadmap item fills: diagnostics (show-diagnostics), search bar (search),
+banners (prompt-reload-on-change, checks-not-run) and status bar
+(responsive-while-loading).
 """
 
 import tkinter.ttk as ttk
 
+from trlc_gui.ui.details_pane import DetailsPane
 from trlc_gui.ui.record_tree import RecordTree
 
 # The smallest each area may get, in pixels. ttk.PanedWindow has no
@@ -48,6 +49,7 @@ class App:
         self.loader = loader
         self.watcher = watcher
         self.project = None
+        self.current = None  # the fqn of the record in the details
         self.clamp_job = None
 
         root.title("TRLC GUI")
@@ -69,10 +71,16 @@ class App:
         self.list_area = ttk.Frame(self.columns)
         self.search_area = ttk.Frame(self.list_area)
         self.search_area.pack(side="top", fill="x")
-        self.record_tree = RecordTree(self.list_area)
+        self.record_tree = RecordTree(self.list_area,
+                                      on_select=self.on_record_selected)
         self.record_tree.frame.pack(side="top", fill="both", expand=True)
         self.details_area = ttk.Frame(self.columns, width=MIN_DETAILS_WIDTH,
                                       height=MIN_ROW_HEIGHT)
+        # Its own size, not the details': the panes share the window by
+        # weight, whatever the record's text asks for.
+        self.details_area.pack_propagate(False)
+        self.details = DetailsPane(self.details_area)
+        self.details.frame.pack(fill="both", expand=True)
         self.diagnostics_area = ttk.Frame(self.panes,
                                           height=MIN_DIAGNOSTICS_HEIGHT)
 
@@ -138,7 +146,25 @@ class App:
     def swap_in(self, project):
         """Show a newly loaded project (Record_List)."""
         self.project = project
+        # Until keep-state-on-reload: a new project starts with nothing
+        # selected.
+        self.current = None
+        self.details.clear()
         self.record_tree.show(project)
+
+    def on_record_selected(self, fqn):
+        self.show_record(fqn)
+
+    def show_record(self, fqn):
+        """Show the record named fqn in the details (Record_Details).
+
+        Activity diagram 5; searching and reloading add their steps with
+        their items.
+        """
+        if fqn == self.current:
+            return
+        self.details.show(self.project.records[fqn], self.project.directory)
+        self.current = fqn
 
 
 def clamp(paned, size, first, second):

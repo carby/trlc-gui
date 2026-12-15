@@ -348,7 +348,7 @@ flowchart TD
     how -->|"[no]"| unselect("no row selected<br/>in the RecordTree")
     select --> m1{" "}
     unselect --> m1
-    m1 --> details("DetailsPane.show(record):<br/>reset the current link")
+    m1 --> details("DetailsPane.show(record, directory):<br/>reset the current link")
     details --> cur("current = fqn")
     cur --> done
 

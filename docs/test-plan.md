@@ -299,7 +299,7 @@ how `Read_Only` is checked.
 | Project | Contains |
 |---|---|
 | `minimal` | One `.rsl`, one `.trlc`, two records, one reference |
-| `all_value_kinds` | Every kind of field value: markup with references, arrays, tuples with references, null, negative and decimal numbers, enumerations |
+| `all_value_kinds` | Every kind of field value: markup with references (to a record declared later, with and without its package) and without, a multi-line string, arrays of references and of strings, an empty array, tuples with references and with a separator, null, negative and decimal numbers, Booleans, enumerations |
 | `layout` | Nested directories, a `bazel-out` directory, a symlinked directory, unrelated files, a `.trlc.md` file |
 | `parse_errors` | An error in a section header between records, errors at each record range boundary, and a reference to a record declared later in the file, which trlc leaves without a target after a parse error |
 | `unresolved` | A reference to a record that doesn't exist |

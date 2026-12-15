@@ -20,7 +20,7 @@ def every_row(tree, parent=""):
 
 
 def shown(tk_root, project):
-    view = RecordTree(tk_root)
+    view = RecordTree(tk_root, on_select=lambda fqn: None)
     view.frame.pack(fill="both", expand=True)
     view.show(project)
     tk_root.update()
@@ -89,3 +89,22 @@ def test_group_rows_can_never_take_a_records_name(tk_root, project):
     groups = [row for row in every_row(view.tree)
               if "record" not in view.tree.item(row, "tags")]
     assert groups and not any("." in row for row in groups)
+
+
+def test_selecting_a_record_reports_it_and_a_group_nothing(tk_root,
+                                                           project):
+    # lobster-trace: TRLC_GUI.Record_Details
+    selected = []
+    view = RecordTree(tk_root, on_select=selected.append)
+    view.frame.pack(fill="both", expand=True)
+    loaded = ProjectLoader().load(project("sections"))
+    view.show(loaded)
+    package, *_ = view.tree.get_children("")
+    for row in ("Docs.Layers", package, "Docs.Intro"):
+        view.tree.selection_set(row)
+        tk_root.update()
+    assert selected == ["Docs.Layers", "Docs.Intro"]
+    # Nor does show() deleting the selected row.
+    view.show(loaded)
+    tk_root.update()
+    assert selected == ["Docs.Layers", "Docs.Intro"]

@@ -213,3 +213,55 @@ def test_a_divider_too_small_to_clamp_is_left_alone(app):
     before = app.columns.sashpos(0)
     clamp(app.columns, MIN_LIST_WIDTH, MIN_LIST_WIDTH, MIN_DETAILS_WIDTH)
     assert app.columns.sashpos(0) == before
+
+
+def details_title(app):
+    return app.details.text.get("1.0", "1.end")
+
+
+def test_selecting_a_record_shows_its_details_in_the_window(app, project):
+    # lobster-trace: TRLC_GUI.Record_Details
+    app.swap_in(ProjectLoader().load(project("all_value_kinds")))
+    app.record_tree.tree.selection_set("Values.Every")
+    settle(app.root)
+    assert details_title(app) == "Values.Every"
+    assert app.current == "Values.Every"
+    text = app.details.text
+    assert text.winfo_ismapped() and text.winfo_toplevel() is app.root
+    app.record_tree.tree.selection_set("Values.Base")
+    settle(app.root)
+    assert details_title(app) == "Values.Base"
+
+
+def test_selecting_a_package_keeps_the_record_shown(app, project):
+    # lobster-trace: TRLC_GUI.Record_Details
+    app.swap_in(ProjectLoader().load(project("all_value_kinds")))
+    tree = app.record_tree.tree
+    tree.selection_set("Values.Every")
+    settle(app.root)
+    tree.selection_set(tree.get_children("")[0])
+    settle(app.root)
+    assert details_title(app) == "Values.Every"
+
+
+def test_the_same_record_again_is_not_shown_again(app, project,
+                                                  monkeypatch):
+    # lobster-trace: TRLC_GUI.Record_Details
+    # Activity diagram 5: RecordTree.select() fires <<TreeviewSelect>>,
+    # which must end there.
+    app.swap_in(ProjectLoader().load(project("all_value_kinds")))
+    app.show_record("Values.Every")
+    shown = []
+    monkeypatch.setattr(app.details, "show", lambda *args: shown.append(args))
+    app.show_record("Values.Every")
+    assert shown == []
+
+
+def test_a_new_project_starts_with_no_record_shown(app, project):
+    # lobster-trace: TRLC_GUI.Record_Details
+    directory = project("all_value_kinds")
+    app.swap_in(ProjectLoader().load(directory))
+    app.show_record("Values.Every")
+    app.swap_in(ProjectLoader().load(directory))
+    settle(app.root)
+    assert details_title(app) == "" and app.current is None
