@@ -22,7 +22,12 @@ NO_RECORD = "no record"
 class DiagnosticsPane:
     """Shows a Project's diagnostics."""
 
-    def __init__(self, parent):
+    def __init__(self, parent, on_select=None):
+        """on_select(diagnostic) is called when the user selects a
+        diagnostic's row, or one of its explanation rows
+        (Jump_To_Diagnostic)."""
+        self.on_select = on_select or (lambda diagnostic: None)
+        self.rows = {}  # row id -> the Diagnostic it shows
         self.frame = ttk.Frame(parent)
         # Headings only: the explanation rows sit under the message, not
         # indented under a tree column.
@@ -51,6 +56,7 @@ class DiagnosticsPane:
         # Without a tree column there is nothing to show a closed row by,
         # so Left or a double-click mustn't hide an explanation.
         self.tree.bind("<<TreeviewClose>>", self._keep_open)
+        self.tree.bind("<<TreeviewSelect>>", self._selected)
 
         # The tree's own Tk, and kept: see DetailsPane.
         italic = tkinter.font.nametofont("TkDefaultFont",
@@ -63,14 +69,25 @@ class DiagnosticsPane:
         """Replace the rows with diagnostics, files relative to the
         project's directory."""
         self.tree.delete(*self.tree.get_children())
+        self.rows = {}
         for diagnostic in diagnostics:
             row = self.tree.insert("", "end", open=True,
                                    values=values(diagnostic, directory),
                                    tags=("diagnostic",))
+            self.rows[row] = diagnostic
             for line in (diagnostic.explanation or "").splitlines():
                 self.tree.insert(row, "end",
                                  values=("", "", "", "", "", line),
                                  tags=("explanation",))
+
+    def _selected(self, event):
+        # Also fired when show() deletes the selected row, with no row
+        # selected after it.
+        for row in self.tree.selection():
+            # Every row is a diagnostic's, or an explanation row, which
+            # stands for the diagnostic above it.
+            self.on_select(self.rows.get(row)
+                           or self.rows[self.tree.parent(row)])
 
     def _keep_open(self, event):
         # Fired after the focused row was closed.

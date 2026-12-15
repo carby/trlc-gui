@@ -339,7 +339,7 @@ here:
 
 ```mermaid
 flowchart TD
-    start((" ")):::initial --> same{"fqn == current?"}
+    start((" ")):::initial --> same{"fqn == current, and its row<br/>selected or not clear_search?"}
     same -->|"[yes]"| done(((" "))):::final
     same -->|"[no]"| look{"fqn in the project?"}
     look -->|"[no: deleted since the reload]"| gone("DetailsPane.clear(),<br/>current = None")
@@ -352,7 +352,9 @@ flowchart TD
     how -->|"[no]"| unselect("no row selected<br/>in the RecordTree")
     select --> m1{" "}
     unselect --> m1
-    m1 --> details("DetailsPane.show(record, directory):<br/>reset the current link")
+    m1 --> isnew{"fqn == current?"}
+    isnew -->|"[yes: only the search was cleared]"| done
+    isnew -->|"[no]"| details("DetailsPane.show(record, directory):<br/>reset the current link")
     details --> cur("current = fqn")
     cur --> done
 
@@ -361,8 +363,13 @@ flowchart TD
 ```
 
 - **Selection events.** `RecordTree.select()` fires `<<TreeviewSelect>>`,
-  which calls `show_record()` again. The first check, `fqn == current`, ends
-  that call, so the selection is never handled twice.
+  which calls `show_record()` again. The first check ends that call: by
+  then `fqn` is `current` and its row is selected, so the selection is
+  never handled twice.
+- **A jump to the record shown,** while the search hides it, still clears
+  the search and selects its row (`Jump_To_Diagnostic`, state diagram 3),
+  which is why the first check isn't just `fqn == current`. The details
+  aren't shown again.
 - **Unreachable branches.** Following a reference and jumping to a diagnostic
   never reach "not in the project". Unresolved references aren't links, and
   references to records that failed to snapshot are marked unresolved

@@ -107,7 +107,8 @@ class App:
                                           height=MIN_DIAGNOSTICS_HEIGHT)
         # As details_area: the panes share the window by weight.
         self.diagnostics_area.pack_propagate(False)
-        self.diagnostics = DiagnosticsPane(self.diagnostics_area)
+        self.diagnostics = DiagnosticsPane(
+            self.diagnostics_area, on_select=self.on_diagnostic_selected)
         self.diagnostics.frame.pack(fill="both", expand=True)
 
         self.columns.add(self.list_area, weight=1)
@@ -256,21 +257,37 @@ class App:
         if self.current is not None:
             self.record_tree.select(self.current)
 
-    def show_record(self, fqn):
+    def on_diagnostic_selected(self, diagnostic):
+        """Show the record a selected diagnostic belongs to, clearing the
+        search first if it hides it (Jump_To_Diagnostic). A diagnostic
+        that belongs to no record changes nothing. The focus stays in the
+        diagnostics, so the arrow keys move on while the details follow.
+        """
+        if diagnostic.record is not None:
+            self.show_record(diagnostic.record, clear_search=True)
+
+    def show_record(self, fqn, clear_search=False):
         """Show the record named fqn in the details (Record_Details).
 
         Activity diagram 5: its row is selected if the search lists it.
-        Clearing the search for a hidden record comes with
-        jump-to-diagnostic and follow-references; reloading adds its steps
-        with keep-state-on-reload.
+        If the search hides it, clear_search clears the search first, as
+        jumping to a diagnostic does; otherwise no row is selected.
+        Reloading adds its steps with keep-state-on-reload.
         """
-        if fqn == self.current:
+        # Nothing to do for the record shown, unless a jump to it must
+        # clear the search that hides it.
+        if fqn == self.current and not (
+                clear_search and self.record_tree.selected() is None):
             return
         # Fires <<TreeviewSelect>>, which calls this again: the check
-        # above ends that call.
-        self.record_tree.select(fqn)
-        self.details.show(self.project.records[fqn], self.project.directory)
-        self.current = fqn
+        # above ends that call, as fqn is current by then and selected.
+        if not self.record_tree.select(fqn) and clear_search:
+            self.search.clear()
+            self.record_tree.select(fqn)
+        if fqn != self.current:
+            self.details.show(self.project.records[fqn],
+                              self.project.directory)
+            self.current = fqn
 
 
 def clamp(paned, size, first, second):
