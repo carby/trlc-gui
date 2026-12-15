@@ -12,7 +12,7 @@ What it can't see:
 - It reads import statements, so an import made at run time, with
   importlib or __import__, isn't checked. Nor is a widget class reached
   some other way than tk.Name or "from tkinter import Name", such as
-  getattr(tkinter, "Button").
+  getattr(tkinter, "Button"). "from tkinter import *" is refused outright.
 - "stdlib" allows any standard library module except tkinter and OTHER_UI.
   A module that pulls tkinter in some other way would pass. No model module
   has a reason to import one.
@@ -128,7 +128,9 @@ def unthemed_widgets(path):
                 elif alias.name.startswith("tkinter.") and not alias.asname:
                     tk_names.add("tkinter")
         elif isinstance(node, ast.ImportFrom) and node.module == "tkinter":
-            found += [a.name for a in node.names if a.name in THEMED]
+            # A star import brings in every widget, unseen by name.
+            found += [a.name for a in node.names
+                      if a.name in THEMED or a.name == "*"]
     for node in ast.walk(tree):
         if (isinstance(node, ast.Attribute) and node.attr in THEMED
                 and isinstance(node.value, ast.Name)
@@ -149,7 +151,8 @@ def broken_rules():
                 broken.append(f"{name} imports {target}")
             elif top_level and (name, target) in LATE:
                 broken.append(f"{name} imports {target} at module level")
-        broken += [f"{name} uses tkinter.{widget}, not ttk.{widget}"
+        broken += [f"{name} uses from tkinter import *" if widget == "*"
+                   else f"{name} uses tkinter.{widget}, not ttk.{widget}"
                    for widget in unthemed_widgets(path)]
     return broken
 
@@ -210,7 +213,8 @@ def test_the_ui_package_is_checked():
 
 def test_themed_widgets_are_the_ones_ttk_has():
     # lobster-trace: TRLC_GUI.Tkinter_GUI
-    # Taken from the installed Tk, so a new ttk widget is covered at once.
+    # Taken from Python's own tkinter.ttk, so a widget ttk gains in a later
+    # Python is covered at once.
     assert {"Button", "Entry", "Frame", "Label", "Scrollbar"} <= THEMED
     assert not THEMED & {"Tk", "Toplevel", "Text", "Menu", "Canvas",
                          "Widget"}
@@ -229,7 +233,8 @@ def test_rules_catch_a_ui_not_built_with_ttk(tmp_path, monkeypatch):
         "from tkinter import tix\n"
         "tk.Button(); tk.Text(); ttk.Button(); ttk.Treeview()\n")
     (copy / "ui" / "search_bar.py").write_text(
-        "import tkinter\nimport turtle\ntkinter.Entry()\n")
+        "import tkinter\nimport turtle\ntkinter.Entry()\n"
+        "from tkinter import *\n")
     (copy / "model" / "project.py").write_text("import idlelib.idle\n")
     assert sorted(broken_rules()) == [
         "trlc_gui.model.project imports idlelib.idle",
@@ -238,5 +243,6 @@ def test_rules_catch_a_ui_not_built_with_ttk(tmp_path, monkeypatch):
         "trlc_gui.ui.banners uses tkinter.Button, not ttk.Button",
         "trlc_gui.ui.banners uses tkinter.Label, not ttk.Label",
         "trlc_gui.ui.search_bar imports turtle",
+        "trlc_gui.ui.search_bar uses from tkinter import *",
         "trlc_gui.ui.search_bar uses tkinter.Entry, not ttk.Entry",
     ]

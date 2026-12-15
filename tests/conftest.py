@@ -13,7 +13,6 @@ import re
 import shutil
 import subprocess
 import sys
-import tkinter
 from pathlib import Path
 
 import pytest
@@ -102,6 +101,9 @@ def tk_root():
     instead: LOBSTER reads only the trace tags, so a skipped UI test would
     still count as covering its requirement (test plan, section 2).
     """
+    # Imported here, so the tests that need no Tk still run without it.
+    import tkinter
+
     try:
         root = tkinter.Tk()
     except tkinter.TclError as error:
@@ -109,4 +111,7 @@ def tk_root():
             pytest.fail(f"no display in the CI run: {error}", pytrace=False)
         pytest.skip(f"needs a display: {error}")
     yield root
-    root.destroy()
+    try:
+        root.destroy()
+    except tkinter.TclError:
+        pass  # the test destroyed it already, as quitting the App does
