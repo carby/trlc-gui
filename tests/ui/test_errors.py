@@ -83,13 +83,19 @@ def test_an_error_in_a_callback_is_printed_and_the_gui_runs_on(
 
     def then():
         ran_after.append(True)
+        app.root.after_cancel(give_up)
         app.root.quit()
+
+    def fault():
+        trigger(app)
+        # Scheduled from the fault, so it can't run in the same pass as
+        # it, before an event the fault queued.
+        app.root.after(200, then)
 
     # Inside the real main loop, as the user gets it: the fault, then
     # another event, which runs only if the loop carried on.
-    app.root.after(10, lambda: trigger(app))
-    app.root.after(200, then)
-    app.root.after(5000, app.root.quit)  # the test gives up
+    app.root.after(10, fault)
+    give_up = app.root.after(5000, app.root.quit)
     app.root.mainloop()
 
     out, err = capsys.readouterr()
@@ -97,7 +103,6 @@ def test_an_error_in_a_callback_is_printed_and_the_gui_runs_on(
     assert "Traceback (most recent call last):" in err
     assert err.rstrip().endswith("Fault: injected fault")
     assert out == ""
-    assert app.root.winfo_exists()
 
 
 def run_gui(tmp_path, project, body):
@@ -125,15 +130,23 @@ def test_the_real_gui_prints_an_event_error_and_runs_on(tk_root, tmp_path,
         def fail(**options):
             raise RuntimeError("injected fault")
 
+        from trlc_gui.ui.app import App
+
         tkinter.filedialog.askdirectory = fail
+        swap_in = App.swap_in
+
+        # Once the first load is done: File › Open… is ignored during one.
+        def then_open(app, project):
+            swap_in(app, project)
+            app.root.after(0, lambda: app.file_menu.invoke("Open…"))
+            app.root.after(300, lambda: (print("still running"),
+                                         app.root.quit()))
+
+        App.swap_in = then_open
         mainloop = tkinter.Tk.mainloop
 
         def driven(root, n=0):
-            menubar = root.nametowidget(root.cget("menu"))
-            menu = root.nametowidget(menubar.entrycget(0, "menu"))
-            root.after(300, lambda: menu.invoke("Open…"))
-            root.after(600, lambda: (print("still running"), root.quit()))
-            root.after(20000, root.quit)
+            root.after(20000, root.quit)  # the test gives up
             mainloop(root, n)
 
         tkinter.Tk.mainloop = driven

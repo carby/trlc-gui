@@ -261,7 +261,9 @@ Run before a release, on a real display:
 3. Edit a requirement in an editor while the GUI is open: the banner
    appears, F5 clears it.
 4. Start `trlc-gui` from a desktop launcher, and check that errors reach the
-   journal (`Errors_To_Stderr`).
+   journal (`Errors_To_Stderr`). The app has no way to cause one: until
+   fatal-crash-trace lands, `kill -SEGV` it once it runs and look for the
+   Python fault message; after, its trace.
 5. Look at the window at small and large sizes, and in a dark theme: the
    record list, the details and the diagnostics are all readable together
    (`One_Window`).
