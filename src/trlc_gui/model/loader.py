@@ -246,7 +246,8 @@ class ProjectLoader:
                 continue
             try:
                 file, first = obj.location.file_name, obj.location.line_no
-                last = (braces.closing_line(file, obj.name, first)
+                last = (braces.closing_line(file, obj.name, first,
+                                            obj.location.col_no)
                         or last_value_line(obj, file, first))
                 ranges[fqn] = (file, first, last)
             except Exception as error:
@@ -360,15 +361,23 @@ class ClosingBraces:
     def __init__(self):
         self.files = {}
 
-    def closing_line(self, file, name, line):
-        """The line of the brace closing the record named name that starts
-        on line, or None if the braces can't be matched."""
+    def closing_line(self, file, name, line, column):
+        """The line of the brace closing the record whose name is at line
+        and column, or None if the braces can't be matched.
+
+        The name is found by its position, not just its text: the type
+        before it can have the same name. A file changed since trlc read
+        it no longer has the name there, so it falls back too.
+        """
         if file not in self.files:
+            # Before lexing: a lexer that fails is tried once per file.
+            self.files[file] = []
             self.files[file] = self.tokens(file)
         tokens = self.files[file]
         for index, token in enumerate(tokens):
-            if (token.kind, token.value, token.location.line_no) == (
-                    "IDENTIFIER", name, line):
+            if (token.kind, token.value, token.location.line_no,
+                    token.location.col_no) == ("IDENTIFIER", name, line,
+                                               column):
                 return matching_brace(tokens, index + 1)
         return None
 
@@ -438,7 +447,8 @@ def attach(diagnostics, records, ranges):
 
     One that trlc tagged with a record while checking keeps it if that
     record is in the project. Any other belongs to the record whose lines
-    hold it, in the same file. The rest belong to no record, such as an
+    hold it, in the same file; where two records share a line, the one
+    that starts on it. The rest belong to no record, such as an
     error between records or in a .rsl file.
     """
     by_file = {}
@@ -450,9 +460,11 @@ def attach(diagnostics, records, ranges):
             record = diagnostic.record if diagnostic.record in records \
                 else None
         else:
-            record = next(
-                (fqn for first, last, fqn in by_file.get(diagnostic.file, ())
-                 if diagnostic.line is not None
-                 and first <= diagnostic.line <= last), None)
+            # On a line like "} Item B {", the record that starts there.
+            holding = [(first, fqn)
+                       for first, last, fqn in by_file.get(diagnostic.file, ())
+                       if diagnostic.line is not None
+                       and first <= diagnostic.line <= last]
+            record = max(holding)[1] if holding else None
         attached.append(replace(diagnostic, record=record))
     return tuple(attached)

@@ -196,9 +196,8 @@ flowchart TD
 ## 3. Attach a diagnostic
 
 Covers `Unattached_Diagnostics`, `Diagnostic_Counts_In_List`,
-`Record_Checks_Stopped` and `Jump_To_Diagnostic`. This is
-`ProjectLoader.attach()`. It runs once for each diagnostic, after the
-snapshot.
+`Record_Checks_Stopped` and `Jump_To_Diagnostic`. This is `attach()` in
+the loader module. It runs once for each diagnostic, after the snapshot.
 
 ```mermaid
 flowchart TD

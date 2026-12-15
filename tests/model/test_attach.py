@@ -59,8 +59,9 @@ def diagnostic(line, file="/p/a.trlc", record=None):
     return Diagnostic(file, line, DiagnosticKind.ERROR, "m", record=record)
 
 
-RANGES = {"P.A": ("/p/a.trlc", 3, 6), "P.B": ("/p/a.trlc", 8, 8)}
-RECORDS = {"P.A": None, "P.B": None}
+RANGES = {"P.A": ("/p/a.trlc", 3, 6), "P.B": ("/p/a.trlc", 8, 8),
+          "P.C": ("/p/a.trlc", 12, 14), "P.Before": ("/p/a.trlc", 10, 12)}
+RECORDS = dict.fromkeys(RANGES)
 
 
 @pytest.mark.parametrize("given, expected", [
@@ -72,6 +73,8 @@ RECORDS = {"P.A": None, "P.B": None}
     (diagnostic(2), None), (diagnostic(3), "P.A"), (diagnostic(6), "P.A"),
     (diagnostic(7), None),  # the blank line after A's closing brace
     (diagnostic(8), "P.B"), (diagnostic(9), None),
+    # "} Item C {": the record that starts on the line.
+    (diagnostic(12), "P.C"), (diagnostic(11), "P.Before"),
     (diagnostic(4, file="/p/b.trlc"), None),
 ])
 def test_the_decision_table(given, expected):
@@ -122,7 +125,7 @@ def test_without_braces_a_record_ends_at_its_last_value(ranges,
     # As in a .trlc.md file; a list or a tuple spread over lines ends at
     # its last item.
     monkeypatch.setattr(ClosingBraces, "closing_line",
-                        lambda self, file, name, line: None)
+                        lambda self, file, name, line, column: None)
     found, _ = ranges({"a.trlc": (
         "package P\n\nItem A {\n  value = 1\n  items = [1,\n"
         "    2,\n    3]\n\n}\n\nItem B {\n}\n"
@@ -135,7 +138,7 @@ def test_a_value_from_the_rsl_file_does_not_count(ranges, monkeypatch):
     # lobster-trace: TRLC_GUI.Unattached_Diagnostics
     # A frozen value is written in the .rsl file, on a line of its own.
     monkeypatch.setattr(ClosingBraces, "closing_line",
-                        lambda self, file, name, line: None)
+                        lambda self, file, name, line, column: None)
     model = MODEL + "\ntype Fixed extends Item {\n  freeze value = 7\n}\n"
     # The freeze is on line 9 of the model, A on line 3 of its file.
     found, loaded = ranges({"a.trlc": "package P\n\nFixed A {\n}\n"},
@@ -162,12 +165,14 @@ def test_braces_that_never_close_fall_back(tmp_path):
     file.write_text("package P\nItem A {\n  value = 1\nItem B { }\n"
                     "Item C { ` }\n")
     braces = ClosingBraces()
-    assert braces.closing_line(str(file), "A", 2) is None
-    assert braces.closing_line(str(file), "B", 4) == 4
-    assert braces.closing_line(str(file), "C", 5) is None
-    assert braces.closing_line(str(file), "Z", 9) is None
+    assert braces.closing_line(str(file), "A", 2, 6) is None
+    assert braces.closing_line(str(file), "B", 4, 6) == 4
+    assert braces.closing_line(str(file), "C", 5, 6) is None
+    assert braces.closing_line(str(file), "Z", 9, 6) is None
+    # Edited since trlc read it: the name isn't where trlc saw it.
+    assert braces.closing_line(str(file), "B", 4, 7) is None
     assert ClosingBraces().closing_line(str(tmp_path / "gone.trlc"),
-                                        "A", 1) is None
+                                        "A", 1, 6) is None
     assert matching_brace([], 0) is None
 
 
@@ -176,7 +181,7 @@ def test_a_record_whose_lines_cannot_be_found_is_reported(project,
     # lobster-trace: TRLC_GUI.Contain_TRLC_Failures
     # A bug in the GUI or in trlc's lexer: an internal error, and the
     # record is still shown, with nothing attached to it by line.
-    def failing(self, file, name, line):
+    def failing(self, file, name, line, column):
         raise RuntimeError(f"cannot lex {name}")
 
     monkeypatch.setattr(ClosingBraces, "closing_line", failing)
@@ -186,3 +191,29 @@ def test_a_record_whose_lines_cannot_be_found_is_reported(project,
     assert len(internal) == len(loaded.records) == 3
     assert internal[0].message.startswith("cannot find the lines of record")
     assert all(d.record is None for d in loaded.diagnostics)
+
+
+def test_a_record_named_like_its_type_runs_to_its_brace(ranges):
+    # lobster-trace: TRLC_GUI.Unattached_Diagnostics
+    # "P.Item Item {", in another package: the type's name comes first
+    # on the line, the record's after it.
+    found, loaded = ranges({"q.trlc": (
+        "package Q\nimport P\n\nP.Item Item {\n  value = 1\n\n}\n")})
+    assert loaded.diagnostics == ()
+    assert found == {"Q.Item": ("q.trlc", 4, 7)}
+
+
+def test_a_failing_lexer_is_tried_once_per_file(project, monkeypatch):
+    # lobster-trace: TRLC_GUI.Contain_TRLC_Failures
+    calls = []
+
+    def failing(file):
+        calls.append(file)
+        raise AssertionError("trlc's own assert")
+
+    monkeypatch.setattr(ClosingBraces, "tokens", staticmethod(failing))
+    loaded = ProjectLoader().load(project("check_results"))
+    assert len(calls) == len(set(calls))
+    internal = [d for d in loaded.diagnostics
+                if d.kind is DiagnosticKind.INTERNAL_ERROR]
+    assert len(internal) == 1

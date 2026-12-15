@@ -114,6 +114,17 @@ classDiagram
     ProjectLoader ..> TrackingSourceManager : creates
     ProjectLoader ..> CollectingMessageHandler : creates
     ProjectLoader ..> Project : builds
+    ProjectLoader ..> ClosingBraces : creates
+    ProjectLoader ..> attach : calls
+
+    class ClosingBraces {
+        -files: dict[str, list[Token]]
+        +closing_line(file, name, line, column) int | None
+    }
+    class attach {
+        <<function>>
+        attach(diagnostics, records, ranges) tuple[Diagnostic]
+    }
 
     class BackgroundLoader {
         -loader: ProjectLoader
@@ -375,7 +386,10 @@ classDiagram
   location, so a record's range is computed:
   - It starts at the record's own line.
   - It ends at its closing brace, found by `ClosingBraces` with trlc's own
-    `TRLC_Lexer`, once for each file. trlc drops a field value that fails
+    `TRLC_Lexer`, once for each file. The record's name is found by its
+    line and column, since the type before it can have the same name; a
+    file changed since trlc read it no longer has the name there, and falls
+    back as below. trlc drops a field value that fails
     to parse, so the last value it kept can end before the errors inside
     the record.
   - Where the braces can't be matched, and in a `.trlc.md` file, it ends at
@@ -386,7 +400,8 @@ classDiagram
     and has no range.
 
   A diagnostic in the same file whose line falls in a record's range belongs
-  to that record. A check-phase diagnostic tagged with a record that isn't in
+  to that record; on a line two ranges share, such as `} Item B {`, to the
+  record that starts there. A check-phase diagnostic tagged with a record that isn't in
   `records` stays unattached, so a jump or count never points at a missing
   record. Errors such as "required component missing" point at the
   record's name, so they are inside the range. Anything else stays unattached
@@ -885,7 +900,7 @@ classDiagram
 | `Search` | `SearchBar`, `Project.search` (case-insensitive) |
 | `Show_Diagnostics` | `CollectingMessageHandler`, `Diagnostic`, `DiagnosticsPane` |
 | `Diagnostic_Counts_In_List` | `Project.counts`, `RecordTree` |
-| `Unattached_Diagnostics` | `ProjectLoader.attach`, `Project.unattached` |
+| `Unattached_Diagnostics` | `attach`, `ProjectLoader.record_ranges`, `ClosingBraces`, `Project.unattached`, `DiagnosticsPane` |
 | `Checks_Not_Run` | `TrackingSourceManager`, `Project.checks`, `ChecksStatus`, `ChecksBanner` |
 | `Record_Checks_Stopped` | `TrackingSourceManager`, `CollectingMessageHandler.current_record`, `Record.checks_stopped`, `RecordTree` |
 | `Jump_To_Diagnostic` | `App.on_diagnostic_selected`, `App.show_record` |

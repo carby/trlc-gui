@@ -129,7 +129,7 @@ inside markup, lists and tuples are kept and resolved.
 
 | Tagged | Record in project | Has line | In a range | Expected |
 |---|---|---|---|---|
-| yes | yes | – | – | belongs to the record; fatal sets `checks_stopped` |
+| yes | yes | – | – | belongs to the record; fatal sets `checks_stopped` (record-checks-stopped) |
 | yes | no | – | – | unattached |
 | no | – | no | – | unattached |
 | no | – | yes | yes | belongs to the record |
@@ -139,7 +139,8 @@ inside markup, lists and tuples are kept and resolved.
 first line, a line after its last kept value, the closing brace, the blank
 line after it, and a section header between records, from `parse_errors`
 and made-up `Diagnostic`s in the `attach()` tests. Nested braces and a brace
-in a string. Without matching braces (and in a `.trlc.md` file): a record
+in a string. A record named like its type. A line two records share
+(`} Item B {`). Without matching braces (and in a `.trlc.md` file): a record
 with no fields, a list over several lines, and a value from the `.rsl` file,
 which must not extend the range. A record whose lines can't be found.
 
@@ -153,7 +154,9 @@ right `DiagnosticKind`, keeps its lint category and explanation, and is
 counted correctly.
 
 **Pin to trlc**: the copied `perform_checks()` loop matches the installed
-trlc version. If trlc changes, this test fails first.
+trlc version. If trlc changes, this test fails first. The closing-brace
+tests pin the use of trlc's lexer the same way: they assert lines that only
+the brace matching gives.
 
 ### 4.3 UI: tests with fake loader and watcher
 
