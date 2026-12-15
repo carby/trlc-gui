@@ -147,6 +147,11 @@ class Project:
         object.__setattr__(self, "diagnostics", tuple(self.diagnostics))
         object.__setattr__(self, "stamps", MappingProxyType(dict(self.stamps)))
 
+    def unattached(self):
+        """The diagnostics that belong to no record, in trlc's order
+        (Unattached_Diagnostics)."""
+        return tuple(d for d in self.diagnostics if d.record is None)
+
     def tree(self):
         """Every record, grouped by package and then by section, nested as
         the sections are (Record_List).

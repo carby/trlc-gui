@@ -41,7 +41,6 @@ work is done. **Close it in the same branch as the code**, so it moves to
 ```mermaid
 flowchart LR
   subgraph b_now ["Now"]
-    i_unattached_diagnostics["4 · Implement and test…"]
     i_checks_not_run["5 · Implement and test Checks_Not_Run"]
     i_errors_to_stderr["9 · Implement and test Errors_To_Stderr"]
   end
@@ -84,18 +83,16 @@ flowchart LR
   i_follow_references --> i_standard_shortcuts
   i_errors_to_stderr --> i_fatal_crash_trace
   m_minimal{{"Minimal release: every Must requirement implemented and tested (2026-12-16)"}}
-  i_unattached_diagnostics --> m_minimal
   i_checks_not_run --> m_minimal
   i_errors_to_stderr --> m_minimal
   classDef ready stroke-width: 3px
-  class i_unattached_diagnostics,i_checks_not_run,i_errors_to_stderr,i_python_with_tk,i_command_line_options,i_directory_argument,i_search,i_reload,i_responsive_while_loading,i_record_checks_stopped,i_diagnostic_counts_in_list,i_unresolved_references,i_keyboard_navigation,i_debug_option ready
+  class i_checks_not_run,i_errors_to_stderr,i_python_with_tk,i_command_line_options,i_directory_argument,i_search,i_reload,i_responsive_while_loading,i_record_checks_stopped,i_diagnostic_counts_in_list,i_unresolved_references,i_keyboard_navigation,i_debug_option ready
   classDef later stroke-dasharray: 5 5
   class i_supported_platforms_plain_linux,i_python_3_15,i_installable_with_default_python later
 ```
 
-### Now (3)
+### Now (2)
 
-4. [Implement and test Unattached_Diagnostics](items/unattached-diagnostics.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Unattached_Diagnostics` passes in CI<br>  **Due for:** Minimal release: every Must requirement implemented and tested (2026-12-16)<br>  **Depends on:** [Implement and test Show_Diagnostics](archive/show-diagnostics.md) (shipped)
 5. [Implement and test Checks_Not_Run](items/checks-not-run.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Checks_Not_Run` passes in CI<br>  **Due for:** Minimal release: every Must requirement implemented and tested (2026-12-16)<br>  **Depends on:** [Implement and test Show_Diagnostics](archive/show-diagnostics.md) (shipped)
 9. [Implement and test Errors_To_Stderr](items/errors-to-stderr.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Errors_To_Stderr` passes in CI<br>  **Due for:** Minimal release: every Must requirement implemented and tested (2026-12-16)<br>  **Depends on:** [Implement and test Tkinter_GUI](archive/tkinter-gui.md) (shipped), [Implement and test One_Window](archive/one-window.md) (shipped)
 

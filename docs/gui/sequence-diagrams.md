@@ -173,7 +173,7 @@ sequenceDiagram
     Note right of PL: Partial_Results
 
     PL->>PL: mark references to records that weren't<br/>snapshotted as unresolved
-    PL->>PL: attach diagnostics: tagged ones to their record if it was snapshotted,<br/>parse-phase ones by file and line, from the<br/>record's first line to its last field value,<br/>the rest stay unattached
+    PL->>PL: attach diagnostics: tagged ones to their record if it was snapshotted,<br/>parse-phase ones by file and line, from the<br/>record's first line to its closing brace,<br/>the rest stay unattached
     PL->>PL: checks = COMPLETE if checks_finished,<br/>STOPPED if only checks_started,<br/>NOT_RUN otherwise, with checks_skipped_by
     Note right of PL: Checks_Not_Run
 ```

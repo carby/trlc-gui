@@ -196,9 +196,8 @@ flowchart TD
 ## 3. Attach a diagnostic
 
 Covers `Unattached_Diagnostics`, `Diagnostic_Counts_In_List`,
-`Record_Checks_Stopped` and `Jump_To_Diagnostic`. This is
-`ProjectLoader.attach()`. It runs once for each diagnostic, after the
-snapshot.
+`Record_Checks_Stopped` and `Jump_To_Diagnostic`. This is `attach()` in
+the loader module. It runs once for each diagnostic, after the snapshot.
 
 ```mermaid
 flowchart TD
@@ -228,9 +227,9 @@ flowchart TD
     classDef final fill:#000,stroke:#000
 ```
 
-- A record's range runs from its first line to the line of its last field
-  value in the same file. See "Building the snapshot" in
-  `class-diagrams.md`.
+- A record's range runs from its first line to its closing brace, or to
+  the line of its last field value in the same file where the braces can't
+  be matched. See "Building the snapshot" in `class-diagrams.md`.
 - **A diagnostic is attached only to a record that is in the project.** So
   `Jump_To_Diagnostic` and the counts never point at a record that isn't
   shown. A check diagnostic whose record failed to snapshot is listed as

@@ -7,7 +7,7 @@ a plan: nothing here is proposed upstream yet.
 
 | Gap in trlc | GUI workaround | Where |
 |---|---|---|
-| A record has only a start location: the line of its name. There's no end location or closing-brace position. | `ProjectLoader.attach()` estimates each record's range, from its first line to its last field value in the same file. An error on the closing `}` or after the last field shows as "no record". | Class diagrams, "Building the snapshot"; activity diagram 3 |
+| A record has only a start location: the line of its name. There's no end location or closing-brace position. | `ClosingBraces` lexes each `.trlc` file again with trlc's lexer to find the record's closing brace. Where the braces don't match, and in `.trlc.md` files, the range ends at the last field value trlc kept, so an error after it shows as "no record". | Class diagrams, "Building the snapshot"; activity diagram 3 |
 | Diagnostics carry a file and line, never the record they're about. | `TrackingSourceManager` copies trlc's `perform_checks()` loop to tag check diagnostics with `current_record`. A unit test pins the copy to the trlc version. | Class diagrams, "Checks phase" |
 | `process()` returns `None` for any error, and doesn't say whether the checks ran, or whether they stopped partway. | `TrackingSourceManager` sets `checks_started` and `checks_finished` itself. | Class diagrams, "Checks phase"; activity diagram 2 |
 | `Message_Handler.ice_loc()` ends with `sys.exit(1)`. | `CollectingMessageHandler.ice_loc()` raises `TrlcInternalError` instead. | `Contain_TRLC_Failures` |

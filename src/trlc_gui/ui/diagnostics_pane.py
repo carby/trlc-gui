@@ -1,5 +1,6 @@
 """The diagnostics: every error, warning and lint issue trlc reported, with
-its file, line, message and lint category (Show_Diagnostics).
+its file, line, message and lint category (Show_Diagnostics), and the
+record it belongs to, or "no record" (Unattached_Diagnostics).
 
 A ttk.Treeview with one row per diagnostic, in the order trlc reported
 them. trlc's explanation, where there is one, is in rows of its own under
@@ -12,7 +13,10 @@ import tkinter.font
 import tkinter.ttk as ttk
 from pathlib import Path
 
-COLUMNS = ("kind", "file", "line", "category", "message")
+COLUMNS = ("kind", "file", "line", "record", "category", "message")
+
+# A record's full name always has a dot, so this can't be one.
+NO_RECORD = "no record"
 
 
 class DiagnosticsPane:
@@ -24,7 +28,8 @@ class DiagnosticsPane:
         # indented under a tree column.
         self.tree = ttk.Treeview(self.frame, columns=COLUMNS,
                                  show="headings", selectmode="browse")
-        widths = {"kind": 90, "file": 160, "line": 50, "category": 150}
+        widths = {"kind": 90, "file": 160, "line": 50, "record": 160,
+                  "category": 150}
         for column in COLUMNS:
             anchor = "e" if column == "line" else "w"
             self.tree.heading(column, text=column.capitalize(), anchor=anchor)
@@ -63,7 +68,8 @@ class DiagnosticsPane:
                                    values=values(diagnostic, directory),
                                    tags=("diagnostic",))
             for line in (diagnostic.explanation or "").splitlines():
-                self.tree.insert(row, "end", values=("", "", "", "", line),
+                self.tree.insert(row, "end",
+                                 values=("", "", "", "", "", line),
                                  tags=("explanation",))
 
     def _keep_open(self, event):
@@ -72,13 +78,14 @@ class DiagnosticsPane:
 
 
 def values(diagnostic, directory):
-    """A diagnostic's row: kind, file, line, category, message."""
+    """A diagnostic's row: kind, file, line, record, category, message."""
     try:
         file = str(Path(diagnostic.file).relative_to(directory))
     except ValueError:
         file = diagnostic.file
     return (diagnostic.kind.value, file,
             "" if diagnostic.line is None else diagnostic.line,
+            diagnostic.record or NO_RECORD,
             diagnostic.category or "",
             # One line, as a row shows only one.
             " ".join(diagnostic.message.splitlines()))
