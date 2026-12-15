@@ -41,7 +41,6 @@ work is done. **Close it in the same branch as the code**, so it moves to
 ```mermaid
 flowchart LR
   subgraph b_now ["Now"]
-    i_record_list["18 · Implement and test Record_List"]
     i_record_details["19 · Implement and test Record_Details"]
     i_show_diagnostics["20 · Implement and test Show_Diagnostics"]
     i_unattached_diagnostics["21 · Implement and test…"]
@@ -76,13 +75,11 @@ flowchart LR
     i_supported_platforms_plain_linux["1 · Pass the test suite on plain Linux"]
   end
   b_now ~~~ b_next ~~~ b_later
-  i_record_list --> i_record_details
   i_show_diagnostics --> i_unattached_diagnostics
   i_show_diagnostics --> i_checks_not_run
   i_command_line_launch --> i_default_to_current_directory
   i_command_line_launch --> i_command_line_options
   i_command_line_launch --> i_directory_argument
-  i_record_list --> i_search
   i_select_directory --> i_reload
   i_responsive_while_loading --> i_latest_load_wins
   i_reload --> i_prompt_reload_on_change
@@ -91,7 +88,6 @@ flowchart LR
   i_select_directory --> i_fresh_state_on_open
   i_search --> i_fresh_state_on_open
   i_show_diagnostics --> i_record_checks_stopped
-  i_record_list --> i_diagnostic_counts_in_list
   i_show_diagnostics --> i_diagnostic_counts_in_list
   i_record_details --> i_follow_references
   i_search --> i_follow_references
@@ -107,7 +103,6 @@ flowchart LR
   i_errors_to_stderr --> i_fatal_crash_trace
   i_command_line_launch --> i_debug_option
   m_minimal{{"Minimal release: every Must requirement implemented and tested (2026-12-16)"}}
-  i_record_list --> m_minimal
   i_record_details --> m_minimal
   i_show_diagnostics --> m_minimal
   i_unattached_diagnostics --> m_minimal
@@ -117,15 +112,14 @@ flowchart LR
   i_select_directory --> m_minimal
   i_errors_to_stderr --> m_minimal
   classDef ready stroke-width: 3px
-  class i_record_list,i_show_diagnostics,i_command_line_launch,i_select_directory,i_errors_to_stderr,i_python_with_tk,i_responsive_while_loading ready
+  class i_record_details,i_show_diagnostics,i_command_line_launch,i_select_directory,i_errors_to_stderr,i_python_with_tk,i_search,i_responsive_while_loading ready
   classDef later stroke-dasharray: 5 5
   class i_supported_platforms_plain_linux later
 ```
 
-### Now (9)
+### Now (8)
 
-18. [Implement and test Record_List](items/record-list.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Record_List` passes in CI<br>  **Due for:** Minimal release: every Must requirement implemented and tested (2026-12-16)<br>  **Depends on:** [Implement and test Use_TRLC_API](archive/use-trlc-api.md) (shipped), [Implement and test Tkinter_GUI](archive/tkinter-gui.md) (shipped)
-19. [Implement and test Record_Details](items/record-details.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Record_Details` passes in CI<br>  **Due for:** Minimal release: every Must requirement implemented and tested (2026-12-16)<br>  **Depends on:** [Implement and test Record_List](items/record-list.md)
+19. [Implement and test Record_Details](items/record-details.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Record_Details` passes in CI<br>  **Due for:** Minimal release: every Must requirement implemented and tested (2026-12-16)<br>  **Depends on:** [Implement and test Record_List](archive/record-list.md) (shipped)
 20. [Implement and test Show_Diagnostics](items/show-diagnostics.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Show_Diagnostics` passes in CI<br>  **Due for:** Minimal release: every Must requirement implemented and tested (2026-12-16)<br>  **Depends on:** [Implement and test Use_TRLC_API](archive/use-trlc-api.md) (shipped), [Implement and test Tkinter_GUI](archive/tkinter-gui.md) (shipped)
 21. [Implement and test Unattached_Diagnostics](items/unattached-diagnostics.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Unattached_Diagnostics` passes in CI<br>  **Due for:** Minimal release: every Must requirement implemented and tested (2026-12-16)<br>  **Depends on:** [Implement and test Show_Diagnostics](items/show-diagnostics.md)
 22. [Implement and test Checks_Not_Run](items/checks-not-run.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Checks_Not_Run` passes in CI<br>  **Due for:** Minimal release: every Must requirement implemented and tested (2026-12-16)<br>  **Depends on:** [Implement and test Show_Diagnostics](items/show-diagnostics.md)
@@ -139,7 +133,7 @@ flowchart LR
 1. [Implement and test Python_With_Tk](items/python-with-tk.md) — filed 2026-12-14<br>  **Gate:** the review is recorded in the requirement's `verified_without_test` field, unless a static test traced to it covers the review<br>  **Depends on:** [Implement and test Python_Project](archive/python-project.md) (shipped)
 2. [Implement and test Command_Line_Options](items/command-line-options.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Command_Line_Options` passes in CI<br>  **Depends on:** [Implement and test Command_Line_Launch](items/command-line-launch.md)
 3. [Implement and test Directory_Argument](items/directory-argument.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Directory_Argument` passes in CI<br>  **Depends on:** [Implement and test Command_Line_Launch](items/command-line-launch.md)
-4. [Implement and test Search](items/search.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Search` passes in CI<br>  **Depends on:** [Implement and test Record_List](items/record-list.md)
+4. [Implement and test Search](items/search.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Search` passes in CI<br>  **Depends on:** [Implement and test Record_List](archive/record-list.md) (shipped)
 5. [Implement and test Reload](items/reload.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Reload` passes in CI<br>  **Depends on:** [Implement and test Select_Directory](items/select-directory.md)
 6. [Implement and test Responsive_While_Loading](items/responsive-while-loading.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Responsive_While_Loading` passes in CI<br>  **Depends on:** [Implement and test Use_TRLC_API](archive/use-trlc-api.md) (shipped), [Implement and test Tkinter_GUI](archive/tkinter-gui.md) (shipped)
 7. [Implement and test Latest_Load_Wins](items/latest-load-wins.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Latest_Load_Wins` passes in CI<br>  **Depends on:** [Implement and test Responsive_While_Loading](items/responsive-while-loading.md)
@@ -147,7 +141,7 @@ flowchart LR
 9. [Implement and test Keep_State_On_Reload](items/keep-state-on-reload.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Keep_State_On_Reload` passes in CI<br>  **Depends on:** [Implement and test Reload](items/reload.md), [Implement and test Search](items/search.md)
 10. [Implement and test Fresh_State_On_Open](items/fresh-state-on-open.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Fresh_State_On_Open` passes in CI<br>  **Depends on:** [Implement and test Select_Directory](items/select-directory.md), [Implement and test Search](items/search.md)
 11. [Implement and test Record_Checks_Stopped](items/record-checks-stopped.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Record_Checks_Stopped` passes in CI<br>  **Depends on:** [Implement and test Show_Diagnostics](items/show-diagnostics.md)
-12. [Implement and test Diagnostic_Counts_In_List](items/diagnostic-counts-in-list.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Diagnostic_Counts_In_List` passes in CI<br>  **Depends on:** [Implement and test Record_List](items/record-list.md), [Implement and test Show_Diagnostics](items/show-diagnostics.md)
+12. [Implement and test Diagnostic_Counts_In_List](items/diagnostic-counts-in-list.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Diagnostic_Counts_In_List` passes in CI<br>  **Depends on:** [Implement and test Record_List](archive/record-list.md) (shipped), [Implement and test Show_Diagnostics](items/show-diagnostics.md)
 13. [Implement and test Follow_References](items/follow-references.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Follow_References` passes in CI<br>  **Depends on:** [Implement and test Record_Details](items/record-details.md), [Implement and test Search](items/search.md)
 14. [Implement and test Unresolved_References](items/unresolved-references.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Unresolved_References` passes in CI<br>  **Depends on:** [Implement and test Record_Details](items/record-details.md)
 15. [Implement and test Jump_To_Diagnostic](items/jump-to-diagnostic.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Jump_To_Diagnostic` passes in CI<br>  **Depends on:** [Implement and test Show_Diagnostics](items/show-diagnostics.md), [Implement and test Search](items/search.md)

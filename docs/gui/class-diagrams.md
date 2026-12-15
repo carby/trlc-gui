@@ -222,6 +222,16 @@ classDiagram
         +record: str | None
         +traceback: str | None
     }
+    class PackageNode {
+        <<frozen dataclass>>
+        +name: str
+        +children: tuple[SectionNode | Record]
+    }
+    class SectionNode {
+        <<frozen dataclass>>
+        +name: str
+        +children: tuple[SectionNode | Record]
+    }
     class ChecksStatus {
         <<enumeration>>
         COMPLETE
@@ -253,6 +263,11 @@ classDiagram
     TupleValue "1" *-- "*" Field
     Diagnostic --> DiagnosticKind
     Project --> ChecksStatus
+    Project ..> PackageNode : tree()
+    PackageNode "1" o-- "*" SectionNode
+    PackageNode "1" o-- "*" Record
+    SectionNode "1" o-- "*" SectionNode
+    SectionNode "1" o-- "*" Record
 ```
 
 ### How the model meets the requirements
@@ -407,6 +422,23 @@ classDiagram
   same project when `App` compares directories (`Fresh_State_On_Open`,
   `Keep_State_On_Reload`). Found in the first architecture review.
 
+**The record list**
+- **`Project.tree()`** groups every record by package, then by its
+  sections, nested as they are nested in the files (`Record_List`).
+  Packages are sorted by name. Inside a package, records and sections come
+  in the order they first appear, by file and then line, so the tree reads
+  like the files. Files are compared by their path parts, so the files of
+  one directory stay together. A section that several files add to is one node; the
+  same section name under another parent or package is another node. The
+  nodes are frozen like the rest of the snapshot.
+- **`RecordTree.show()`** inserts that tree into a `ttk.Treeview`, with
+  every package and section open, so every record is in view. For now it
+  takes only the project: the `records` filter in the diagram comes with
+  `Search`. A record's
+  row has its `fqn` as item id, which `select(fqn)` uses; package and
+  section rows get Tk's own ids, which never contain a dot, so they can't
+  clash with one.
+
 **Immutability**
 - **`Project` really is immutable.** Collections are tuples or
   `MappingProxyType`, never `list` or `dict`. `counts_by_record` and
@@ -494,7 +526,8 @@ classDiagram
     }
 
     class RecordTree {
-        -tree: ttk.Treeview
+        +frame: ttk.Frame
+        +tree: ttk.Treeview
         +show(project, records)
         +select(fqn) bool
         +selected() str | None
@@ -552,7 +585,8 @@ classDiagram
 ### How the UI meets the requirements
 
 **Structure**
-- **Views only display and report.** Each view wraps one Tk widget. It gets
+- **Views only display and report.** Each view wraps one Tk widget, in a
+  `frame` that `App` lays out, with a scrollbar where one is needed. It gets
   callbacks such as `on_select`, `on_follow` or `on_reload` when it is
   created, and it never calls another view or the loader. `App` alone decides
   what happens, so the sequence diagrams' "TRLC GUI" lifeline is `App` plus

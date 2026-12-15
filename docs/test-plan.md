@@ -293,10 +293,11 @@ how `Read_Only` is checked.
 | `layout` | Nested directories, a `bazel-out` directory, a symlinked directory, unrelated files, a `.trlc.md` file |
 | `parse_errors` | An error in a section header between records, errors at each record range boundary, and a reference to a record declared later in the file, which trlc leaves without a target after a parse error |
 | `unresolved` | A reference to a record that doesn't exist |
+| `sections` | Two packages, records inside and outside sections, a nested section, and a section that two files add to |
 | `model_error` | An error in the `.rsl`, so the checks don't run |
 | `check_results` | A failing warning, error and fatal check, and a check that evaluates to null |
 | `lint_issues` | `.rsl` problems that trlc's linter reports as issues |
-| `empty` | No requirement files at all |
+| `empty` | No requirement files at all: only a `notes.md`, which git needs to keep the directory, and which also shows that other files are ignored |
 
 Generated at test time, not stored: unreadable files and directories, the
 missing directory, and the 5,000-record performance project.

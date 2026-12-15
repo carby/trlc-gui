@@ -1,0 +1,5 @@
+package Notes
+
+type Note {
+  text String
+}

@@ -1,0 +1,21 @@
+package Docs
+
+Item Intro {
+  text = "outside any section"
+}
+
+section "Design" {
+  Item Layers {
+    text = "in Design"
+  }
+
+  section "UI" {
+    Item Views {
+      text = "in Design, UI"
+    }
+  }
+
+  Item Threads {
+    text = "in Design again, after UI"
+  }
+}

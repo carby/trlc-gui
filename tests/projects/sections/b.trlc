@@ -1,0 +1,13 @@
+package Docs
+
+section "Design" {
+  Item Later {
+    text = "in Design, from another file"
+  }
+}
+
+section "Testing" {
+  Item Plan {
+    text = "in Testing"
+  }
+}
