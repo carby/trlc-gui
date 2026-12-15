@@ -966,7 +966,7 @@ classDiagram
 | `Partial_Results` | `ProjectLoader.snapshot`, `ProjectLoader.snapshot_record` |
 | `Keyboard_Navigation`, `Standard_Shortcuts` | Key bindings on `App.root` and `DetailsPane`. ttk widgets give Tab and arrow-key focus. |
 | `Contain_TRLC_Failures` | `ProjectLoader.register`, `ProjectLoader.run_trlc`, `CollectingMessageHandler.ice_loc`, `CollectingMessageHandler.internal_error`, `TrlcInternalError` |
-| `Errors_To_Stderr` | Tkinter's default `report_callback_exception`, `BackgroundLoader.run` |
+| `Errors_To_Stderr` | Tkinter's default `report_callback_exception`, which `App` keeps, `cli.main` (catches nothing unexpected), `BackgroundLoader.run` |
 | `Fatal_Crash_Trace`, `Debug_Option`, `Command_Line_Options` | `cli.main` |
 | `Command_Line_Launch` | `[project.scripts] trlc-gui = "trlc_gui.cli:main"` |
 | `Use_TRLC_API` | `TrackingSourceManager`, `CollectingMessageHandler` |
