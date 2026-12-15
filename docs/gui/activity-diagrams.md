@@ -98,7 +98,7 @@ flowchart TD
     stamp --> create("create TrackingSourceManager(mh)")
     create --> reg
 
-    reg("register_file(next path),<br/>guarded by except BaseException") --> regok{"outcome?"}
+    reg("register_file(next path),<br/>guarded by except<br/>(Exception, SystemExit)") --> regok{"outcome?"}
     regok -->|"[read]"| m1{" "}
     regok -->|"[OSError, or<br/>AssertionError and<br/>the file is gone]"| regerr("ERROR diagnostic<br/>cannot read PATH")
     regok -->|"[any other exception]"| regint("INTERNAL_ERROR diagnostic<br/>with the stack trace,<br/>printed to stderr")
@@ -108,7 +108,7 @@ flowchart TD
     more -->|"[yes]"| reg
     more -->|"[no]"| process
 
-    subgraph guard ["process(), guarded by except BaseException"]
+    subgraph guard ["process(), guarded by except (Exception, SystemExit)"]
         process("parse and resolve,<br/>collecting diagnostics") --> phases{"every phase<br/>succeeded?"}
         phases -->|"[yes]"| checks("perform_checks():<br/>checks_started = True,<br/>check each record with<br/>current_record set")
         checks --> finished("checks_finished = True")

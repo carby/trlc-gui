@@ -5,6 +5,7 @@ trace, and prints that stack trace to standard error (test plan, section
 
 import pytest
 from trlc.errors import Location, TRLC_Error
+from trlc.parser import Parser
 
 from trlc_gui.model import loader
 from trlc_gui.model.loader import ProjectLoader, TrlcInternalError
@@ -14,9 +15,8 @@ LAYOUT_RECORDS = {"Layout.Top", "Layout.B", "Layout.A", "Layout.Deep"}
 MINIMAL_RECORDS = {"Minimal.Parent", "Minimal.Child"}
 
 
-
 def raises(kind, *args):
-    def fail(sm):
+    def fail(sm, *_args, **_kwargs):
         raise kind(*args)
     return fail
 
@@ -133,8 +133,75 @@ def test_every_file_failing_still_ends_the_load(project, monkeypatch):
     assert len(internal_errors(loaded)) == 2
 
 
-def test_trlc_error_recovery_does_not_swallow_an_internal_error():
+@pytest.mark.parametrize("failure", FAILURES)
+def test_a_failure_while_parsing_keeps_the_records_before_it(
+        project, monkeypatch, failure):
     # lobster-trace: TRLC_GUI.Contain_TRLC_Failures
-    # trlc catches TRLC_Error to recover from errors in the files; an
-    # internal error must get past those handlers to the loader's guard.
+    # trlc fails on the second of three records, inside the parser's own
+    # error recovery, which catches TRLC_Error: the first record is kept,
+    # and the failure gets past trlc's handlers to the loader's guard.
+    parse_trlc_entry = Parser.parse_trlc_entry
+    entries = []
+
+    def parse(parser):
+        entries.append(parser)
+        if len(entries) == 2:
+            FAILURES[failure](parser)
+        return parse_trlc_entry(parser)
+
+    monkeypatch.setattr(Parser, "parse_trlc_entry", parse)
+    loaded = ProjectLoader().load(project("check_results"))
+
+    assert set(loaded.records) == {"Checked.Fine"}
+    [error] = loaded.diagnostics
+    assert error.kind == DiagnosticKind.INTERNAL_ERROR
+    assert error.message == MESSAGES[failure]
+    assert error.traceback.rstrip().endswith(RAISED[failure])
+
+
+def test_ice_loc_while_snapshotting_is_reported_once(project, monkeypatch,
+                                                     capsys):
+    # lobster-trace: TRLC_GUI.Contain_TRLC_Failures
+    # Reading a value can make trlc call ice_loc(): the record is left out
+    # (Partial_Results), and trlc's own diagnostic gets the stack trace,
+    # instead of a second "cannot show record" one.
+    mh_of_load = []
+    collecting = loader.CollectingMessageHandler
+
+    def handler():
+        mh_of_load.append(collecting())
+        return mh_of_load[-1]
+
+    def snapshot_record(obj):
+        mh_of_load[0].ice_loc(obj.location, "cannot evaluate")
+
+    monkeypatch.setattr(loader, "CollectingMessageHandler", handler)
+    monkeypatch.setattr(ProjectLoader, "snapshot_record",
+                        staticmethod(snapshot_record))
+    loaded = ProjectLoader().load(project("minimal"))
+
+    assert loaded.records == {}
+    errors = internal_errors(loaded)
+    assert [(e.message, e.line) for e in errors] == [
+        ("cannot evaluate", 3), ("cannot evaluate", 7)]
+    assert all("TrlcInternalError: cannot evaluate" in e.traceback
+               for e in errors)
+    assert capsys.readouterr().err == "".join(e.traceback for e in errors)
+
+
+def test_an_internal_error_is_not_a_trlc_error():
+    # lobster-trace: TRLC_GUI.Contain_TRLC_Failures
+    # The parsing test above shows it getting past trlc's handlers; this
+    # says why.
     assert not issubclass(TrlcInternalError, TRLC_Error)
+
+
+@pytest.mark.parametrize("where", ["register_file", "process"])
+def test_an_interrupt_is_not_a_failure(project, monkeypatch, where):
+    # lobster-trace: TRLC_GUI.Contain_TRLC_Failures
+    # The guards catch failures only: Ctrl+C on a load that runs on the
+    # main thread still stops it.
+    monkeypatch.setattr(loader.Source_Manager, where,
+                        raises(KeyboardInterrupt))
+    with pytest.raises(KeyboardInterrupt):
+        ProjectLoader().load(project("minimal"))

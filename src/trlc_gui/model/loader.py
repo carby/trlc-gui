@@ -63,7 +63,10 @@ class CollectingMessageHandler(Message_Handler):
 
     def ice_loc(self, location, message):
         # trlc's version emits the message and calls sys.exit(1), which
-        # would end the GUI (Contain_TRLC_Failures).
+        # would end the GUI (Contain_TRLC_Failures). It also counts the
+        # error in self.errors, which only trlc's command-line summary
+        # reads; emit() above doesn't count either. Not fatal: what an
+        # internal error stops is the checks' status (checks-not-run).
         self.diagnostics.append(Diagnostic(
             file=location.file_name,
             line=location.line_no,
@@ -81,21 +84,22 @@ class CollectingMessageHandler(Message_Handler):
             file=str(path), line=None, kind=DiagnosticKind.ERROR,
             message=f"cannot read {path}: {reason}"))
 
-    def internal_error(self, file, error):
-        """Report an exception that escaped trlc as an INTERNAL_ERROR, with
-        its stack trace, also printed to standard error
-        (Contain_TRLC_Failures)."""
+    def internal_error(self, error, file, line=None,
+                       what="internal trlc error"):
+        """Report an unexpected exception as an INTERNAL_ERROR at file and
+        line, saying "WHAT: Type: message", with its stack trace, also
+        printed to standard error (Contain_TRLC_Failures)."""
         trace = "".join(traceback.format_exception(error))
         sys.stderr.write(trace)
         if isinstance(error, TrlcInternalError):
-            # ice_loc() already stored it: add the stack trace to that
-            # diagnostic, so the error appears once, not twice.
+            # ice_loc() already stored it, at trlc's own location: add the
+            # stack trace to that diagnostic, so it appears once, not twice.
             stored = self.diagnostics[error.index]
             self.diagnostics[error.index] = replace(stored, traceback=trace)
             return
         self.diagnostics.append(Diagnostic(
-            file=str(file), line=None, kind=DiagnosticKind.INTERNAL_ERROR,
-            message=f"internal trlc error: {type(error).__name__}: {error}",
+            file=str(file), line=line, kind=DiagnosticKind.INTERNAL_ERROR,
+            message=f"{what}: {type(error).__name__}: {error}",
             traceback=trace,
         ))
 
@@ -126,7 +130,7 @@ class ProjectLoader:
         self.run_trlc(sm, mh, directory)
 
         # Before building the Project: the snapshot adds to the diagnostics.
-        records = self.snapshot(sm.stab, mh.diagnostics)
+        records = self.snapshot(sm.stab, mh)
         return Project(
             directory=directory,
             records=records,
@@ -148,13 +152,13 @@ class ProjectLoader:
                 # trlc asserts the file exists; it vanished after discovery.
                 # Any other failed assert is trlc's own.
                 if path.is_file():
-                    mh.internal_error(path, error)
+                    mh.internal_error(error, path)
                 else:
                     mh.unreadable(path, error)
-            except BaseException as error:
-                # SystemExit and TrlcInternalError included. This runs on
-                # the load thread, which never gets KeyboardInterrupt.
-                mh.internal_error(path, error)
+            except (Exception, SystemExit) as error:
+                # TrlcInternalError from ice_loc() included. Not
+                # KeyboardInterrupt or GeneratorExit: those aren't failures.
+                mh.internal_error(error, path)
 
     @staticmethod
     def run_trlc(sm, mh, directory):
@@ -164,10 +168,10 @@ class ProjectLoader:
             # With error recovery on, process() returns None after any
             # error, but sm.stab still holds everything that was parsed.
             sm.process()
-        except BaseException as error:
-            mh.internal_error(directory, error)
+        except (Exception, SystemExit) as error:
+            mh.internal_error(error, directory)
 
-    def snapshot(self, stab, diagnostics):
+    def snapshot(self, stab, mh):
         """Copy every record trlc parsed, even when process() returned None
         (Partial_Results).
 
@@ -181,22 +185,17 @@ class ProjectLoader:
                 record = self.snapshot_record(obj)
             except Exception as error:
                 # The GUI's own code, or trlc's AST not being what it
-                # expects: a bug, so it is reported, but the rest still
-                # loads. trlc's SystemExit is contain-trlc-failures' to catch.
-                trace = traceback.format_exc()
-                sys.stderr.write(trace)
-                # The broken part may be the name or the location, so
-                # reading them here mustn't fail too.
+                # expects, or trlc's ice_loc() while evaluating: a bug, so
+                # it is reported, but the rest still loads. The broken part
+                # may be the name or the location, so reading them here
+                # mustn't fail too.
                 location = getattr(obj, "location", None)
                 name = getattr(obj, "name", None) or "?"
-                diagnostics.append(Diagnostic(
+                mh.internal_error(
+                    error,
                     file=getattr(location, "file_name", None) or "",
                     line=getattr(location, "line_no", None),
-                    kind=DiagnosticKind.INTERNAL_ERROR,
-                    message=f"cannot show record {name}: "
-                            f"{type(error).__name__}: {error}",
-                    traceback=trace,
-                ))
+                    what=f"cannot show record {name}")
                 continue
             records[record.fqn] = record
         return records
