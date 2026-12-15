@@ -2,11 +2,11 @@
 id = "record-details"
 title = "Implement and test Record_Details"
 bucket = "now"
-rank = 21
+rank = 2
 filed = 2026-12-14
 gate = "a test tagged `# lobster-trace: TRLC_GUI.Record_Details` passes in CI"
 milestone = ["minimal"]
-depends_on = ["record-list"]
+depends_on = ["record-list", "one-window"]
 
 [refs]
 files = ["requirements/gui.trlc"]

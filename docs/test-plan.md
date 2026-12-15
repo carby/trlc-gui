@@ -172,10 +172,13 @@ events that must change nothing:
 - **Jump to a diagnostic:** clears the search if needed. An unattached
   diagnostic leaves the selection alone.
 - **Shortcuts:** each one in `Standard_Shortcuts`, also with Caps Lock on.
-- **One window** (`One_Window`): the record list, details and diagnostics
-  areas are all mapped, with a non-zero size, in `root` itself, both at the
-  default size and with the window at its minimum size, and in every state
-  of state diagram 1. No `Toplevel` is created for them.
+- **One window** (`One_Window`): after `root.update()`, the record list,
+  details and diagnostics areas each have `winfo_ismapped()` true, a size
+  of at least their pane minimum, and `root` as `winfo_toplevel()`; and
+  `root.winfo_children()` holds no `Toplevel`. Checked at the default size,
+  at the window's minimum size with both banners shown, and in the states
+  of state diagrams 1 to 3. Dragging a divider (`sashpos`) to 0 is clamped
+  back to the pane's minimum.
 
 ### 4.4 Errors: fault injection
 

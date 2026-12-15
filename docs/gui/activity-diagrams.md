@@ -53,7 +53,7 @@ flowchart TD
     tkok -->|"[no: TclError,<br/>such as no display]"| nodisplay("print the error to stderr,<br/>without a stack trace")
     nodisplay --> exit1("return 1")
     exit1 --> done1(((" "))):::final
-    tkok -->|"[yes]"| build("build the one window: list, details<br/>and diagnostics side by side,<br/>bind the shortcuts")
+    tkok -->|"[yes]"| build("build the one window: list and<br/>details side by side, diagnostics below;<br/>set its minimum size,<br/>bind the shortcuts")
     build --> watch("start the watcher thread [diagram 6]<br/>and poll_files() [diagram 4]")
     watch --> load("load(directory) [diagram 4]")
     load --> mainloop("Tk main loop:<br/>handle events and timers")
@@ -369,7 +369,9 @@ flowchart TD
   link, moves on from it as usual.
 - **Focus stays where it was.** After Enter on a link, the DetailsPane keeps
   the focus, so the next Tab moves to the first link of the new record
-  (`Keyboard_Navigation`).
+  (`Keyboard_Navigation`). After a jump from a diagnostic, the
+  DiagnosticsPane keeps it, so the arrow keys move through the diagnostics
+  while the details beside them follow (`One_Window`).
 
 ## 6. Watch the files
 

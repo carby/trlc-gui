@@ -2,11 +2,11 @@
 id = "select-directory"
 title = "Implement and test Select_Directory"
 bucket = "now"
-rank = 27
+rank = 8
 filed = 2026-12-14
 gate = "a test tagged `# lobster-trace: TRLC_GUI.Select_Directory` passes in CI; the manual checklist step is written"
 milestone = ["minimal"]
-depends_on = ["tkinter-gui", "discover-files"]
+depends_on = ["tkinter-gui", "discover-files", "one-window"]
 
 [refs]
 files = ["requirements/gui.trlc"]
