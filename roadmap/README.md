@@ -62,6 +62,7 @@ flowchart LR
     i_supported_platforms_plain_linux["1 · Pass the test suite on plain Linux"]
     i_python_3_15["2 · Implement and test Supports_Python_3_15"]
     i_installable_with_default_python["3 · Installable with uv's default Python"]
+    i_packaging_requirements["4 · Write requirements for packaging…"]
   end
   b_next ~~~ b_later
   i_responsive_while_loading --> i_latest_load_wins
@@ -72,7 +73,7 @@ flowchart LR
   classDef ready stroke-width: 3px
   class i_command_line_options,i_directory_argument,i_reload,i_responsive_while_loading,i_fresh_state_on_open,i_record_checks_stopped,i_diagnostic_counts_in_list,i_follow_references,i_unresolved_references,i_keyboard_navigation,i_fatal_crash_trace,i_debug_option ready
   classDef later stroke-dasharray: 5 5
-  class i_supported_platforms_plain_linux,i_python_3_15,i_installable_with_default_python later
+  class i_supported_platforms_plain_linux,i_python_3_15,i_installable_with_default_python,i_packaging_requirements later
 ```
 
 ### Now (0)
@@ -98,11 +99,12 @@ flowchart LR
 18. [Implement and test Fatal_Crash_Trace](items/fatal-crash-trace.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Fatal_Crash_Trace` passes in CI<br>  **Depends on:** [Implement and test Errors_To_Stderr](archive/errors-to-stderr.md) (shipped)
 19. [Implement and test Debug_Option](items/debug-option.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Debug_Option` passes in CI<br>  **Depends on:** [Implement and test Command_Line_Launch](archive/command-line-launch.md) (shipped)
 
-### Later (3)
+### Later (4)
 
 1. [Pass the test suite on plain Linux](items/supported-platforms-plain-linux.md) — filed 2026-12-14<br>  **Blocked on:** a plain Linux machine, or a hosted CI, to run the suite on<br>  **Depends on:** [Implement and verify Continuous_Integration](archive/continuous-integration.md) (shipped)
 2. [Implement and test Supports_Python_3_15](items/python-3-15.md) — filed 2026-12-15<br>  **Blocked on:** trlc installing on CPython 3.15: trlc 4.0.0 declares requires-python <3.15 and pins PyVCG[api]==1.0.12, which pins cvc5==1.3.4, which has no cp315 wheels
 3. [Installable with uv's default Python](items/installable-with-default-python.md) — filed 2026-12-15<br>  **Blocked on:** cvc5 wheels for free-threaded CPython: no cvc5 release has one, and trlc pins cvc5 1.3.4 through PyVCG
+4. [Write requirements for packaging, installation, CI deployment and getting started](items/packaging-requirements.md) — filed 2026-12-15<br>  **Blocked on:** how trlc-gui is distributed: where the package is published, how end users and CI install it, and what install instructions it ships with
 
 <!-- END INDEX -->
 
