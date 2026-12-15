@@ -12,7 +12,7 @@ import tkinter.ttk as ttk
 class SearchBar:
     def __init__(self, parent, on_change):
         self.frame = ttk.Frame(parent)
-        label = ttk.Label(self.frame, text="Search:", underline=0)
+        label = ttk.Label(self.frame, text="Search:")
         label.pack(side="left", padx=(0, 4))
         self.variable = tk.StringVar(self.frame)
         self.entry = ttk.Entry(self.frame, textvariable=self.variable)

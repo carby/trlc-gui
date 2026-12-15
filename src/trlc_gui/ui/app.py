@@ -56,6 +56,7 @@ class App:
         self.requested = None  # the directory last asked for
         self.loading = False
         self.current = None  # the fqn of the record in the details
+        self.listed = None  # (project, the fqns the RecordTree lists)
         self.clamp_job = None
 
         root.title("TRLC GUI")
@@ -242,7 +243,15 @@ class App:
         """
         if self.project is None:
             return
-        matches = {record.fqn for record in self.project.search(text)}
+        matches = frozenset(record.fqn
+                            for record in self.project.search(text))
+        # Typing on while the same records match changes nothing. By
+        # identity: a reload of unchanged files gives an equal Project,
+        # which must still replace the list and its selection.
+        if (self.listed is not None and self.listed[0] is self.project
+                and self.listed[1] == matches):
+            return
+        self.listed = (self.project, matches)
         self.record_tree.show(self.project, matches)
         if self.current is not None:
             self.record_tree.select(self.current)

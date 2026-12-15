@@ -605,7 +605,7 @@ classDiagram
     }
     class SearchBar {
         +frame: ttk.Frame
-        -entry: ttk.Entry
+        +entry: ttk.Entry
         +__init__(parent, on_change)
         +text() str
         +set_text(text)
@@ -836,12 +836,15 @@ classDiagram
   so the list follows each keystroke. Ctrl+F and Escape come with
   `Standard_Shortcuts`.
 - **`Project.search(text)`** casefolds the text and each piece of the
-  record: its name, and its field values piece by piece, as a reference's
+  record: its full name, which holds the short one and finds a name pasted
+  from a reference or a whole package, and its field values piece by piece, as a reference's
   target, each list item and each tuple part. So a search can't match
   across two items, and "null" doesn't find unset fields. `""` finds every
   record.
 - **`App.on_search(text)`** filters the `RecordTree`, and never changes
-  `current`. `swap_in()` goes through it too, so a new project is listed
+  `current`. It rebuilds the tree only when the matches change, so typing
+  on while the same records match costs only the search. `swap_in()` goes
+  through it too, so a new project is listed
   through the search text; Fresh_State_On_Open clears that text for
   another directory. If `current`'s row is still listed, it is selected and scrolled
   into view. Otherwise the `DetailsPane` keeps showing it with no row

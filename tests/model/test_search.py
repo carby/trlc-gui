@@ -23,7 +23,9 @@ def found(project, text):
     ("-1.25", {"Every"}),                    # a number
     ("FALSE", {"Every"}),                    # a Boolean
     ("level.high", {"Every"}),               # an enumeration
-    ("values.other", {"Every", "Derived"}),  # a reference's target
+    ("values.other", {"Every", "Other", "Derived"}),  # a full name
+    ("values.every", {"Every"}),             # pasted from a reference
+    ("VALUES", {"Base", "Every", "Other", "Derived"}),  # a package
     ("why", {"Every"}),                      # a tuple's part
     ("a tuple", {"Derived"}),                # a tuple inside a list
     ("on two lines", {"Other"}),             # a text's second line

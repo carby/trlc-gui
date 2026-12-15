@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from trlc_gui.model.loader import ProjectLoader
+from trlc_gui.model.project import Project
 from trlc_gui.ui.app import (MIN_DETAILS_WIDTH, MIN_DIAGNOSTICS_HEIGHT,
                              MIN_LIST_WIDTH, MIN_ROW_HEIGHT, SASH, App,
                              clamp)
@@ -499,6 +500,7 @@ def test_typing_in_the_search_field_filters_the_list(app, project):
 def test_the_search_field_comes_first_in_the_tab_order(app):
     # lobster-trace: TRLC_GUI.Search
     settle(app.root)
+    assert app.root.tk_focusNext() is app.search.entry
     assert app.search.entry.tk_focusNext() is app.record_tree.tree
 
 
@@ -554,3 +556,59 @@ def test_set_text_clear_and_focus(app, project):
     settle(app.root)
     assert app.root.focus_get() is app.search.entry
     assert app.search.entry.selection_present()
+
+
+def test_clicking_a_row_while_the_record_is_hidden_shows_it(app, project):
+    # lobster-trace: TRLC_GUI.Search
+    # State diagram 3: Hidden -> Selected by selecting a row.
+    app.swap_in(ProjectLoader().load(project("all_value_kinds")))
+    app.show_record("Values.Base")
+    type_search(app, "level.high")
+    app.record_tree.tree.selection_set("Values.Every")
+    settle(app.root)
+    assert details_title(app) == "Values.Every"
+    assert app.record_tree.selected() == "Values.Every"
+
+
+def test_typing_with_nothing_selected_shows_no_details(app, project):
+    # lobster-trace: TRLC_GUI.Search
+    app.swap_in(ProjectLoader().load(project("all_value_kinds")))
+    type_search(app, "level.high")
+    type_search(app, "")
+    assert app.current is None and details_title(app) == ""
+    assert app.record_tree.selected() is None
+
+
+def test_searching_never_shows_the_record_again(app, project, monkeypatch):
+    # lobster-trace: TRLC_GUI.Search
+    # The selection events the rebuild and select() fire end at
+    # show_record()'s first check.
+    app.swap_in(ProjectLoader().load(project("all_value_kinds")))
+    app.show_record("Values.Base")
+    settle(app.root)
+    shown = []
+    monkeypatch.setattr(app.details, "show", lambda *args: shown.append(args))
+    for text in ("level", "level.high", "level.low", ""):
+        type_search(app, text)
+    assert shown == []
+    assert app.record_tree.selected() == "Values.Base"
+
+
+def test_the_same_matches_do_not_rebuild_the_list(app, project,
+                                                  monkeypatch):
+    # lobster-trace: TRLC_GUI.Search
+    app.swap_in(ProjectLoader().load(project("all_value_kinds")))
+    app.search.set_text("level.h")
+    rebuilt = []
+    monkeypatch.setattr(app.record_tree, "show",
+                        lambda *args: rebuilt.append(args))
+    app.search.set_text("level.hi")
+    assert rebuilt == []
+    app.search.set_text("level")
+    assert len(rebuilt) == 1
+    # A reload is listed again, though it is equal to the project shown.
+    reloaded = Project(app.project.directory, app.project.records,
+                       app.project.diagnostics, app.project.stamps)
+    assert reloaded == app.project
+    app.swap_in(reloaded)
+    assert len(rebuilt) == 2

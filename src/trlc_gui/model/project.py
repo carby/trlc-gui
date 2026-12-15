@@ -153,7 +153,7 @@ class Project:
         return tuple(d for d in self.diagnostics if d.record is None)
 
     def search(self, text):
-        """The records whose name or any field value contains text,
+        """The records whose full name or any field value contains text,
         ignoring case (Search); every record for "".
 
         Each piece of a value is searched on its own: a reference by its
@@ -190,9 +190,10 @@ class Project:
 
 
 def record_texts(record):
-    """The texts Project.search() looks in: the record's name, then its
-    field values."""
-    yield record.name
+    """The texts Project.search() looks in: the record's full name, then
+    its field values. The full name holds the short one, and finds the
+    record from a name pasted from a reference, or a whole package."""
+    yield record.fqn
     for field in record.fields:
         yield from value_texts(field.value)
 
