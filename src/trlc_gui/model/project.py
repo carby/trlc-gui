@@ -25,6 +25,13 @@ class DiagnosticKind(enum.Enum):
     INTERNAL_ERROR = "internal error"
 
 
+class ChecksStatus(enum.Enum):
+    """Whether trlc ran the user-defined checks (Checks_Not_Run)."""
+    COMPLETE = "complete"  # every record was checked
+    NOT_RUN = "not run"    # no record was checked
+    STOPPED = "stopped"    # started, but an internal error ended them
+
+
 @dataclass(frozen=True)
 class Diagnostic:
     file: str
@@ -139,6 +146,10 @@ class Project:
     records: Mapping[str, Record]
     diagnostics: tuple[Diagnostic, ...]
     stamps: Mapping[Path, tuple[int, int]]
+    checks: ChecksStatus = ChecksStatus.COMPLETE
+    # The error that kept the checks from running or finishing: one of
+    # diagnostics, or None when they completed.
+    checks_skipped_by: Diagnostic | None = None
 
     def __post_init__(self):
         # Freeze the collections too, whatever the caller passed.

@@ -722,3 +722,30 @@ def test_arrow_keys_through_explanation_rows_keep_the_record(app, tmp_path):
     settle(app.root)
     assert details_title(app) == "P.B"
     assert len(shown) == 1
+
+
+def test_a_project_whose_checks_did_not_run_says_so(app, project):
+    # lobster-trace: TRLC_GUI.Checks_Not_Run
+    # model_error: the banner names the error, above the panes, until a
+    # project whose checks ran.
+    app.swap_in(ProjectLoader().load(project("model_error")))
+    settle(app.root)
+    banner = app.checks_banner
+    assert banner.frame.winfo_ismapped()
+    assert banner.frame.winfo_toplevel() is app.root
+    assert banner.label.cget("text") == (
+        "Checks were not run, because of this error: "
+        "model.rsl:4: unknown symbol Integr")
+    assert banner.frame.winfo_rooty() < app.list_area.winfo_rooty()
+    app.swap_in(ProjectLoader().load(project("minimal")))
+    settle(app.root)
+    assert not banner.frame.winfo_ismapped()
+
+
+def test_all_three_fit_at_the_smallest_size_with_the_checks_banner(
+        app, project):
+    # lobster-trace: TRLC_GUI.One_Window
+    app.swap_in(ProjectLoader().load(project("model_error")))
+    shrink_to_minimum(app)
+    assert app.checks_banner.frame.winfo_ismapped()
+    assert_all_three_visible(app)

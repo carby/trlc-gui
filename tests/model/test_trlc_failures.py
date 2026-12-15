@@ -4,6 +4,7 @@ trace, and prints that stack trace to standard error (test plan, section
 4.4: fault injection)."""
 
 import pytest
+from trlc import ast
 from trlc.errors import Location, TRLC_Error
 from trlc.parser import Parser
 
@@ -21,8 +22,10 @@ def raises(kind, *args):
     return fail
 
 
-def ice_loc(sm):
-    sm.mh.ice_loc(Location("model.rsl", 2), "trlc lost its way")
+def ice_loc(target, *args):
+    # On the Source_Manager, or as Record_Object.perform_checks(mh, stab).
+    mh = target.mh if hasattr(target, "mh") else args[0]
+    mh.ice_loc(Location("model.rsl", 2), "trlc lost its way")
 
 
 # What trlc can do instead of returning: report an internal error through
@@ -56,10 +59,11 @@ def internal_errors(project):
 def test_a_failure_while_checking_keeps_what_was_parsed(
         project, monkeypatch, capsys, failure):
     # lobster-trace: TRLC_GUI.Contain_TRLC_Failures
-    # trlc fails in its last phase, the checks, after every record was
-    # parsed: the load returns, with every record, and one internal error.
+    # trlc fails in its last phase, inside a record's checks, after every
+    # record was parsed: the load returns, with every record, and one
+    # internal error.
     directory = project("minimal")
-    monkeypatch.setattr(loader.Source_Manager, "perform_checks",
+    monkeypatch.setattr(ast.Record_Object, "perform_checks",
                         FAILURES[failure])
     loaded = ProjectLoader().load(directory)
 
@@ -76,7 +80,7 @@ def test_a_failure_while_checking_keeps_what_was_parsed(
 
 def test_ice_loc_is_reported_where_trlc_says(project, monkeypatch):
     # lobster-trace: TRLC_GUI.Contain_TRLC_Failures
-    monkeypatch.setattr(loader.Source_Manager, "perform_checks",
+    monkeypatch.setattr(ast.Record_Object, "perform_checks",
                         FAILURES["ice_loc"])
     [error] = ProjectLoader().load(project("minimal")).diagnostics
     assert (error.file, error.line) == ("model.rsl", 2)
@@ -87,7 +91,7 @@ def test_other_failures_are_reported_on_the_directory(project, monkeypatch):
     # lobster-trace: TRLC_GUI.Contain_TRLC_Failures
     # No location comes with them, so they name the project directory.
     directory = project("minimal")
-    monkeypatch.setattr(loader.Source_Manager, "perform_checks",
+    monkeypatch.setattr(ast.Record_Object, "perform_checks",
                         FAILURES["sys.exit"])
     [error] = ProjectLoader().load(directory).diagnostics
     assert (error.file, error.line) == (str(directory), None)

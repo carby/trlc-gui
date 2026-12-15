@@ -143,7 +143,7 @@ flowchart TD
     attach --> status{"checks?"}
     status -->|"[checks_finished]"| complete("checks = COMPLETE")
     status -->|"[started, not finished]"| stopped("checks = STOPPED,<br/>checks_skipped_by =<br/>the internal error")
-    status -->|"[never started]"| notrun("checks = NOT_RUN,<br/>checks_skipped_by =<br/>the first error")
+    status -->|"[never started]"| notrun("checks = NOT_RUN,<br/>checks_skipped_by =<br/>the first error process() reported")
     rooterr --> notrun
     complete --> m5{" "}
     stopped --> m5

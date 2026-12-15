@@ -75,6 +75,8 @@ classDiagram
     class TrackingSourceManager {
         +checks_started: bool
         +checks_finished: bool
+        +process_from: int
+        +process_to: int
         +perform_checks() bool
     }
     class CollectingMessageHandler {
@@ -366,7 +368,17 @@ classDiagram
     - `STOPPED`: the loop started, but an internal error ended it early.
       `checks_skipped_by` is that internal error.
     - `NOT_RUN`: the loop never started. `checks_skipped_by` is the first
-      error collected before that.
+      error `process()` reported.
+
+    Only what `process()` reported can be the cause, so the loader sets
+    `process_from` and `process_to` around it: an error the loader reports
+    itself, such as an unreadable file, doesn't stop trlc's checks. An
+    internal error earlier in `process()` would have ended it before the
+    checks, so for `STOPPED` the first internal error is the checks' own.
+    `checks_status()` in the loader module works this out, and the cause
+    is taken from the attached diagnostics, so it is one of
+    `Project.diagnostics`. A failed `fatal` check raises `TRLC_Error`,
+    which the loop catches: it ends that record's checks only.
   - Every diagnostic from the checks phase knows its record. That includes
     errors whose location points into the `.rsl` file, such as
     `null dereference`, division by zero, or a check anchored to a default
@@ -620,8 +632,9 @@ classDiagram
         +hide()
     }
     class ChecksBanner {
-        -frame: ttk.Frame
-        +show(status, cause)
+        +frame: ttk.Frame
+        +label: ttk.Label
+        +show(status, cause, directory)
         +hide()
     }
     class StatusBar {
@@ -833,6 +846,15 @@ classDiagram
   It selects the row when the search lists it. A hidden record with
   `clear_search` clears the search, whose trace lists every record again,
   and then selects it; without, no row is selected.
+- **`ChecksBanner`**, in `ui/banners.py`, is a `ttk.Label` in a frame
+  packed into `banners` only while the checks didn't complete
+  (`Checks_Not_Run`). It says "Checks were not run" or "Not all checks
+  were run", then "because of this error:" and the cause as the
+  diagnostics list it: file relative to the project, line, and message on
+  one line. Its colours are fixed, a dark text on light yellow, so it
+  stands out in every theme. It is built with a line of text, so
+  `update_minsize()` counts it before it is first shown. `swap_in()` shows
+  or hides it.
 - **`SearchBar`** is a labelled `ttk.Entry` at the top of `search_area`,
   first in the tab order. A trace on its `StringVar` calls
   `on_change(text)` on every change, typed, pasted or from `set_text()`,
