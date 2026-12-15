@@ -4,21 +4,21 @@ sections 4.2 and 4.4)."""
 
 import pytest
 
-from test_loader import reported, trlc_command_line
 from trlc_gui.model.loader import ProjectLoader
 from trlc_gui.model.project import DiagnosticKind
 
 # Each of these makes trlc report errors in a different phase: a model
 # (.rsl) error, requirement (.trlc) parse errors, failed checks.
 PROJECTS_WITH_ERRORS = {
-    "model_errors": {"Modelled.One"},
+    "model_error": {"Modelled.One"},
     "parse_errors": {"Broken.Good", "Broken.Bad", "Broken.Missing"},
     "check_results": {"Checked.Fine", "Checked.Negative", "Checked.Large"},
 }
 
 
 @pytest.mark.parametrize("name", PROJECTS_WITH_ERRORS)
-def test_errors_still_give_the_diagnostics_and_the_records(project, name):
+def test_errors_still_give_the_diagnostics_and_the_records(
+        project, reported, trlc_command_line, name):
     # lobster-trace: TRLC_GUI.Partial_Results
     directory = project(name)
     loaded = ProjectLoader().load(directory)
@@ -30,8 +30,8 @@ def test_errors_still_give_the_diagnostics_and_the_records(project, name):
     assert set(loaded.records) == PROJECTS_WITH_ERRORS[name]
 
 
-def test_a_record_that_cannot_be_copied_is_left_out(project, monkeypatch,
-                                                    capsys):
+def test_a_record_that_cannot_be_copied_is_left_out(
+        project, monkeypatch, capsys, reported, trlc_command_line):
     # lobster-trace: TRLC_GUI.Partial_Results
     # Fault injection (test plan 4.4): one record's snapshot fails. That
     # record is missing, an INTERNAL_ERROR says why, and the rest loads.
@@ -53,7 +53,7 @@ def test_a_record_that_cannot_be_copied_is_left_out(project, monkeypatch,
     assert reported(loaded)[:-1] == trlc_command_line(directory)
     assert internal.kind == DiagnosticKind.INTERNAL_ERROR
     assert internal.file == str(directory / "items.trlc")
-    assert internal.line == 7
+    assert internal.line == 7  # `Item Negative {` in items.trlc
     assert internal.message == ("cannot show record Negative: "
                                 "ValueError: unexpected value")
     assert internal.record is None
@@ -65,8 +65,8 @@ def test_a_record_that_cannot_be_copied_is_left_out(project, monkeypatch,
     assert err == internal.traceback
 
 
-def test_every_record_failing_still_gives_the_diagnostics(project,
-                                                          monkeypatch):
+def test_every_record_failing_still_gives_the_diagnostics(
+        project, monkeypatch, reported, trlc_command_line):
     # lobster-trace: TRLC_GUI.Partial_Results
     directory = project("parse_errors")
 
@@ -82,3 +82,26 @@ def test_every_record_failing_still_gives_the_diagnostics(project,
     assert reported(loaded)[:-3] == trlc_command_line(directory)
     assert [d.kind for d in loaded.diagnostics][-3:] \
         == [DiagnosticKind.INTERNAL_ERROR] * 3
+
+
+def test_a_broken_name_and_location_still_give_a_diagnostic(project,
+                                                            monkeypatch):
+    # lobster-trace: TRLC_GUI.Partial_Results
+    # The part of trlc's AST that is broken may be what the error report
+    # reads: the load still finishes, with the internal error unplaced.
+    directory = project("minimal")
+
+    def failing(obj):
+        del obj.name
+        del obj.location
+        raise AttributeError("location")
+
+    monkeypatch.setattr(ProjectLoader, "snapshot_record",
+                        staticmethod(failing))
+    loaded = ProjectLoader().load(directory)
+
+    assert loaded.records == {}
+    assert [(d.kind, d.file, d.line, d.message)
+            for d in loaded.diagnostics] == [
+        (DiagnosticKind.INTERNAL_ERROR, "", None,
+         "cannot show record ?: AttributeError: location")] * 2

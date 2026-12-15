@@ -94,9 +94,11 @@ class ProjectLoader:
         # but sm.stab still holds everything that was parsed.
         sm.process()
 
+        # Before building the Project: the snapshot adds to the diagnostics.
+        records = self.snapshot(sm.stab, mh.diagnostics)
         return Project(
             directory=directory,
-            records=self.snapshot(sm.stab, mh.diagnostics),
+            records=records,
             diagnostics=mh.diagnostics,
             stamps=stamps,
         )
@@ -118,12 +120,16 @@ class ProjectLoader:
                 # expects: a bug, so it is reported, but the rest still
                 # loads. trlc's SystemExit is contain-trlc-failures' to catch.
                 trace = traceback.format_exc()
-                print(trace, file=sys.stderr, end="")
+                sys.stderr.write(trace)
+                # The broken part may be the name or the location, so
+                # reading them here mustn't fail too.
+                location = getattr(obj, "location", None)
+                name = getattr(obj, "name", None) or "?"
                 diagnostics.append(Diagnostic(
-                    file=obj.location.file_name,
-                    line=obj.location.line_no,
+                    file=getattr(location, "file_name", None) or "",
+                    line=getattr(location, "line_no", None),
                     kind=DiagnosticKind.INTERNAL_ERROR,
-                    message=f"cannot show record {obj.name}: "
+                    message=f"cannot show record {name}: "
                             f"{type(error).__name__}: {error}",
                     traceback=trace,
                 ))

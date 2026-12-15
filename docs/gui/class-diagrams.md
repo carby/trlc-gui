@@ -362,7 +362,8 @@ classDiagram
 - **`ProjectLoader.snapshot()`** copies `sm.stab` into `Record` objects even
   when `process()` returned `None` (`Partial_Results`). Each record is copied
   by `snapshot_record()`, inside its own guard. A record that fails becomes
-  an `INTERNAL_ERROR` diagnostic at the record's location, with its
+  an `INTERNAL_ERROR` diagnostic at the record's location, read so that a
+  broken name or location can't fail the guard itself, with its
   `traceback`, also printed to stderr. The rest of the project is still
   shown. The guard catches `Exception`: this is the GUI's own code, and a
   `SystemExit` from trlc is `Contain_TRLC_Failures`' to catch.
