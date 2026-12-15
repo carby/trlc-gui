@@ -24,6 +24,6 @@ Blocked in trlc, checked on 2026-12-15 with CPython 3.15.0b1:
 
 Unblocked when a trlc 4.x release installs on 3.15 (its own bound raised, and a cvc5 with 3.15 wheels allowed). This is one of the GUI's needs to collect for the upstream trlc proposal.
 
-Not implemented yet. Verification method from the test plan, section 5: Test. Level: System (the installability test, and the test suite, on CPython 3.15).
+Not implemented yet. Not in the test plan until this item is unblocked: adding its row to section 5 (likely Test, at System level: the installability test and the test suite on CPython 3.15) is part of the work then.
 
 Done when the implementation is merged and a test tagged `# lobster-trace: TRLC_GUI.Supports_Python_3_15` passes in CI.
