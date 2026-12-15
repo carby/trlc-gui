@@ -512,6 +512,7 @@ classDiagram
         -current: str | None
         -stale: bool
         +__init__(root, loader, watcher)
+        +update_minsize()
         -clamp_panes()
         +run(directory)
         +load(directory)
@@ -611,13 +612,17 @@ classDiagram
     for the details, 150 high for the row they share, and 100 high for the
     diagnostics. `ttk.PanedWindow` has no per-pane minimum, unlike
     `tk.PanedWindow`, and gives space by weight only when growing. So
-    `App.clamp_panes()`, bound to `<ButtonRelease-1>` and `<Configure>` on
-    both paned windows, moves any divider (`sashpos`) that leaves a pane
-    below its minimum back to it.
-  - **`root.minsize`** is set once the window is built: the pane minimums,
-    plus the dividers, the search bar, both banners shown and the status
-    bar, each at its requested size. So at the smallest size the window
-    allows, all three areas still fit, even while both banners show.
+    `App.clamp_panes()` moves any divider (`sashpos`) that leaves a pane
+    below its minimum back to it. It is bound to `<ButtonRelease-1>` on
+    both paned windows, and runs once Tk is idle after their
+    `<Configure>`: a divider moved during `<Configure>` itself is placed,
+    but the panes keep their old sizes and overlap.
+  - **`root.minsize`** is set by `App.update_minsize()` once the window is
+    built: the pane minimums, plus the dividers, the search bar, the
+    banners and the status bar, each at its requested size. The banner
+    items call it again with both banners built, so at the smallest size
+    the window allows, all three areas still fit, even while both banners
+    show. Until a view's item lands, its area is an empty frame.
   - **Tab order** follows creation order, as it does for ttk widgets:
     `SearchBar`, `RecordTree`, `DetailsPane`, `DiagnosticsPane`, then the
     Reload button while the `StaleBanner` shows (`Keyboard_Navigation`).
