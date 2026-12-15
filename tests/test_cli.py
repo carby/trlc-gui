@@ -35,3 +35,11 @@ def test_without_a_display_says_so_and_returns_1(monkeypatch, capsys):
     out, err = capsys.readouterr()
     assert (out, err) == ("", "trlc-gui: cannot open a window:"
                               " no display name\n")
+
+
+def test_returns_the_status_of_help_and_of_bad_arguments(capsys):
+    # lobster-trace: TRLC_GUI.Command_Line_Launch
+    assert cli.main(["--help"]) == 0
+    assert capsys.readouterr().out.startswith("usage: trlc-gui")
+    assert cli.main(["--no-such-option"]) == 2
+    assert "unrecognized arguments" in capsys.readouterr().err

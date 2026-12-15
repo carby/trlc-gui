@@ -215,10 +215,12 @@ doesn't stop reading.
   `trlc-gui` by name from another directory, with only that tool
   directory and the system's directories on the `PATH`: `--help` prints
   the usage, and with no display it says so and exits 1. The tool's own
-  Python imports the whole application. Dependencies come from uv's cache
-  (`--offline`), and the interpreter is the one running the tests: uv's
-  default can be a free-threaded build, for which trlc's `cvc5` has no
-  wheels. `--version` joins these when `Command_Line_Options` lands.
+  Python imports the whole application. Dependencies are held to
+  `uv.lock`'s versions (`uv export` as constraints); a tool install
+  resolves from the index, so it can need the network when uv's cache
+  lacks the index pages, which `uv sync` alone doesn't fill. The
+  interpreter is the one running the tests: uv's default can be a
+  free-threaded build, for which trlc's `cvc5` has no wheels. `--version` joins these when `Command_Line_Options` lands.
 
 ### 4.6 Non-functional tests
 

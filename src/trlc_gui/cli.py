@@ -15,7 +15,12 @@ import sys
 def main(argv=None):
     """Run trlc-gui with argv, or the command line's arguments; return the
     exit status."""
-    parse_args(sys.argv[1:] if argv is None else argv)
+    try:
+        parse_args(sys.argv[1:] if argv is None else argv)
+    except SystemExit as stop:
+        # argparse's --help (0) and bad arguments (2): returned, as
+        # activity diagram 1 has it, so main() always returns the status.
+        return stop.code
 
     import tkinter
     try:
