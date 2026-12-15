@@ -12,11 +12,12 @@ append-only. See [`README.md`](README.md).
 
 ### Milestones (1)
 
-- **Minimal release: every Must requirement implemented and tested** — 2026-12-16: 20 shipped, 1 declined
+- **Minimal release: every Must requirement implemented and tested** — 2026-12-16: 21 shipped, 1 declined
 
-### 2026-12 (21)
+### 2026-12 (22)
 
 - **declined** [Build App, the main window that shows a loaded project](archive/app-window.md) — closed 2026-12-15 — for Minimal release: every Must requirement implemented and tested (2026-12-16) — superseded by [Implement and test One_Window](archive/one-window.md)
+- **shipped** [Implement and test Command_Line_Launch](archive/command-line-launch.md) — closed 2026-12-15 as `branch command-line-launch` — for Minimal release: every Must requirement implemented and tested (2026-12-16)
 - **shipped** [Implement and test Contain_TRLC_Failures](archive/contain-trlc-failures.md) — closed 2026-12-15 as `branch contain-trlc-failures` — for Minimal release: every Must requirement implemented and tested (2026-12-16)
 - **shipped** [Implement and test One_Window](archive/one-window.md) — closed 2026-12-15 as `branch one-window-app` — for Minimal release: every Must requirement implemented and tested (2026-12-16)
 - **shipped** [Implement and test Partial_Results](archive/partial-results.md) — closed 2026-12-15 as `branch partial-results` — for Minimal release: every Must requirement implemented and tested (2026-12-16)
