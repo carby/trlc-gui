@@ -41,7 +41,6 @@ work is done. **Close it in the same branch as the code**, so it moves to
 ```mermaid
 flowchart LR
   subgraph b_next ["Next"]
-    i_python_with_tk["1 · Implement and test Python_With_Tk"]
     i_command_line_options["2 · Implement and test Command_Line_Options"]
     i_directory_argument["3 · Implement and test Directory_Argument"]
     i_reload["5 · Implement and test Reload"]
@@ -71,7 +70,7 @@ flowchart LR
   i_reload --> i_standard_shortcuts
   i_follow_references --> i_standard_shortcuts
   classDef ready stroke-width: 3px
-  class i_python_with_tk,i_command_line_options,i_directory_argument,i_reload,i_responsive_while_loading,i_fresh_state_on_open,i_record_checks_stopped,i_diagnostic_counts_in_list,i_follow_references,i_unresolved_references,i_keyboard_navigation,i_fatal_crash_trace,i_debug_option ready
+  class i_command_line_options,i_directory_argument,i_reload,i_responsive_while_loading,i_fresh_state_on_open,i_record_checks_stopped,i_diagnostic_counts_in_list,i_follow_references,i_unresolved_references,i_keyboard_navigation,i_fatal_crash_trace,i_debug_option ready
   classDef later stroke-dasharray: 5 5
   class i_supported_platforms_plain_linux,i_python_3_15,i_installable_with_default_python later
 ```
@@ -80,9 +79,8 @@ flowchart LR
 
 *Empty.*
 
-### Next (17)
+### Next (16)
 
-1. [Implement and test Python_With_Tk](items/python-with-tk.md) — filed 2026-12-14<br>  **Gate:** the review is recorded in the requirement's `verified_without_test` field, unless a static test traced to it covers the review<br>  **Depends on:** [Implement and test Python_Project](archive/python-project.md) (shipped)
 2. [Implement and test Command_Line_Options](items/command-line-options.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Command_Line_Options` passes in CI<br>  **Depends on:** [Implement and test Command_Line_Launch](archive/command-line-launch.md) (shipped)
 3. [Implement and test Directory_Argument](items/directory-argument.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Directory_Argument` passes in CI<br>  **Depends on:** [Implement and test Command_Line_Launch](archive/command-line-launch.md) (shipped)
 5. [Implement and test Reload](items/reload.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Reload` passes in CI<br>  **Depends on:** [Implement and test Select_Directory](archive/select-directory.md) (shipped)
