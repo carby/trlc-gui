@@ -531,6 +531,8 @@ classDiagram
         -record_tree: RecordTree
         -details: DetailsPane
         -diagnostics: DiagnosticsPane
+        -file_menu: tk.Menu
+        -loading: bool (until responsive-while-loading)
         -loader: BackgroundLoader
         -watcher: FileWatcher
         -project: Project | None
@@ -720,6 +722,22 @@ classDiagram
   - `tk busy hold` on the root puts a watch cursor over every widget,
     those with their own cursor included, and holds clicks; `tk busy
     forget` releases it even when the load raises.
+  - `update()` can run other handlers, such as a second Ctrl+O pressed
+    during the load, so `load()` and `choose_directory()` do nothing while
+    `loading` is set: a load asked for during a load is ignored. This is
+    the opposite of state diagram 1, where the newer load wins
+    (`Latest_Load_Wins`); responsive-while-loading removes the flag, and
+    `loader.busy()` and the generation numbers take over.
+- **`App.choose_directory()`** asks with `tkinter.filedialog.askdirectory`
+  over the window (`parent=root`, `mustexist=True`), starting at the shown
+  project's directory, or `requested` before the first project, and loads
+  the answer; cancelling (`""`, or `()` from some Tk versions) changes
+  nothing (`Select_Directory`). The dialog is the one window besides the
+  main one (`One_Window`).
+- **The File menu** in the window's menu bar has Open…, which shows Ctrl+O
+  as its accelerator, so the user can find how to choose a directory.
+  Tk's standard menu keys, `Alt+F` and F10, reach it from the keyboard;
+  keyboard-navigation checks them.
 - **`App.load()` and `App.reload()`** never block:
   1. They set `requested`, call `loader.start(directory)` and show
      `StatusBar.show_loading()`. They don't touch the watcher or `stale`:
@@ -815,7 +833,8 @@ classDiagram
 
 **Shortcuts and errors**
 - **`App` binds the shortcuts on `root`** (`Standard_Shortcuts`): `<F5>`,
-  `<Control-o>`, `<Control-f>`, `<Escape>` and `<Control-q>`. The letter
+  `<Control-o>`, `<Control-f>`, `<Escape>` and `<Control-q>`. Ctrl+O comes
+  with `Select_Directory`, the rest with `Standard_Shortcuts`. The letter
   shortcuts are also bound in upper case (`<Control-O>`, `<Control-F>`,
   `<Control-Q>`), so they work with Caps Lock on.
 - **No exception hook is installed.** By default, Tkinter's

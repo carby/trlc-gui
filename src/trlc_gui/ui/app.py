@@ -19,7 +19,10 @@ roadmap item fills: search bar (search), banners
 (responsive-while-loading).
 """
 
+import tkinter as tk
+import tkinter.filedialog
 import tkinter.ttk as ttk
+from pathlib import Path
 
 from trlc_gui.ui.details_pane import DetailsPane
 from trlc_gui.ui.diagnostics_pane import DiagnosticsPane
@@ -51,11 +54,25 @@ class App:
         self.watcher = watcher
         self.project = None
         self.requested = None  # the directory last asked for
+        self.loading = False
         self.current = None  # the fqn of the record in the details
         self.clamp_job = None
 
         root.title("TRLC GUI")
         root.geometry(DEFAULT_SIZE)
+
+        # Select_Directory: File › Open…, and Ctrl+O in either case, so
+        # Caps Lock doesn't stop it. The other shortcuts come with
+        # Standard_Shortcuts.
+        menubar = tk.Menu(root)
+        self.file_menu = tk.Menu(menubar, tearoff=False)
+        self.file_menu.add_command(label="Open…", underline=0,
+                                   accelerator="Ctrl+O",
+                                   command=self.choose_directory)
+        menubar.add_cascade(label="File", underline=0, menu=self.file_menu)
+        root.configure(menu=menubar)
+        for key in ("<Control-o>", "<Control-O>"):
+            root.bind(key, lambda event: self.choose_directory())
 
         # Top and bottom first, so a shrinking window takes its space
         # from the panes, which clamp_panes() then keeps usable.
@@ -161,22 +178,43 @@ class App:
         Until responsive-while-loading, the loader is a ProjectLoader and
         this loads in the UI thread. First it handles what the window
         system has sent, such as a request to draw the window: update()
-        syncs with the X server, so a window just mapped is drawn, not
-        left blank while the load holds the loop. Then `tk busy` puts a
-        watch cursor over every widget, including those with their own
-        cursor, and holds clicks until the project is in. update() can run
-        other handlers, which is safe here only because nothing but run()
-        calls load() yet.
+        syncs with the X server, so a window just mapped, or uncovered by
+        the directory dialog, is drawn, not left blank while the load
+        holds the loop. Then `tk busy` puts a watch cursor over every
+        widget, including those with their own cursor, and holds clicks
+        until the project is in. update() can run other handlers, such as
+        a second Ctrl+O pressed meanwhile, so a load asked for while one
+        runs is ignored. That is interim too: with responsive-while-loading
+        the newer load wins instead (Latest_Load_Wins).
         """
-        self.requested = directory
-        self.root.update()
-        self.root.tk.call("tk", "busy", "hold", self.root)
+        if self.loading:
+            return
+        self.loading = True
         try:
-            self.root.update_idletasks()
-            project = self.loader.load(directory)
+            self.requested = directory
+            self.root.update()
+            self.root.tk.call("tk", "busy", "hold", self.root)
+            try:
+                self.root.update_idletasks()
+                project = self.loader.load(directory)
+            finally:
+                self.root.tk.call("tk", "busy", "forget", self.root)
+            self.swap_in(project)
         finally:
-            self.root.tk.call("tk", "busy", "forget", self.root)
-        self.swap_in(project)
+            self.loading = False
+
+    def choose_directory(self):
+        """Ask the user for a project directory and load it
+        (Select_Directory). Cancelling changes nothing."""
+        if self.loading:
+            return
+        shown = self.project.directory if self.project else self.requested
+        chosen = tkinter.filedialog.askdirectory(
+            parent=self.root, title="Open project directory",
+            initialdir=shown, mustexist=True)
+        # "" when cancelled; some Tk versions give an empty tuple.
+        if chosen:
+            self.load(Path(chosen))
 
     def swap_in(self, project):
         """Show a newly loaded project (Record_List)."""

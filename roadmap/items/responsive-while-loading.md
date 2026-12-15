@@ -20,3 +20,5 @@ Why: Large projects can take seconds to load and check, and the user should be a
 Not implemented yet. Verification method from the test plan, section 5: Test. Level: Non-functional.
 
 Done when the implementation is merged and a test tagged `# lobster-trace: TRLC_GUI.Responsive_While_Loading` passes in CI.
+
+**2026-12-15, from select-directory:** `App.load()` is synchronous until this item, and ignores a load asked for while one runs, through `App.loading`. Remove that flag here: the newer load wins instead (state diagram 1, `Latest_Load_Wins`), through `loader.busy()` and the generation numbers.
