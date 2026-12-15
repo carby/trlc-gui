@@ -1,0 +1,23 @@
++++
+id = "packaging-requirements"
+title = "Write requirements for packaging, installation, CI deployment and getting started"
+bucket = "later"
+rank = 4
+filed = 2026-12-15
+blocked_on = "how trlc-gui is distributed: where the package is published, how end users and CI install it, and what install instructions it ships with"
+
+[refs]
+files = ["requirements/gui.trlc", "docs/gui/package-diagrams.md"]
++++
+
+The requirements cover how the project is built and how the developer runs it, but not how trlc-gui reaches a user. `Python_With_Tk` holds only in the project's own environment: `uv tool install` ignores `[tool.uv]`, and the wheel doesn't carry it. So a plain `uv tool install trlc-gui` on Debian or Ubuntu without python3-tk can get a system Python with no tkinter. The user then sees a stack trace from `import tkinter` in `cli.py` instead of a hint. Found in the architecture review of python-with-tk. `installable-with-default-python` is another case of the same gap: uv's default Python can be a free-threaded build that trlc can't install on.
+
+Why it matters: `Command_Line_Launch` promises a command that starts like any installed program. Today that holds only for someone who knows which uv flags to pass, and nothing written tells them.
+
+The purpose is to write requirements, with their verification in the test plan, for:
+- **Packaging:** what the published package contains and where it is published.
+- **Installation:** which commands are supported, and that they give a Python with tkinter, e.g. `uv tool install --managed-python trlc-gui`.
+- **Deployment in CI:** how a CI job installs and runs trlc-gui, or its checks, on a fresh machine.
+- **End-user guidance:** instructions that get a new user up and running, and a one-line error that names the fix when tkinter is missing.
+
+Done when those requirements are filed in `requirements/`, the test plan says how each is verified, and each requirement that needs work has its own roadmap item. `installable-with-default-python` may be folded into one of them.
