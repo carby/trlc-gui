@@ -21,11 +21,15 @@ class RecordTree:
                                  selectmode="browse")
         self.tree.heading("#0", text="Record")
         self.tree.heading("type", text="Type")
+        # The name column takes the extra width.
+        self.tree.column("type", width=120, stretch=False)
         scrollbar = ttk.Scrollbar(self.frame, orient="vertical",
                                   command=self.tree.yview)
         self.tree.configure(yscrollcommand=scrollbar.set)
-        self.tree.pack(side="left", fill="both", expand=True)
+        # The scrollbar first: when the window shrinks, the packer takes
+        # space from what was packed last.
         scrollbar.pack(side="right", fill="y")
+        self.tree.pack(side="left", fill="both", expand=True)
 
     def show(self, project):
         """Replace the rows with project's records, every group open."""

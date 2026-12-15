@@ -81,7 +81,11 @@ def test_a_project_with_no_requirement_files_shows_no_rows(tk_root,
     assert view.tree.get_children() == ()
 
 
-def test_the_list_is_a_ttk_treeview(tk_root):
-    # lobster-trace: TRLC_GUI.Tkinter_GUI
-    view = RecordTree(tk_root)
+def test_group_rows_can_never_take_a_records_name(tk_root, project):
+    # lobster-trace: TRLC_GUI.Record_List
+    # Tk's own ids, like I001, have no dot, and every fqn has one.
+    view = shown(tk_root, ProjectLoader().load(project("sections")))
     assert isinstance(view.tree, ttk.Treeview)
+    groups = [row for row in every_row(view.tree)
+              if "record" not in view.tree.item(row, "tags")]
+    assert groups and not any("." in row for row in groups)

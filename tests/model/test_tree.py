@@ -53,6 +53,16 @@ def test_follows_file_and_line_not_the_order_records_were_loaded():
     assert outline(tree) == [("A", ["A.First", "A.Second", "A.Third"])]
 
 
+def test_files_are_ordered_by_directory():
+    # lobster-trace: TRLC_GUI.Record_List
+    tree = project_of(
+        record("A.Dashed", "/p/a-b/x.trlc", 1),
+        record("A.Nested", "/p/a/x.trlc", 1),
+        record("A.Top", "/p/a.trlc", 1),
+    ).tree()
+    assert outline(tree) == [("A", ["A.Nested", "A.Dashed", "A.Top"])]
+
+
 def test_a_section_from_several_files_is_one_node():
     # lobster-trace: TRLC_GUI.Record_List
     tree = project_of(

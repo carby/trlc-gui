@@ -108,8 +108,10 @@ class Project:
         node.
         """
         packages = {}
+        # By path parts, so a directory's files stay together: "a/x"
+        # before "a-b/x", which plain string order would reverse.
         for record in sorted(self.records.values(),
-                             key=lambda r: (r.file, r.line)):
+                             key=lambda r: (Path(r.file).parts, r.line)):
             group = packages.setdefault(record.package,
                                         _Group(record.package))
             for name in record.sections:
