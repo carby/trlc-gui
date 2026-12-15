@@ -21,7 +21,7 @@ def pane(tk_root):
 
 def diagnostic_rows(pane):
     tree = pane.tree
-    return [dict(zip(("kind", "file", "line", "category", "message"),
+    return [dict(zip(("kind", "file", "line", "record", "category", "message"),
                      tree.item(row, "values")))
             for row in tree.get_children("")]
 
@@ -85,15 +85,15 @@ def test_several_lines_and_no_line_number(pane):
                    "first\nsecond", explanation="one\ntwo"),
         # A category on a kind other than a lint issue is shown too.
         Diagnostic("/p/c.trlc", 2, DiagnosticKind.WARNING, "odd",
-                   category="some_check"),
+                   category="some_check", record="P.C"),
     ], Path("/p"))
     assert diagnostic_rows(pane) == [
         {"kind": "error", "file": "a.trlc", "line": "",
-         "message": "cannot read", "category": ""},
+         "record": "no record", "message": "cannot read", "category": ""},
         {"kind": "internal error", "file": "/elsewhere/b.rsl", "line": "7",
-         "message": "first second", "category": ""},
+         "record": "no record", "message": "first second", "category": ""},
         {"kind": "warning", "file": "c.trlc", "line": "2",
-         "message": "odd", "category": "some_check"},
+         "record": "P.C", "message": "odd", "category": "some_check"},
     ]
     assert explanations(pane) == [[], ["one", "two"], []]
 
@@ -137,3 +137,14 @@ def test_the_next_project_replaces_the_diagnostics(pane, project):
     pane.show(loaded.diagnostics, loaded.directory)
     pane.show((), loaded.directory)
     assert pane.tree.get_children("") == ()
+
+
+def test_each_diagnostic_shows_its_record_or_no_record(pane, project):
+    # lobster-trace: TRLC_GUI.Unattached_Diagnostics
+    # parse_errors: a section header between records belongs to none.
+    loaded = ProjectLoader().load(project("parse_errors"))
+    pane.show(loaded.diagnostics, loaded.directory)
+    assert [(row["line"], row["record"]) for row in diagnostic_rows(pane)] \
+        == [("9", "Broken.Bad"), ("12", "Broken.Missing"),
+            ("15", "no record"), ("20", "Broken.Wide"),
+            ("25", "Broken.After"), ("30", "Broken.Brace")]

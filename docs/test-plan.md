@@ -136,12 +136,12 @@ inside markup, lists and tuples are kept and resolved.
 | no | – | yes | no | unattached |
 
 **Record ranges** (boundary values): a parse diagnostic on the record's
-first line, its last field value line, the closing brace, the line after
-its last field value, and the line before the record, all from
-`parse_errors`. trlc never reports a parse error on a blank line, so the
-blank line after the record is a made-up `Diagnostic` in the `attach()`
-tests (unattached-diagnostics). A record with no fields. A field
-value from the `.rsl` file, which must not extend the range.
+first line, a line after its last kept value, the closing brace, the blank
+line after it, and a section header between records, from `parse_errors`
+and made-up `Diagnostic`s in the `attach()` tests. Nested braces and a brace
+in a string. Without matching braces (and in a `.trlc.md` file): a record
+with no fields, a list over several lines, and a value from the `.rsl` file,
+which must not extend the range. A record whose lines can't be found.
 
 **Checks status** (decision table): `COMPLETE`, `NOT_RUN` caused by a model
 error, a requirement file error and an unresolved reference, `STOPPED` by

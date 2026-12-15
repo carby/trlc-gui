@@ -12,6 +12,7 @@ from pathlib import Path
 
 from trlc import ast
 from trlc.errors import Kind, Message_Handler, TRLC_Error
+from trlc.lexer import TRLC_Lexer
 from trlc.trlc import Source_Manager
 from trlc.version import BUGS_URL
 
@@ -135,10 +136,11 @@ class ProjectLoader:
 
         # Before building the Project: the snapshot adds to the diagnostics.
         records = self.snapshot(sm.stab, mh)
+        ranges = self.record_ranges(sm.stab, records, mh)
         return Project(
             directory=directory,
             records=records,
-            diagnostics=mh.diagnostics,
+            diagnostics=attach(mh.diagnostics, records, ranges),
             stamps=stamps,
         )
 
@@ -222,6 +224,40 @@ class ProjectLoader:
             fields=tuple(Field(name, ProjectLoader.snapshot_value(value))
                          for name, value in obj.field.items()),
         )
+
+    @staticmethod
+    def record_ranges(stab, records, mh):
+        """Each shown record's file and lines: from its first line to its
+        closing brace, or, where the braces can't be matched, to its last
+        field value in the same file (class diagrams, attach()).
+
+        A record whose lines can't be read has no range, so diagnostics
+        are only attached to it when trlc tagged them; the failure is
+        reported like a failed snapshot.
+        """
+        braces = ClosingBraces()
+        ranges = {}
+        for obj in stab.iter_record_objects():
+            try:
+                fqn = obj.fully_qualified_name()
+            except Exception:
+                continue  # its snapshot failed, and was reported, already
+            if fqn not in records:
+                continue
+            try:
+                file, first = obj.location.file_name, obj.location.line_no
+                last = (braces.closing_line(file, obj.name, first)
+                        or last_value_line(obj, file, first))
+                ranges[fqn] = (file, first, last)
+            except Exception as error:
+                location = getattr(obj, "location", None)
+                mh.internal_error(
+                    error,
+                    file=getattr(location, "file_name", None) or "",
+                    line=getattr(location, "line_no", None),
+                    what=f"cannot find the lines of record "
+                         f"{getattr(obj, 'name', None) or '?'}")
+        return ranges
 
     @staticmethod
     def snapshot_value(expression):
@@ -310,3 +346,113 @@ def resolve(value, records):
     if isinstance(value, TupleValue):
         return replace(value, fields=resolve_fields(value.fields, records))
     return value
+
+
+class ClosingBraces:
+    """Finds the line of a record's closing brace with trlc's own lexer.
+
+    trlc keeps only a record's first line, and drops a field value that
+    fails to parse, so the last value it kept can end before the errors
+    inside the record. Each file is read and lexed once. A .trlc.md file
+    is skipped: its TRLC is inside Markdown, which the lexer can't read.
+    """
+
+    def __init__(self):
+        self.files = {}
+
+    def closing_line(self, file, name, line):
+        """The line of the brace closing the record named name that starts
+        on line, or None if the braces can't be matched."""
+        if file not in self.files:
+            self.files[file] = self.tokens(file)
+        tokens = self.files[file]
+        for index, token in enumerate(tokens):
+            if (token.kind, token.value, token.location.line_no) == (
+                    "IDENTIFIER", name, line):
+                return matching_brace(tokens, index + 1)
+        return None
+
+    @staticmethod
+    def tokens(file):
+        if not file.endswith(".trlc"):
+            return []
+        try:
+            with open(file, encoding="utf-8") as stream:
+                content = stream.read()
+        except (OSError, UnicodeDecodeError):
+            return []
+        # The diagnostics of lexing again were collected already, once:
+        # this handler's are thrown away.
+        lexer = TRLC_Lexer(CollectingMessageHandler(), file, content)
+        tokens = []
+        try:
+            while (token := lexer.token()) is not None:
+                tokens.append(token)
+        except TRLC_Error:
+            pass  # a lexer error: the tokens before it still count
+        return tokens
+
+
+def matching_brace(tokens, start):
+    """The line of the brace closing the one at tokens[start], or None."""
+    if start >= len(tokens) or tokens[start].kind != "C_BRA":
+        return None
+    depth = 0
+    for token in tokens[start:]:
+        if token.kind == "C_BRA":
+            depth += 1
+        elif token.kind == "C_KET":
+            depth -= 1
+            if depth == 0:
+                return token.location.line_no
+    return None
+
+
+def last_value_line(obj, file, first):
+    """The line of the record's last field value in its own file: a value
+    from the .rsl file, such as a frozen one, doesn't count."""
+    last = first
+    for value in obj.field.values():
+        for expression in expressions(value):
+            location = expression.location
+            if location.file_name == file:
+                last = max(last, location.line_no)
+    return last
+
+
+def expressions(value):
+    """value and every expression inside it, so a list spread over several
+    lines ends at its last item."""
+    yield value
+    if isinstance(value, ast.Array_Aggregate):
+        for item in value.value:
+            yield from expressions(item)
+    elif isinstance(value, ast.Tuple_Aggregate):
+        for item in value.value.values():
+            yield from expressions(item)
+
+
+def attach(diagnostics, records, ranges):
+    """Each diagnostic with the record it belongs to, or None (activity
+    diagram 3, Unattached_Diagnostics).
+
+    One that trlc tagged with a record while checking keeps it if that
+    record is in the project. Any other belongs to the record whose lines
+    hold it, in the same file. The rest belong to no record, such as an
+    error between records or in a .rsl file.
+    """
+    by_file = {}
+    for fqn, (file, first, last) in ranges.items():
+        by_file.setdefault(file, []).append((first, last, fqn))
+    attached = []
+    for diagnostic in diagnostics:
+        if diagnostic.record is not None:
+            record = diagnostic.record if diagnostic.record in records \
+                else None
+        else:
+            record = next(
+                (fqn for first, last, fqn in by_file.get(diagnostic.file, ())
+                 if diagnostic.line is not None
+                 and first <= diagnostic.line <= last), None)
+        attached.append(replace(diagnostic, record=record))
+    return tuple(attached)

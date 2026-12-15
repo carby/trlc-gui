@@ -108,7 +108,7 @@ classDiagram
         -snapshot(stab, diagnostics) dict[str, Record]
         -snapshot_record(obj) Record
         -snapshot_value(expression) FieldValue
-        -attach(diagnostics, records)
+        -record_ranges(stab, records, mh)
     }
     ProjectLoader ..> discovery : uses
     ProjectLoader ..> TrackingSourceManager : creates
@@ -369,13 +369,21 @@ classDiagram
   version, so a change in trlc shows up as a failing test.
 
 **Building the snapshot**
-- **`ProjectLoader.attach()`** attaches the remaining, parse-phase
-  diagnostics by file and line. trlc gives a record only its start location,
-  so a record's range is computed:
+- **`attach()`**, in the loader module, attaches the remaining, parse-phase
+  diagnostics by file and line, using the ranges from
+  `ProjectLoader.record_ranges()`. trlc gives a record only its start
+  location, so a record's range is computed:
   - It starts at the record's own line.
-  - It ends at the line of its last field value in the same file. Field
-    values whose location is in another file, such as defaults from the
-    `.rsl` file, are ignored.
+  - It ends at its closing brace, found by `ClosingBraces` with trlc's own
+    `TRLC_Lexer`, once for each file. trlc drops a field value that fails
+    to parse, so the last value it kept can end before the errors inside
+    the record.
+  - Where the braces can't be matched, and in a `.trlc.md` file, it ends at
+    the line of its last field value in the same file, the items of a list
+    or tuple included. Values from another file, such as a frozen value in
+    the `.rsl` file, are ignored.
+  - A record whose lines can't be found is reported as an internal error,
+    and has no range.
 
   A diagnostic in the same file whose line falls in a record's range belongs
   to that record. A check-phase diagnostic tagged with a record that isn't in
@@ -824,8 +832,8 @@ classDiagram
     map a selected row to its parent diagnostic.
   - An internal error's `traceback` isn't shown: it is on stderr
     (`Errors_To_Stderr`), and the explanation says where to report it.
-  - Which record a diagnostic belongs to, and "no record", come with
-    `Unattached_Diagnostics`; selecting a diagnostic with
+  - The record column shows the record a diagnostic belongs to, or "no
+    record" (`Unattached_Diagnostics`). Selecting a diagnostic comes with
     `Jump_To_Diagnostic`.
 - **`App.on_diagnostic_selected()`** calls
   `show_record(diagnostic.record, clear_search=True)` when the diagnostic
@@ -910,11 +918,13 @@ classDiagram
 - **Check-phase diagnostics are tagged with their record** while the checks
   run, instead of being matched by line number afterwards.
 - **Parse-phase diagnostics are matched by range,** from a record's first line
-  to the line of its last field value. A diagnostic outside every range stays
-  unattached rather than being blamed on a nearby record. The rejected
-  alternatives were "until the next record starts", which blames the wrong
-  record, and hooking trlc's parser to find the closing brace, which would
-  copy too much trlc code.
+  to its closing brace. A diagnostic outside every range stays unattached
+  rather than being blamed on a nearby record. The first design ended at the
+  last field value, but trlc drops a value that fails to parse, so 4 of the
+  5 errors in `parse_errors` inside a record were unattached. The braces
+  are found by running trlc's public lexer again, not by hooking its parser,
+  so no trlc code is copied. "Until the next record starts" stays rejected:
+  it blames the wrong record.
 - **File scans run on the watcher's own thread, and compare the disk with
   the project on screen.** The load thread stamps the files right after
   discovery, before reading them, and the stamps travel inside `Project`.
