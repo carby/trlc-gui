@@ -14,14 +14,14 @@ the window allows (One_Window).
     status bar
 
 An area whose view isn't built yet is an empty frame, which that view's
-roadmap item fills: diagnostics (show-diagnostics), search bar (search),
-banners (prompt-reload-on-change, checks-not-run) and status bar
+roadmap item fills: search bar (search), banners (prompt-reload-on-change, checks-not-run) and status bar
 (responsive-while-loading).
 """
 
 import tkinter.ttk as ttk
 
 from trlc_gui.ui.details_pane import DetailsPane
+from trlc_gui.ui.diagnostics_pane import DiagnosticsPane
 from trlc_gui.ui.record_tree import RecordTree
 
 # The smallest each area may get, in pixels. ttk.PanedWindow has no
@@ -83,6 +83,10 @@ class App:
         self.details.frame.pack(fill="both", expand=True)
         self.diagnostics_area = ttk.Frame(self.panes,
                                           height=MIN_DIAGNOSTICS_HEIGHT)
+        # As details_area: the panes share the window by weight.
+        self.diagnostics_area.pack_propagate(False)
+        self.diagnostics = DiagnosticsPane(self.diagnostics_area)
+        self.diagnostics.frame.pack(fill="both", expand=True)
 
         self.columns.add(self.list_area, weight=1)
         self.columns.add(self.details_area, weight=2)
@@ -151,6 +155,7 @@ class App:
         self.current = None
         self.details.clear()
         self.record_tree.show(project)
+        self.diagnostics.show(project.diagnostics, project.directory)
 
     def on_record_selected(self, fqn):
         self.show_record(fqn)

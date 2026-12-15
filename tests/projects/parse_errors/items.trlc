@@ -10,3 +10,20 @@ Item Bad {
 
 Item Missing {
 }
+
+section "Header" junk {
+}
+
+Item Wide {
+  value =
+    "wrong"
+}
+
+Item After {
+  value = 3
+  junk
+}
+
+Item Last {
+  value = 4
+}

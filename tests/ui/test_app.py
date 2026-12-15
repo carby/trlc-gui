@@ -265,3 +265,29 @@ def test_a_new_project_starts_with_no_record_shown(app, project):
     app.swap_in(ProjectLoader().load(directory))
     settle(app.root)
     assert details_title(app) == "" and app.current is None
+
+
+def test_a_loaded_projects_diagnostics_are_shown_in_the_window(app,
+                                                               project):
+    # lobster-trace: TRLC_GUI.Show_Diagnostics
+    directory = project("lint_issues")
+    loaded = ProjectLoader().load(directory)
+    app.swap_in(loaded)
+    settle(app.root)
+    tree = app.diagnostics.tree
+    assert len(tree.get_children("")) == len(loaded.diagnostics) == 4
+    assert tree.winfo_ismapped() and tree.winfo_toplevel() is app.root
+    app.swap_in(ProjectLoader().load(project("minimal")))
+    assert tree.get_children("") == ()
+
+
+def test_the_views_do_not_change_how_the_panes_share_the_window(app,
+                                                                 project):
+    # lobster-trace: TRLC_GUI.One_Window
+    # The areas ask for their minimum, whatever their view asks for, so
+    # the space is shared by the panes' weights alone.
+    app.swap_in(ProjectLoader().load(project("lint_issues")))
+    settle(app.root)
+    assert app.details_area.winfo_reqwidth() == MIN_DETAILS_WIDTH
+    assert app.details_area.winfo_reqheight() == MIN_ROW_HEIGHT
+    assert app.diagnostics_area.winfo_reqheight() == MIN_DIAGNOSTICS_HEIGHT

@@ -530,6 +530,7 @@ classDiagram
         -status_frame: ttk.Frame
         -record_tree: RecordTree
         -details: DetailsPane
+        -diagnostics: DiagnosticsPane
         -loader: BackgroundLoader
         -watcher: FileWatcher
         -project: Project | None
@@ -572,8 +573,9 @@ classDiagram
         -follow_current()
     }
     class DiagnosticsPane {
-        -tree: ttk.Treeview
-        +show(diagnostics)
+        +frame: ttk.Frame
+        +tree: ttk.Treeview
+        +show(diagnostics, directory)
     }
     class SearchBar {
         -entry: ttk.Entry
@@ -660,6 +662,10 @@ classDiagram
     `diagnostics_area` and `status_frame` are the frames each view's
     `frame` is packed into; until a view's item lands, its frame stays
     empty. `list_area` holds the search bar and the `RecordTree`.
+    `details_area` and `diagnostics_area` ask for their minimum size, not
+    their view's (`pack_propagate(False)`), so the panes share the window
+    by weight alone: the diagnostics' Treeview asks for ten rows, which
+    would take 50 pixels from the row above.
   - **First size.** `App` asks for 1000 × 700 pixels once; the user and
     the window manager can change it, but not below `root.minsize`.
   - **Tab order** follows creation order, as it does for ttk widgets:
@@ -740,9 +746,6 @@ classDiagram
     and then each field, on lines of their own, indented under the field;
     a line that wraps keeps its indent (`lmargin2`). A null field reads
     `null`, in italics, so it doesn't rely on colour (`Record_Details`).
-  - `App.details_area` doesn't take its size from the text
-    (`pack_propagate(False)`), so a long record doesn't change how the
-    panes share the window.
   - Each resolved `ReferenceValue`, including those inside `MarkupValue`,
     `ListValue` and `TupleValue`, becomes a text range with a link tag.
     `links` lists them in order.
@@ -770,8 +773,21 @@ classDiagram
   `current`. If `current`'s row is still listed, it is selected and scrolled
   into view. Otherwise the `DetailsPane` keeps showing it with no row
   selected (`Search`). State diagram 3 shows the rule.
-- **`DiagnosticsPane`** shows the `explanation` under a diagnostic's message
-  when there is one (`Show_Diagnostics`).
+- **`DiagnosticsPane`** is a `ttk.Treeview` with one row per diagnostic,
+  in the order trlc reported them, and the columns kind, file (relative to
+  the project's directory), line (empty when there is none), message and
+  lint category (`Show_Diagnostics`).
+  - The `explanation`, where there is one, is under the message: one child
+    row per line, in italics, in the message column, open from the start.
+    A Treeview row shows a single line, so a message's lines are joined.
+  - It shows headings only, with no tree column, so the explanation rows
+    line up under the message rather than indented in a column of their
+    own.
+  - An internal error's `traceback` isn't shown: it is on stderr
+    (`Errors_To_Stderr`), and the explanation says where to report it.
+  - Which record a diagnostic belongs to, and "no record", come with
+    `Unattached_Diagnostics`; selecting a diagnostic with
+    `Jump_To_Diagnostic`.
 - **`App.on_diagnostic_selected()`** calls
   `show_record(diagnostic.record, clear_search=True)` when the diagnostic
   belongs to a record (`Jump_To_Diagnostic`).
