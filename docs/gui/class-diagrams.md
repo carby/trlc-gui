@@ -404,7 +404,26 @@ classDiagram
   | `Array_Aggregate` | `ListValue` |
   | `Tuple_Aggregate` | `TupleValue`, so references inside tuples stay followable |
   | `Null_Literal`, `Implicit_Null`, a missing optional field | `NullValue` |
-  | Integer, decimal (a `Fraction`), Boolean, enumeration, negative numbers (`Unary_Expression`) | `TextValue(expression.to_string())` |
+  | Integer, decimal (a `Fraction`), Boolean, enumeration, plain string, negative numbers (`Unary_Expression`) | `TextValue`, in TRLC's own spelling |
+
+  - **Text in TRLC's spelling.** trlc's `to_string()` writes a decimal as
+    a fraction (`0.5` as `1/2`) and a Boolean as Python does (`False`), so
+    `literal_text()` writes them itself: decimals exactly, in decimal, with
+    at least one digit after the point (`2.0`), and `true` and `false`.
+    Integers are in decimal, so `0x1F` shows as `31`: trlc keeps only the
+    value. Only enumerations use `to_string()` (`Level.High`). A unary
+    expression is its sign (trlc's parser makes only `-` and `+` in a
+    value) and its operand.
+  - **Fields in declaration order.** `Record.fields` follows the record
+    type's components, set or not, inherited ones first; a frozen field
+    has its frozen value. An optional tuple part left out is `NullValue`. A tuple's fields follow
+    `Tuple_Type.iter_components()`: its `value` dict is in name order.
+  - **A markup string is a `MarkupValue`** whether or not it has references
+    in it.
+  - **Any other expression is a bug.** `snapshot_value()` raises
+    `TypeError`, which the record's guard in `snapshot()` reports as an
+    internal error, so a newer trlc with a new kind of value leaves out
+    that record and loads the rest.
 
   After the snapshot, a second pass sets `resolved` on every reference: it
   is `True` exactly when `target_fqn` is in `records`. trlc's own `target`
@@ -510,6 +529,7 @@ classDiagram
         -details_area, diagnostics_area: ttk.Frame
         -status_frame: ttk.Frame
         -record_tree: RecordTree
+        -details: DetailsPane
         -loader: BackgroundLoader
         -watcher: FileWatcher
         -project: Project | None
@@ -536,15 +556,17 @@ classDiagram
     class RecordTree {
         +frame: ttk.Frame
         +tree: ttk.Treeview
+        +__init__(parent, on_select)
         +show(project, records)
         +select(fqn) bool
         +selected() str | None
     }
     class DetailsPane {
+        +frame: ttk.Frame
         -text: tk.Text
         -links: list[tuple[str, str]]
         -current_link: int | None
-        +show(record)
+        +show(record, directory)
         +clear()
         -next_link(step)
         -follow_current()
@@ -705,9 +727,22 @@ classDiagram
   Activity diagram 4 shows these steps.
 
 **References and diagnostics**
-- **`DetailsPane`** is a `tk.Text` that the user can't edit: key bindings that
-  would change the text return `"break"`. The pane still takes focus, so it
-  can be used with the keyboard (`Keyboard_Navigation`).
+- **`DetailsPane`** is a `tk.Text` that the user can't edit: it is
+  disabled, which refuses every edit, pastes included, and is enabled only
+  while `show()` writes it. Tk leaves a disabled widget out of the tab
+  order, so `takefocus` puts it back, and the user can still select and
+  copy text (`Keyboard_Navigation`). This replaces key bindings that return
+  `"break"`, which would have had to list every editing key and virtual
+  event.
+  - It shows the record's full name, then its type, name, and file
+    (relative to the project's directory) and line, then one line per
+    field: name, then value. A list puts each item, and a tuple its type
+    and then each field, on lines of their own, indented under the field;
+    a line that wraps keeps its indent (`lmargin2`). A null field reads
+    `null`, in italics, so it doesn't rely on colour (`Record_Details`).
+  - `App.details_area` doesn't take its size from the text
+    (`pack_propagate(False)`), so a long record doesn't change how the
+    panes share the window.
   - Each resolved `ReferenceValue`, including those inside `MarkupValue`,
     `ListValue` and `TupleValue`, becomes a text range with a link tag.
     `links` lists them in order.
@@ -721,6 +756,9 @@ classDiagram
     on how Tk routes key events to tags.
   - An unresolved reference is plain text, marked "unresolved", and isn't in
     `links` (`Unresolved_References`).
+- **`RecordTree` calls `on_select(fqn)`** when the user selects a record's
+  row, and nothing for a package or section row: the details keep showing
+  the last record.
 - **`App.show_record(fqn, clear_search)`** is the one place that selects a
   record. It is used by a row selection, `on_follow()`,
   `on_diagnostic_selected()` and `swap_in()`. `current` is the record in the

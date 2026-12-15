@@ -1,0 +1,37 @@
+package Values
+
+enum Level {
+  Low
+  High
+}
+
+tuple Link {
+  target Item
+  note   String
+}
+
+tuple Version {
+  major Integer
+  separator @
+  minor optional Integer
+}
+
+type Item {
+  text      Markup_String
+  count     Integer
+  ratio     Decimal
+  flag      Boolean
+  level     Level
+  plain     optional String
+  links     optional Item [0 .. *]
+  names     optional String [0 .. *]
+  link      optional Link
+  version   optional Version
+  parent    optional Item
+  gone      optional String
+}
+
+type Special extends Item {
+  freeze count = 7
+  kinds   optional [Item, Link] [0 .. *]
+}

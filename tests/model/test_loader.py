@@ -1,10 +1,13 @@
 """Integration tests of trlc_gui.model.loader with the real trlc package
 (test plan, section 4.2)."""
 
+from collections.abc import Mapping
+
 import pytest
 
 from trlc_gui.model.loader import ProjectLoader
-from trlc_gui.model.project import DiagnosticKind, Record
+from trlc_gui.model.project import (DiagnosticKind, Field, NullValue, Record,
+                                    ReferenceValue, TextValue)
 
 
 def test_loads_the_records_through_trlc(project):
@@ -13,10 +16,15 @@ def test_loads_the_records_through_trlc(project):
     loaded = ProjectLoader().load(directory)
     file = str(directory / "requirements.trlc")
     assert dict(loaded.records) == {
-        "Minimal.Parent": Record("Minimal.Parent", "Parent", "Requirement",
-                                 "Minimal", (), file, 3),
-        "Minimal.Child": Record("Minimal.Child", "Child", "Requirement",
-                                "Minimal", (), file, 7),
+        "Minimal.Parent": Record(
+            "Minimal.Parent", "Parent", "Requirement", "Minimal", (), file, 3,
+            (Field("description", TextValue("The parent requirement.")),
+             Field("parent", NullValue()))),
+        "Minimal.Child": Record(
+            "Minimal.Child", "Child", "Requirement", "Minimal", (), file, 7,
+            (Field("description", TextValue(
+                "A requirement that refers to its parent.")),
+             Field("parent", ReferenceValue("Minimal.Parent", True)))),
     }
     assert loaded.diagnostics == ()
     assert loaded.directory == directory
@@ -90,7 +98,7 @@ def test_snapshot_holds_no_trlc_objects(project):
         yield value
         if isinstance(value, (str, bytes, int, float, bool, type(None))):
             return
-        if isinstance(value, dict) or hasattr(value, "items"):
+        if isinstance(value, Mapping):
             for key, item in value.items():
                 yield from walk(key)
                 yield from walk(item)
@@ -101,7 +109,7 @@ def test_snapshot_holds_no_trlc_objects(project):
             for name in value.__dataclass_fields__:
                 yield from walk(getattr(value, name))
 
-    for name in ("minimal", *PROJECTS_WITH_DIAGNOSTICS):
+    for name in ("minimal", "all_value_kinds", *PROJECTS_WITH_DIAGNOSTICS):
         loaded = ProjectLoader().load(project(name))
         assert loaded.records and [v for v in walk(loaded)
                                    if type(v).__module__.startswith("trlc.")

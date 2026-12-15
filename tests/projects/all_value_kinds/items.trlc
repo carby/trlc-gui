@@ -1,0 +1,42 @@
+package Values
+
+Item Base {
+  text  = "The base record."
+  count = 0
+  ratio = 0.5
+  flag  = true
+  level = Level.Low
+  names = []
+}
+
+Item Every {
+  text    = "Builds on [[Base]] and [[Values.Other]]."
+  count   = -3
+  ratio   = -1.25
+  flag    = false
+  level   = Level.High
+  plain   = "plain text"
+  links   = [Base, Other]
+  names   = ["a", "b"]
+  link    = (Base, "why")
+  version = 1@2
+  parent  = Base
+}
+
+Item Other {
+  text  = '''Declared after Every.
+             On two lines.'''
+  count = 1
+  ratio = 2.0
+  flag  = true
+  level = Level.Low
+}
+
+Special Derived {
+  text    = "Inherits Item's fields."
+  ratio   = 1.5
+  flag    = true
+  level   = Level.Low
+  version = 3
+  kinds   = [Base, (Other, "a tuple")]
+}

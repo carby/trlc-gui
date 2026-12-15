@@ -5,8 +5,8 @@ it. A reload builds a new Project and never changes the old one, so the UI
 thread can read one without locking.
 
 This holds the part of the class diagrams' snapshot that the items so far
-need; the field values, the checks status and the other queries come with
-the items that use them.
+need; the checks status and the other queries come with the items that use
+them.
 """
 
 import enum
@@ -38,6 +38,53 @@ class Diagnostic:
     traceback: str | None = None
 
 
+class FieldValue:
+    """A field's value, copied out of trlc (Record_Details)."""
+
+
+@dataclass(frozen=True)
+class TextValue(FieldValue):
+    """A number, Boolean, enumeration or plain string, as text."""
+    text: str
+
+
+@dataclass(frozen=True)
+class NullValue(FieldValue):
+    """An optional field with no value."""
+
+
+@dataclass(frozen=True)
+class ReferenceValue(FieldValue):
+    """A reference to a record. resolved is True exactly when the project
+    holds a record named target_fqn."""
+    target_fqn: str
+    resolved: bool = False
+
+
+@dataclass(frozen=True)
+class MarkupValue(FieldValue):
+    """A markup string, with every reference in it, in order."""
+    text: str
+    references: tuple[ReferenceValue, ...]
+
+
+@dataclass(frozen=True)
+class ListValue(FieldValue):
+    items: tuple[FieldValue, ...]
+
+
+@dataclass(frozen=True)
+class TupleValue(FieldValue):
+    type_name: str
+    fields: tuple["Field", ...]
+
+
+@dataclass(frozen=True)
+class Field:
+    name: str
+    value: FieldValue
+
+
 @dataclass(frozen=True)
 class Record:
     fqn: str
@@ -47,6 +94,8 @@ class Record:
     sections: tuple[str, ...]
     file: str
     line: int
+    # Every field of the record's type, in declaration order, set or not.
+    fields: tuple[Field, ...] = ()
 
 
 @dataclass(frozen=True)

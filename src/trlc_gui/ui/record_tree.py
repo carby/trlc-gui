@@ -15,7 +15,10 @@ from trlc_gui.model.project import Record
 class RecordTree:
     """Shows a Project's records as a tree: package, section, record."""
 
-    def __init__(self, parent):
+    def __init__(self, parent, on_select):
+        """on_select(fqn) is called when the user selects a record's row;
+        selecting a package or section row calls nothing."""
+        self.on_select = on_select
         self.frame = ttk.Frame(parent)
         self.tree = ttk.Treeview(self.frame, columns=("type",),
                                  selectmode="browse")
@@ -30,12 +33,20 @@ class RecordTree:
         # space from what was packed last.
         scrollbar.pack(side="right", fill="y")
         self.tree.pack(side="left", fill="both", expand=True)
+        self.tree.bind("<<TreeviewSelect>>", self._selected)
 
     def show(self, project):
         """Replace the rows with project's records, every group open."""
         self.tree.delete(*self.tree.get_children())
         for package in project.tree():
             self._insert("", package, "package")
+
+    def _selected(self, event):
+        # Also fired when show() deletes the selected row, with no row
+        # selected after it.
+        for row in self.tree.selection():
+            if "record" in self.tree.item(row, "tags"):
+                self.on_select(row)
 
     def _insert(self, parent, node, kind):
         row = self.tree.insert(parent, "end", text=node.name, open=True,

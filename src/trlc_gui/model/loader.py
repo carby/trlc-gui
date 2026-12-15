@@ -10,12 +10,16 @@ import traceback
 from dataclasses import replace
 from pathlib import Path
 
+from trlc import ast
 from trlc.errors import Kind, Message_Handler, TRLC_Error
 from trlc.trlc import Source_Manager
 from trlc.version import BUGS_URL
 
 from trlc_gui.model.discovery import discover_files, stamp_files
-from trlc_gui.model.project import Diagnostic, DiagnosticKind, Project, Record
+from trlc_gui.model.project import (Diagnostic, DiagnosticKind, Field,
+                                    ListValue, MarkupValue, NullValue,
+                                    Project, Record, ReferenceValue,
+                                    TextValue, TupleValue)
 
 KINDS = {
     Kind.SYS_ERROR: DiagnosticKind.ERROR,
@@ -198,7 +202,12 @@ class ProjectLoader:
                     what=f"cannot show record {name}")
                 continue
             records[record.fqn] = record
-        return records
+        # trlc's own targets aren't used: when a file fails to parse,
+        # process() stops before resolving references, and a record that
+        # failed above must not be a link (class diagrams, snapshot_value).
+        return {fqn: replace(record, fields=resolve_fields(record.fields,
+                                                           records))
+                for fqn, record in records.items()}
 
     @staticmethod
     def snapshot_record(obj):
@@ -210,4 +219,94 @@ class ProjectLoader:
             sections=tuple(s.name for s in obj.section or ()),
             file=obj.location.file_name,
             line=obj.location.line_no,
+            fields=tuple(Field(name, ProjectLoader.snapshot_value(value))
+                         for name, value in obj.field.items()),
         )
+
+    @staticmethod
+    def snapshot_value(expression):
+        """Copy one field value (class diagrams, the snapshot_value()
+        table). Anything else is a bug, which snapshot() reports as an
+        internal error for this record."""
+        if isinstance(expression, ast.Record_Reference):
+            return ReferenceValue(reference_fqn(expression))
+        if (isinstance(expression, ast.String_Literal)
+                and expression.has_references):
+            return MarkupValue(expression.value, tuple(
+                ReferenceValue(reference_fqn(reference))
+                for reference in expression.references))
+        if isinstance(expression, ast.Array_Aggregate):
+            return ListValue(tuple(ProjectLoader.snapshot_value(item)
+                                   for item in expression.value))
+        if isinstance(expression, ast.Tuple_Aggregate):
+            # value is keyed in name order; the type has declaration order.
+            return TupleValue(expression.typ.name, tuple(
+                Field(component.name, ProjectLoader.snapshot_value(
+                    expression.value[component.name]))
+                for component in expression.typ.iter_components()))
+        if isinstance(expression, (ast.Null_Literal, ast.Implicit_Null)):
+            return NullValue()
+        return TextValue(literal_text(expression))
+
+
+def reference_fqn(reference):
+    """trlc fills in the package even where the source leaves it out."""
+    return reference.package.name + "." + reference.name
+
+
+def literal_text(expression):
+    """A number, Boolean, enumeration or plain string as the source would
+    write it. trlc's to_string() writes decimals as fractions and Booleans
+    in Python's spelling, so only enumerations use it."""
+    if isinstance(expression, ast.Unary_Expression):
+        signs = {ast.Unary_Operator.MINUS: "-", ast.Unary_Operator.PLUS: "+"}
+        return signs[expression.operator] + literal_text(expression.n_operand)
+    if isinstance(expression, ast.Boolean_Literal):
+        return "true" if expression.value else "false"
+    if isinstance(expression, ast.Decimal_Literal):
+        return decimal_text(expression.value)
+    if isinstance(expression, ast.Enumeration_Literal):
+        return expression.to_string()
+    if isinstance(expression, (ast.Integer_Literal, ast.String_Literal)):
+        return str(expression.value)
+    raise TypeError(f"unexpected field value {type(expression).__name__}")
+
+
+def decimal_text(fraction):
+    """A decimal literal's Fraction, exactly, in decimal, with at least one
+    digit after the point, so it reads as a decimal: 5/4 is 1.25, 2 is 2.0.
+    A literal written in decimal always has a denominator of 2s and 5s."""
+    twos = fives = 0
+    rest = fraction.denominator
+    while rest % 2 == 0:
+        rest, twos = rest // 2, twos + 1
+    while rest % 5 == 0:
+        rest, fives = rest // 5, fives + 1
+    if rest != 1:
+        raise ValueError(f"{fraction} has no exact decimal")
+    places = max(twos, fives, 1)
+    digits = str(abs(fraction.numerator) * 10 ** places
+                 // fraction.denominator).rjust(places + 1, "0")
+    whole, point = digits[:-places], digits[-places:].rstrip("0") or "0"
+    return ("-" if fraction < 0 else "") + whole + "." + point
+
+
+def resolve_fields(fields, records):
+    return tuple(replace(field, value=resolve(field.value, records))
+                 for field in fields)
+
+
+def resolve(value, records):
+    """value with every reference in it marked resolved exactly when
+    records holds its target."""
+    if isinstance(value, ReferenceValue):
+        return replace(value, resolved=value.target_fqn in records)
+    if isinstance(value, MarkupValue):
+        return replace(value, references=tuple(
+            resolve(reference, records) for reference in value.references))
+    if isinstance(value, ListValue):
+        return replace(value, items=tuple(resolve(item, records)
+                                          for item in value.items))
+    if isinstance(value, TupleValue):
+        return replace(value, fields=resolve_fields(value.fields, records))
+    return value
