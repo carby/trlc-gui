@@ -60,9 +60,24 @@ def run(installed, *args):
 
 def test_the_command_runs_from_any_directory(installed):
     # lobster-trace: TRLC_GUI.Command_Line_Launch
+    # lobster-trace: TRLC_GUI.Command_Line_Options
+    # run() passes only PATH, so there is no display: exit 0 with nothing
+    # on stderr means --help returned before trying to open a window.
     result = run(installed, "--help")
     assert (result.returncode, result.stderr) == (0, "")
     assert result.stdout.startswith("usage: trlc-gui")
+
+
+def test_the_installed_command_shows_its_versions(installed):
+    # lobster-trace: TRLC_GUI.Command_Line_Options
+    # From the installed package's metadata. run() passes only PATH, so
+    # there is no display: it prints and exits, opening no window.
+    from importlib.metadata import version
+
+    result = run(installed, "--version")
+    assert (result.returncode, result.stderr) == (0, "")
+    assert result.stdout == (f"trlc-gui {version('trlc-gui')}\n"
+                             f"trlc {version('trlc')}\n")
 
 
 def test_the_installed_command_reaches_tkinter(installed):
