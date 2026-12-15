@@ -2,7 +2,7 @@
 id = "checks-not-run"
 title = "Implement and test Checks_Not_Run"
 bucket = "now"
-rank = 22
+rank = 23
 filed = 2026-12-14
 gate = "a test tagged `# lobster-trace: TRLC_GUI.Checks_Not_Run` passes in CI"
 milestone = ["minimal"]
