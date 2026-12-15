@@ -51,7 +51,7 @@ EXPECTED = {
         (DiagnosticKind.CHECK_ERROR, None, None, False),
         (DiagnosticKind.CHECK_WARNING, None, None, False),
     ],
-    "parse_errors": [(DiagnosticKind.ERROR, None, None, True)] * 5,
+    "parse_errors": [(DiagnosticKind.ERROR, None, None, True)] * 6,
     "lint_issues": [
         (DiagnosticKind.WARNING, None,
          "remove this redundant import statement, the package is already"

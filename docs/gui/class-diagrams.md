@@ -775,14 +775,20 @@ classDiagram
   selected (`Search`). State diagram 3 shows the rule.
 - **`DiagnosticsPane`** is a `ttk.Treeview` with one row per diagnostic,
   in the order trlc reported them, and the columns kind, file (relative to
-  the project's directory), line (empty when there is none), message and
-  lint category (`Show_Diagnostics`).
+  the project's directory), line (empty when there is none), lint category
+  and message (`Show_Diagnostics`). The message is last and takes the
+  extra width, so the category stays in view; a horizontal scrollbar
+  reaches the rest of a long message, and every column at the window's
+  smallest size.
   - The `explanation`, where there is one, is under the message: one child
     row per line, in italics, in the message column, open from the start.
     A Treeview row shows a single line, so a message's lines are joined.
   - It shows headings only, with no tree column, so the explanation rows
     line up under the message rather than indented in a column of their
-    own.
+    own. With no tree column nothing shows that a row is closed, so
+    `<<TreeviewClose>>` (Left, or a double-click) opens it again.
+  - An explanation row can be selected too, so `Jump_To_Diagnostic` must
+    map a selected row to its parent diagnostic.
   - An internal error's `traceback` isn't shown: it is on stderr
     (`Errors_To_Stderr`), and the explanation says where to report it.
   - Which record a diagnostic belongs to, and "no record", come with

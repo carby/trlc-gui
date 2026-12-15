@@ -12,7 +12,8 @@ from trlc_gui.model.project import DiagnosticKind
 PROJECTS_WITH_ERRORS = {
     "model_error": {"Modelled.One"},
     "parse_errors": {"Broken.Good", "Broken.Bad", "Broken.Missing",
-                     "Broken.Wide", "Broken.After", "Broken.Last"},
+                     "Broken.Wide", "Broken.After", "Broken.Brace",
+                     "Broken.Last"},
     "check_results": {"Checked.Fine", "Checked.Negative", "Checked.Large"},
 }
 

@@ -21,7 +21,7 @@ def pane(tk_root):
 
 def diagnostic_rows(pane):
     tree = pane.tree
-    return [dict(zip(("kind", "file", "line", "message", "category"),
+    return [dict(zip(("kind", "file", "line", "category", "message"),
                      tree.item(row, "values")))
             for row in tree.get_children("")]
 
@@ -38,8 +38,10 @@ def test_shows_what_the_trlc_command_line_tool_reports(
         pane, project, trlc_command_line, name):
     # lobster-trace: TRLC_GUI.Show_Diagnostics
     # Every error, warning, check result and lint issue, in trlc's order,
-    # with its file, line, message and category; parse_errors has one at
-    # each boundary of a record's lines.
+    # with its file, line, message and category. parse_errors has them on
+    # a record's first line, its last value's line, its closing brace,
+    # the line before a record, one line past a value, and in a section
+    # header between records.
     directory = project(name)
     loaded = ProjectLoader().load(directory)
     pane.show(loaded.diagnostics, loaded.directory)
@@ -81,14 +83,52 @@ def test_several_lines_and_no_line_number(pane):
         Diagnostic("/p/a.trlc", None, DiagnosticKind.ERROR, "cannot read"),
         Diagnostic("/elsewhere/b.rsl", 7, DiagnosticKind.INTERNAL_ERROR,
                    "first\nsecond", explanation="one\ntwo"),
+        # A category on a kind other than a lint issue is shown too.
+        Diagnostic("/p/c.trlc", 2, DiagnosticKind.WARNING, "odd",
+                   category="some_check"),
     ], Path("/p"))
     assert diagnostic_rows(pane) == [
         {"kind": "error", "file": "a.trlc", "line": "",
          "message": "cannot read", "category": ""},
         {"kind": "internal error", "file": "/elsewhere/b.rsl", "line": "7",
          "message": "first second", "category": ""},
+        {"kind": "warning", "file": "c.trlc", "line": "2",
+         "message": "odd", "category": "some_check"},
     ]
-    assert explanations(pane) == [[], ["one", "two"]]
+    assert explanations(pane) == [[], ["one", "two"], []]
+
+
+def test_an_explanation_cannot_be_hidden(tk_root, pane, project):
+    # lobster-trace: TRLC_GUI.Show_Diagnostics
+    # Treeview closes the focused row on Left, with no sign of it here.
+    loaded = ProjectLoader().load(project("lint_issues"))
+    pane.show(loaded.diagnostics, loaded.directory)
+    first, *_ = pane.tree.get_children("")
+    pane.tree.focus(first)
+    pane.tree.focus_force()
+    tk_root.update()
+    pane.tree.event_generate("<Left>")
+    tk_root.update()
+    assert pane.tree.item(first, "open")
+
+
+def test_every_column_can_be_scrolled_to_at_the_smallest_width(tk_root,
+                                                               pane):
+    # lobster-trace: TRLC_GUI.Show_Diagnostics
+    tk_root.geometry("200x150")
+    pane.show([Diagnostic("/p/a.trlc", 1, DiagnosticKind.ISSUE,
+                          "a long message " * 20, category="cat")],
+              Path("/p"))
+    tk_root.update()
+    across, = [child for child in pane.frame.winfo_children()
+               if child.winfo_class() == "TScrollbar"
+               and str(child.cget("orient")) == "horizontal"]
+    assert across.winfo_ismapped()
+    # The scrollbar follows the tree: part of it shown, then the end.
+    assert float(across.get()[1]) < 1
+    pane.tree.xview_moveto(1)
+    tk_root.update()
+    assert float(across.get()[1]) == 1
 
 
 def test_the_next_project_replaces_the_diagnostics(pane, project):

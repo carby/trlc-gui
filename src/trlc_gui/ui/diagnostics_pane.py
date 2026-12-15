@@ -3,14 +3,16 @@ its file, line, message and lint category (Show_Diagnostics).
 
 A ttk.Treeview with one row per diagnostic, in the order trlc reported
 them. trlc's explanation, where there is one, is in rows of its own under
-the message, one per line, since a Treeview row shows a single line.
+the message, one per line, since a Treeview row shows a single line. The
+message is the last column, so the category stays in view when a message
+is long, and a horizontal scrollbar reaches the rest.
 """
 
 import tkinter.font
 import tkinter.ttk as ttk
 from pathlib import Path
 
-COLUMNS = ("kind", "file", "line", "message", "category")
+COLUMNS = ("kind", "file", "line", "category", "message")
 
 
 class DiagnosticsPane:
@@ -24,18 +26,26 @@ class DiagnosticsPane:
                                  show="headings", selectmode="browse")
         widths = {"kind": 90, "file": 160, "line": 50, "category": 150}
         for column in COLUMNS:
-            self.tree.heading(column, text=column.capitalize(), anchor="w")
+            anchor = "e" if column == "line" else "w"
+            self.tree.heading(column, text=column.capitalize(), anchor=anchor)
             # The message column takes the extra width.
             self.tree.column(column, width=widths.get(column, 300),
-                             stretch=column == "message",
-                             anchor="e" if column == "line" else "w")
-        scrollbar = ttk.Scrollbar(self.frame, orient="vertical",
-                                  command=self.tree.yview)
-        self.tree.configure(yscrollcommand=scrollbar.set)
-        # The scrollbar first: when the window shrinks, the packer takes
+                             minwidth=200 if column == "message" else 40,
+                             stretch=column == "message", anchor=anchor)
+        down = ttk.Scrollbar(self.frame, orient="vertical",
+                             command=self.tree.yview)
+        across = ttk.Scrollbar(self.frame, orient="horizontal",
+                               command=self.tree.xview)
+        self.tree.configure(yscrollcommand=down.set,
+                            xscrollcommand=across.set)
+        # The scrollbars first: when the window shrinks, the packer takes
         # space from what was packed last.
-        scrollbar.pack(side="right", fill="y")
+        across.pack(side="bottom", fill="x")
+        down.pack(side="right", fill="y")
         self.tree.pack(side="left", fill="both", expand=True)
+        # Without a tree column there is nothing to show a closed row by,
+        # so Left or a double-click mustn't hide an explanation.
+        self.tree.bind("<<TreeviewClose>>", self._keep_open)
 
         # The tree's own Tk, and kept: see DetailsPane.
         italic = tkinter.font.nametofont("TkDefaultFont",
@@ -53,18 +63,22 @@ class DiagnosticsPane:
                                    values=values(diagnostic, directory),
                                    tags=("diagnostic",))
             for line in (diagnostic.explanation or "").splitlines():
-                self.tree.insert(row, "end", values=("", "", "", line, ""),
+                self.tree.insert(row, "end", values=("", "", "", "", line),
                                  tags=("explanation",))
+
+    def _keep_open(self, event):
+        # Fired after the focused row was closed.
+        self.tree.item(self.tree.focus(), open=True)
 
 
 def values(diagnostic, directory):
-    """A diagnostic's row: kind, file, line, message, category."""
+    """A diagnostic's row: kind, file, line, category, message."""
     try:
         file = str(Path(diagnostic.file).relative_to(directory))
     except ValueError:
         file = diagnostic.file
     return (diagnostic.kind.value, file,
             "" if diagnostic.line is None else diagnostic.line,
+            diagnostic.category or "",
             # One line, as a row shows only one.
-            " ".join(diagnostic.message.splitlines()),
-            diagnostic.category or "")
+            " ".join(diagnostic.message.splitlines()))

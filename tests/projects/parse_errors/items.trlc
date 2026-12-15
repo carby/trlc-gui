@@ -2,6 +2,7 @@ package Broken
 
 Item Good {
   value = 1
+  later = Last
 }
 
 Item Bad {
@@ -24,6 +25,9 @@ Item After {
   junk
 }
 
+Item Brace {
+  value = -
+}
 Item Last {
   value = 4
 }

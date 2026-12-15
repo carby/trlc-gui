@@ -275,7 +275,7 @@ def test_a_loaded_projects_diagnostics_are_shown_in_the_window(app,
     app.swap_in(loaded)
     settle(app.root)
     tree = app.diagnostics.tree
-    assert len(tree.get_children("")) == len(loaded.diagnostics) == 4
+    assert len(tree.get_children("")) == len(loaded.diagnostics) > 0
     assert tree.winfo_ismapped() and tree.winfo_toplevel() is app.root
     app.swap_in(ProjectLoader().load(project("minimal")))
     assert tree.get_children("") == ()

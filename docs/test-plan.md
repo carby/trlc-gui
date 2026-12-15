@@ -136,8 +136,11 @@ inside markup, lists and tuples are kept and resolved.
 | no | – | yes | no | unattached |
 
 **Record ranges** (boundary values): a parse diagnostic on the record's
-first line, its last field value line, the closing brace, the blank line
-after, and the line before the record. A record with no fields. A field
+first line, its last field value line, the closing brace, the line after
+its last field value, and the line before the record, all from
+`parse_errors`. trlc never reports a parse error on a blank line, so the
+blank line after the record is a made-up `Diagnostic` in the `attach()`
+tests (unattached-diagnostics). A record with no fields. A field
 value from the `.rsl` file, which must not extend the range.
 
 **Checks status** (decision table): `COMPLETE`, `NOT_RUN` caused by a model
@@ -301,7 +304,7 @@ how `Read_Only` is checked.
 | `minimal` | One `.rsl`, one `.trlc`, two records, one reference |
 | `all_value_kinds` | Every kind of field value: markup with references (to a record declared later, with and without its package) and without, a multi-line string, arrays of references and of strings, an empty array, tuples with references and with a separator, one with its optional part left out, an array of a union of a record and a tuple, inherited and frozen fields, null, negative and decimal numbers, Booleans, enumerations |
 | `layout` | Nested directories, a `bazel-out` directory, a symlinked directory, unrelated files, a `.trlc.md` file |
-| `parse_errors` | An error in a section header between records, errors at each record range boundary, and a reference to a record declared later in the file, which trlc leaves without a target after a parse error |
+| `parse_errors` | An error in a section header between records; errors on a record's first line (a record with no fields), on its last field value's line, one line past it, and on a closing brace directly above the next record; and a reference to a record declared later in the file, which trlc leaves without a target after a parse error |
 | `unresolved` | A reference to a record that doesn't exist |
 | `sections` | Two packages, records inside and outside sections, a nested section, and a section that two files add to |
 | `model_error` | An error in the `.rsl`, so the checks don't run |

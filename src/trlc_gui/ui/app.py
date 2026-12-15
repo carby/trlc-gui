@@ -14,7 +14,8 @@ the window allows (One_Window).
     status bar
 
 An area whose view isn't built yet is an empty frame, which that view's
-roadmap item fills: search bar (search), banners (prompt-reload-on-change, checks-not-run) and status bar
+roadmap item fills: search bar (search), banners
+(prompt-reload-on-change, checks-not-run) and status bar
 (responsive-while-loading).
 """
 
