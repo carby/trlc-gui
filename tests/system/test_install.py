@@ -65,6 +65,18 @@ def test_the_command_runs_from_any_directory(installed):
     assert result.stdout.startswith("usage: trlc-gui")
 
 
+def test_the_installed_command_shows_its_versions(installed):
+    # lobster-trace: TRLC_GUI.Command_Line_Options
+    # From the installed package's metadata. run() passes only PATH, so
+    # there is no display: it prints and exits, opening no window.
+    from importlib.metadata import version
+
+    result = run(installed, "--version")
+    assert (result.returncode, result.stderr) == (0, "")
+    assert result.stdout == (f"trlc-gui {version('trlc-gui')}\n"
+                             f"trlc {version('trlc')}\n")
+
+
 def test_the_installed_command_reaches_tkinter(installed):
     # lobster-trace: TRLC_GUI.Command_Line_Launch
     # Past the arguments, with tkinter imported: without a display it can

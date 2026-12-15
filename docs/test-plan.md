@@ -219,8 +219,9 @@ doesn't stop reading.
 ### 4.5 System tests
 
 - `trlc-gui --help` and `--version` print and exit 0, without a display and
-  without importing tkinter or trlc (`Command_Line_Options`). `--version`
-  shows both versions.
+  without importing tkinter or trlc (`Command_Line_Options`), in a fresh
+  process. `--version` shows both versions, one per line, checked against
+  `pyproject.toml` and trlc's own `TRLC_VERSION`.
 - An invalid argument exits with status 2.
 - `cli.main()` with no argument, run in-process in a project directory
   with the main loop replaced, lists exactly that project's records and
@@ -234,13 +235,14 @@ doesn't stop reading.
   with `uv tool install` into a temporary tool directory, and run
   `trlc-gui` by name from another directory, with only that tool
   directory and the system's directories on the `PATH`: `--help` prints
-  the usage, and with no display it says so and exits 1. The tool's own
+  the usage, `--version` prints the installed versions of trlc-gui and
+  trlc, and with no display it says so and exits 1. The tool's own
   Python imports the whole application. Dependencies are held to
   `uv.lock`'s versions (`uv export` as constraints); a tool install
   resolves from the index, so it can need the network when uv's cache
   lacks the index pages, which `uv sync` alone doesn't fill. The
   interpreter is the one running the tests: uv's default can be a
-  free-threaded build, for which trlc's `cvc5` has no wheels. `--version` joins these when `Command_Line_Options` lands.
+  free-threaded build, for which trlc's `cvc5` has no wheels.
 
 ### 4.6 Non-functional tests
 

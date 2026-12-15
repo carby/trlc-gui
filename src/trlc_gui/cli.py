@@ -4,12 +4,14 @@ pyproject.toml's [project.scripts] makes installing the package put a
 trlc-gui command on the PATH, which calls main(). Activity diagram 1 is
 the whole flow; the steps not here yet come with their roadmap items.
 
-Tkinter and the UI are imported only after the arguments are parsed, so
---help works without a display.
+Tkinter, trlc and the UI are imported only after the arguments are
+parsed, so --help and --version work without a display, and quickly
+(Command_Line_Options).
 """
 
 import argparse
 import sys
+from importlib.metadata import version
 from pathlib import Path
 
 
@@ -19,8 +21,9 @@ def main(argv=None):
     try:
         parse_args(sys.argv[1:] if argv is None else argv)
     except SystemExit as stop:
-        # argparse's --help (0) and bad arguments (2): returned, as
-        # activity diagram 1 has it, so main() always returns the status.
+        # argparse's --help and --version (0) and bad arguments (2):
+        # returned, as activity diagram 1 has it, so main() always returns
+        # the status.
         return stop.code
 
     # Default_To_Current_Directory: no dialog. Directory_Argument adds DIR.
@@ -55,5 +58,18 @@ def main(argv=None):
 def parse_args(argv):
     parser = argparse.ArgumentParser(
         prog="trlc-gui",
-        description="Browse the TRLC requirements in a directory.")
+        description="Browse the TRLC requirements in a directory.",
+        # Keeps --version's line breaks; argparse would join the lines.
+        formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument(
+        "--version", action="version", version=versions(),
+        help="show the versions of trlc-gui and trlc, for bug reports,"
+             " and exit")
     return parser.parse_args(argv)
+
+
+def versions():
+    """The installed versions of trlc-gui and trlc, one per line, read from
+    the package metadata so that trlc isn't imported."""
+    return "\n".join(f"{name} {version(name)}"
+                     for name in ("trlc-gui", "trlc"))
