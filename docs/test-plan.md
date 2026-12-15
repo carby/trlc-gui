@@ -208,7 +208,8 @@ events that must change nothing:
 | A subdirectory is unreadable | `chmod 000` | one error diagnostic, the rest loaded |
 | The project directory is missing | a path that doesn't exist | empty project, one error, `NOT_RUN` |
 | The GUI's own load code raises | patch `ProjectLoader.load()` | "Loading failed", old project kept, stack trace on stderr |
-| An exception in an event handler | a view callback that raises | stack trace on stderr, the GUI keeps running, polling goes on |
+| An exception in an event handler | each kind of callback raises: an event binding, a key binding, a menu command, a variable trace and a timer; and File › Open… in a real `trlc-gui` subprocess | stack trace on stderr, the GUI keeps running (polling goes on, once the polling items land) |
+| An exception before the main loop | `App()` raises in a `trlc-gui` subprocess | stack trace on stderr, exit status 1 |
 | A fatal signal | a subprocess that sends itself `SIGSEGV` | faulthandler prints every thread's stack trace |
 | No display | a subprocess with `DISPLAY` unset | message on stderr without a stack trace, exit status 1 |
 
@@ -260,7 +261,9 @@ Run before a release, on a real display:
 3. Edit a requirement in an editor while the GUI is open: the banner
    appears, F5 clears it.
 4. Start `trlc-gui` from a desktop launcher, and check that errors reach the
-   journal (`Errors_To_Stderr`).
+   journal (`Errors_To_Stderr`). The app has no way to cause one: until
+   fatal-crash-trace lands, `kill -SEGV` it once it runs and look for the
+   Python fault message; after, its trace.
 5. Look at the window at small and large sizes, and in a dark theme: the
    record list, the details and the diagnostics are all readable together
    (`One_Window`).
