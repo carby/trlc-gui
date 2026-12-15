@@ -159,17 +159,23 @@ class App:
         """Load directory and show it.
 
         Until responsive-while-loading, the loader is a ProjectLoader and
-        this loads in the UI thread: the window is drawn first, and shows
-        a busy cursor until the project is in.
+        this loads in the UI thread. First it handles what the window
+        system has sent, such as a request to draw the window: update()
+        syncs with the X server, so a window just mapped is drawn, not
+        left blank while the load holds the loop. Then `tk busy` puts a
+        watch cursor over every widget, including those with their own
+        cursor, and holds clicks until the project is in. update() can run
+        other handlers, which is safe here only because nothing but run()
+        calls load() yet.
         """
         self.requested = directory
-        self.root.update_idletasks()
-        self.root.configure(cursor="watch")
+        self.root.update()
+        self.root.tk.call("tk", "busy", "hold", self.root)
         try:
             self.root.update_idletasks()
             project = self.loader.load(directory)
         finally:
-            self.root.configure(cursor="")
+            self.root.tk.call("tk", "busy", "forget", self.root)
         self.swap_in(project)
 
     def swap_in(self, project):

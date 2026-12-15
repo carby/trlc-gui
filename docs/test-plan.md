@@ -208,6 +208,12 @@ doesn't stop reading.
   without importing tkinter or trlc (`Command_Line_Options`). `--version`
   shows both versions.
 - An invalid argument exits with status 2.
+- `cli.main()` with no argument, run in-process in a project directory
+  with the main loop replaced, lists exactly that project's records and
+  asks for no directory (`Default_To_Current_Directory`): the system-level
+  check for that requirement, until a test runs the installed command
+  against a display. A deleted current directory exits with status 1
+  before any window opens.
 - `--debug` logs the files, records, load time and each diagnostic
   (`Debug_Option`).
 - **Installability** (`Command_Line_Launch`): build the wheel, install it

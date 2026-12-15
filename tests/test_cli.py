@@ -2,6 +2,7 @@
 activity diagram 1)."""
 
 import tkinter
+import tkinter.filedialog
 import tkinter.ttk as ttk
 
 from trlc_gui import cli
@@ -38,6 +39,13 @@ def run_main(monkeypatch, argv):
                                if isinstance(w, tkinter.Toplevel)])
         root.destroy()
 
+    # A directory dialog would wait for the user and hang the test: make
+    # asking for one fail it instead.
+    def no_dialog(*args, **kwargs):
+        raise AssertionError("asked the user for a directory")
+
+    for name in ("askdirectory", "askopenfilename", "askopenfilenames"):
+        monkeypatch.setattr(tkinter.filedialog, name, no_dialog)
     monkeypatch.setattr(tkinter.Tk, "mainloop", mainloop)
     return cli.main(argv), seen
 
@@ -85,3 +93,21 @@ def test_returns_the_status_of_help_and_of_bad_arguments(capsys):
     assert capsys.readouterr().out.startswith("usage: trlc-gui")
     assert cli.main(["--no-such-option"]) == 2
     assert "unrecognized arguments" in capsys.readouterr().err
+
+
+def test_a_deleted_current_directory_says_so_and_returns_1(
+        tmp_path, monkeypatch, capsys):
+    # lobster-trace: TRLC_GUI.Default_To_Current_Directory
+    # Checked before any window opens.
+    gone = tmp_path / "gone"
+    gone.mkdir()
+    monkeypatch.chdir(gone)
+    gone.rmdir()
+
+    def no_window(*args, **kwargs):
+        raise AssertionError("opened a window")
+
+    monkeypatch.setattr(tkinter, "Tk", no_window)
+    assert cli.main([]) == 1
+    assert capsys.readouterr() == (
+        "", "trlc-gui: the current directory no longer exists\n")

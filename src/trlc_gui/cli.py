@@ -23,6 +23,16 @@ def main(argv=None):
         # activity diagram 1 has it, so main() always returns the status.
         return stop.code
 
+    # Default_To_Current_Directory: no dialog. Directory_Argument adds DIR.
+    try:
+        directory = Path.cwd()
+    except FileNotFoundError:
+        # Started from a directory that was deleted since: nothing to load
+        # or to show, and not a bug.
+        print("trlc-gui: the current directory no longer exists",
+              file=sys.stderr)
+        return 1
+
     import tkinter
     try:
         root = tkinter.Tk()
@@ -38,8 +48,7 @@ def main(argv=None):
     # Until responsive-while-loading: App loads with a ProjectLoader, in
     # the UI thread, and there is no watcher yet.
     app = App(root, loader=ProjectLoader(), watcher=None)
-    # Default_To_Current_Directory: no dialog. Directory_Argument adds DIR.
-    app.run(Path.cwd())
+    app.run(directory)
     return 0
 
 

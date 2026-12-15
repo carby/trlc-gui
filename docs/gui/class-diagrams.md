@@ -710,9 +710,16 @@ classDiagram
   and runs the main loop, so the load starts from the main loop, once the
   window is on screen and the loop has answered the window manager.
 - **Until responsive-while-loading**, `App.load()` sets `requested` and
-  loads with a `ProjectLoader` in the UI thread, under a busy cursor that
-  it puts back even when the load raises; the window doesn't respond until
-  the project is in. The steps below replace it.
+  loads with a `ProjectLoader` in the UI thread; the window doesn't
+  respond until the project is in. The steps below replace it.
+  - It first calls `root.update()`, which syncs with the X server and
+    handles what the window system has sent, so a window just mapped is
+    drawn rather than left blank during the load. Not
+    `wait_visibility()`, which waits for the next visibility change and
+    can wait forever on a window already visible.
+  - `tk busy hold` on the root puts a watch cursor over every widget,
+    those with their own cursor included, and holds clicks; `tk busy
+    forget` releases it even when the load raises.
 - **`App.load()` and `App.reload()`** never block:
   1. They set `requested`, call `loader.start(directory)` and show
      `StatusBar.show_loading()`. They don't touch the watcher or `stale`:

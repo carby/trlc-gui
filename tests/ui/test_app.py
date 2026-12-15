@@ -293,6 +293,10 @@ def test_the_views_do_not_change_how_the_panes_share_the_window(app,
     assert app.diagnostics_area.winfo_reqheight() == MIN_DIAGNOSTICS_HEIGHT
 
 
+def busy(root):
+    return bool(int(root.tk.call("tk", "busy", "status", root)))
+
+
 class RecordingLoader:
     """A ProjectLoader that notes what the window was like when asked."""
 
@@ -300,10 +304,18 @@ class RecordingLoader:
         self.root, self.project, self.error = root, project, error
         self.calls = []
         self.in_mainloop = False
+        self.then = lambda: None
+        # Every widget's events also reach the root's bindings.
+        self.exposed = 0
+        root.bind("<Expose>", self.count, add="+")
+
+    def count(self, event):
+        self.exposed += 1
 
     def load(self, directory):
-        self.calls.append((directory, self.root.winfo_ismapped(),
-                           str(self.root.cget("cursor")), self.in_mainloop))
+        self.calls.append((directory, self.exposed > 0, busy(self.root),
+                           self.in_mainloop))
+        self.then()
         if self.error:
             raise self.error
         return self.project
@@ -315,18 +327,24 @@ def test_run_loads_the_directory_once_the_window_is_shown(tk_root,
     loaded = ProjectLoader().load(project("minimal"))
     loader = RecordingLoader(tk_root, project=loaded)
     app = App(tk_root, loader, FakeWatcher())
+    # Tk's own main loop, as the user gets it: it may run the load before
+    # the window system's request to draw the window has been handled.
+    # A timer ends it once the load is done, or the test gives up.
+    real_mainloop = tk_root.mainloop
 
     def mainloop(n=0):
         loader.in_mainloop = True
-        settle(tk_root)
+        tk_root.after(3000, tk_root.quit)
+        real_mainloop()
 
+    loader.then = lambda: tk_root.after(100, tk_root.quit)
     tk_root.mainloop = mainloop
     app.run(loaded.directory)
-    # From the main loop, which redraws the window for the window manager
-    # before the load holds it up; on screen, with a busy cursor while
-    # loading, and the cursor back after; no dialog.
-    assert loader.calls == [(loaded.directory, True, "watch", True)]
-    assert str(tk_root.cget("cursor")) == ""
+    settle(tk_root)
+    # From the main loop, once the window has been drawn; busy, with a
+    # watch cursor over it, while loading, and not after; no dialog.
+    assert loader.calls == [(loaded.directory, True, True, True)]
+    assert not busy(tk_root)
     assert app.project is loaded and app.requested == loaded.directory
     assert sorted(record_rows(app.record_tree.tree)) == sorted(
         loaded.records)
@@ -334,11 +352,11 @@ def test_run_loads_the_directory_once_the_window_is_shown(tk_root,
                 if isinstance(child, tkinter.Toplevel)]
 
 
-def test_a_failed_load_gives_the_cursor_back(tk_root):
+def test_a_failed_load_leaves_the_window_usable(tk_root):
     # lobster-trace: TRLC_GUI.Default_To_Current_Directory
     # The error itself is Tkinter's to print, as for any event handler.
     loader = RecordingLoader(tk_root, error=RuntimeError("load failed"))
     app = App(tk_root, loader, FakeWatcher())
     with pytest.raises(RuntimeError, match="load failed"):
         app.load("anywhere")
-    assert str(tk_root.cget("cursor")) == "" and app.project is None
+    assert not busy(tk_root) and app.project is None

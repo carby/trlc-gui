@@ -113,6 +113,7 @@ flowchart TB
     cli -. late .-> app
     cli -. late .-> background
     cli -. late .-> watcher
+    cli -. "late, until responsive-while-loading" .-> loader
     app -.-> views
     app -.-> background
     app -.-> watcher
