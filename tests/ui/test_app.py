@@ -291,3 +291,54 @@ def test_the_views_do_not_change_how_the_panes_share_the_window(app,
     assert app.details_area.winfo_reqwidth() == MIN_DETAILS_WIDTH
     assert app.details_area.winfo_reqheight() == MIN_ROW_HEIGHT
     assert app.diagnostics_area.winfo_reqheight() == MIN_DIAGNOSTICS_HEIGHT
+
+
+class RecordingLoader:
+    """A ProjectLoader that notes what the window was like when asked."""
+
+    def __init__(self, root, project=None, error=None):
+        self.root, self.project, self.error = root, project, error
+        self.calls = []
+        self.in_mainloop = False
+
+    def load(self, directory):
+        self.calls.append((directory, self.root.winfo_ismapped(),
+                           str(self.root.cget("cursor")), self.in_mainloop))
+        if self.error:
+            raise self.error
+        return self.project
+
+
+def test_run_loads_the_directory_once_the_window_is_shown(tk_root,
+                                                          project):
+    # lobster-trace: TRLC_GUI.Default_To_Current_Directory
+    loaded = ProjectLoader().load(project("minimal"))
+    loader = RecordingLoader(tk_root, project=loaded)
+    app = App(tk_root, loader, FakeWatcher())
+
+    def mainloop(n=0):
+        loader.in_mainloop = True
+        settle(tk_root)
+
+    tk_root.mainloop = mainloop
+    app.run(loaded.directory)
+    # From the main loop, which redraws the window for the window manager
+    # before the load holds it up; on screen, with a busy cursor while
+    # loading, and the cursor back after; no dialog.
+    assert loader.calls == [(loaded.directory, True, "watch", True)]
+    assert str(tk_root.cget("cursor")) == ""
+    assert app.project is loaded and app.requested == loaded.directory
+    assert sorted(record_rows(app.record_tree.tree)) == sorted(
+        loaded.records)
+    assert not [child for child in tk_root.winfo_children()
+                if isinstance(child, tkinter.Toplevel)]
+
+
+def test_a_failed_load_gives_the_cursor_back(tk_root):
+    # lobster-trace: TRLC_GUI.Default_To_Current_Directory
+    # The error itself is Tkinter's to print, as for any event handler.
+    loader = RecordingLoader(tk_root, error=RuntimeError("load failed"))
+    app = App(tk_root, loader, FakeWatcher())
+    with pytest.raises(RuntimeError, match="load failed"):
+        app.load("anywhere")
+    assert str(tk_root.cget("cursor")) == "" and app.project is None

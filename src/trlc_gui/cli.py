@@ -10,6 +10,7 @@ Tkinter and the UI are imported only after the arguments are parsed, so
 
 import argparse
 import sys
+from pathlib import Path
 
 
 def main(argv=None):
@@ -31,9 +32,14 @@ def main(argv=None):
         print(f"trlc-gui: cannot open a window: {error}", file=sys.stderr)
         return 1
 
+    from trlc_gui.model.loader import ProjectLoader
     from trlc_gui.ui.app import App
-    App(root, loader=None, watcher=None)
-    root.mainloop()
+
+    # Until responsive-while-loading: App loads with a ProjectLoader, in
+    # the UI thread, and there is no watcher yet.
+    app = App(root, loader=ProjectLoader(), watcher=None)
+    # Default_To_Current_Directory: no dialog. Directory_Argument adds DIR.
+    app.run(Path.cwd())
     return 0
 
 

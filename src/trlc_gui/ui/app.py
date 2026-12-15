@@ -50,6 +50,7 @@ class App:
         self.loader = loader
         self.watcher = watcher
         self.project = None
+        self.requested = None  # the directory last asked for
         self.current = None  # the fqn of the record in the details
         self.clamp_job = None
 
@@ -147,6 +148,29 @@ class App:
         if self.clamp_job is not None:
             self.root.after_cancel(self.clamp_job)
         self.clamp_job = self.root.after_idle(self.clamp_panes)
+
+    def run(self, directory):
+        """Load directory as soon as the window is on screen, then handle
+        events until the window is closed (activity diagram 1)."""
+        self.root.after_idle(self.load, directory)
+        self.root.mainloop()
+
+    def load(self, directory):
+        """Load directory and show it.
+
+        Until responsive-while-loading, the loader is a ProjectLoader and
+        this loads in the UI thread: the window is drawn first, and shows
+        a busy cursor until the project is in.
+        """
+        self.requested = directory
+        self.root.update_idletasks()
+        self.root.configure(cursor="watch")
+        try:
+            self.root.update_idletasks()
+            project = self.loader.load(directory)
+        finally:
+            self.root.configure(cursor="")
+        self.swap_in(project)
 
     def swap_in(self, project):
         """Show a newly loaded project (Record_List)."""
