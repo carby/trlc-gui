@@ -21,6 +21,10 @@ INTERNAL = Diagnostic("/elsewhere/x.trlc", None,
     (ChecksStatus.STOPPED, INTERNAL, "Not all checks were run, because of "
      "this internal error: /elsewhere/x.trlc: it broke badly"),
     (ChecksStatus.NOT_RUN, None, "Checks were not run."),
+    # About the whole project: no location to name.
+    (ChecksStatus.NOT_RUN, Diagnostic("/p", None, DiagnosticKind.ERROR,
+                                      "cannot read /p: gone"),
+     "Checks were not run, because of this error: cannot read /p: gone"),
     (ChecksStatus.STOPPED, None, "Not all checks were run."),
 ])
 def test_states_the_checks_were_not_run_and_names_the_cause(status, cause,
@@ -46,3 +50,26 @@ def test_shows_only_while_the_checks_did_not_complete(tk_root):
     banner.show(ChecksStatus.COMPLETE, None, Path("/p"))
     tk_root.update()
     assert not banner.frame.winfo_ismapped()
+
+
+def test_a_click_calls_on_click(tk_root):
+    # lobster-trace: TRLC_GUI.Checks_Not_Run
+    clicked = []
+    banner = ChecksBanner(tk_root, on_click=lambda: clicked.append(1))
+    banner.show(ChecksStatus.NOT_RUN, MODEL_ERROR, Path("/p"))
+    tk_root.update()
+    banner.label.event_generate("<Button-1>", x=2, y=2)
+    banner.frame.event_generate("<Button-1>", x=1, y=1)
+    tk_root.update()
+    assert clicked == [1, 1]
+    assert str(banner.label.cget("cursor")) == "hand2"
+
+
+def test_a_long_message_does_not_widen_the_window(tk_root):
+    # lobster-trace: TRLC_GUI.One_Window
+    banner = ChecksBanner(tk_root)
+    banner.frame.pack()
+    long = Diagnostic("/p/a.trlc", 1, DiagnosticKind.ERROR, "x" * 2000)
+    banner.show(ChecksStatus.NOT_RUN, long, Path("/p"))
+    tk_root.update()
+    assert banner.frame.winfo_reqwidth() < 200

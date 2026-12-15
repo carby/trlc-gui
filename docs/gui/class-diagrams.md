@@ -379,6 +379,8 @@ classDiagram
     is taken from the attached diagnostics, so it is one of
     `Project.diagnostics`. A failed `fatal` check raises `TRLC_Error`,
     which the loop catches: it ends that record's checks only.
+    `Project.checks` and `checks_skipped_by` have no defaults, so no
+    `Project` can claim by default that every check ran.
   - Every diagnostic from the checks phase knows its record. That includes
     errors whose location points into the `.rsl` file, such as
     `null dereference`, division by zero, or a check anchored to a default
@@ -616,6 +618,7 @@ classDiagram
         -rows: dict[str, Diagnostic]
         +__init__(parent, on_select)
         +show(diagnostics, directory)
+        +select(diagnostic)
     }
     class SearchBar {
         +frame: ttk.Frame
@@ -634,6 +637,7 @@ classDiagram
     class ChecksBanner {
         +frame: ttk.Frame
         +label: ttk.Label
+        +__init__(parent, on_click)
         +show(status, cause, directory)
         +hide()
     }
@@ -851,10 +855,18 @@ classDiagram
   (`Checks_Not_Run`). It says "Checks were not run" or "Not all checks
   were run", then "because of this error:" and the cause as the
   diagnostics list it: file relative to the project, line, and message on
-  one line. Its colours are fixed, a dark text on light yellow, so it
-  stands out in every theme. It is built with a line of text, so
-  `update_minsize()` counts it before it is first shown. `swap_in()` shows
-  or hides it.
+  one line, or no location for an error about the whole project. Its
+  colours are fixed, a dark text on light yellow, so it stands out in
+  every theme. It is built with a line of text, so `update_minsize()`
+  counts it before it is first shown, and `width=1`, so a long message is
+  cut at the window's edge instead of widening the window. A click calls
+  `App.show_checks_cause()`, which selects the cause in the
+  `DiagnosticsPane` with `select()`, where the full message and its
+  explanation show, and gives that list the focus. `swap_in()` shows or
+  hides the banner.
+- **`Diagnostic.shown_file(directory)`** is the file as the views show it:
+  relative to the project, or in full when outside it or the directory
+  itself. `DiagnosticsPane` and `ChecksBanner` share it.
 - **`SearchBar`** is a labelled `ttk.Entry` at the top of `search_area`,
   first in the tab order. A trace on its `StringVar` calls
   `on_change(text)` on every change, typed, pasted or from `set_text()`,

@@ -153,7 +153,9 @@ def checks_status(sm, diagnostics):
 
     Only what process() reported counts: an error the loader reports
     itself, such as an unreadable file, doesn't stop the checks. NOT_RUN
-    names the first error, STOPPED the first internal error.
+    names the first error, STOPPED the first internal error. One rare
+    miss: a linter error that trlc reports without failing its phase comes
+    first, and is named, though a later error blocked the checks.
     """
     if sm.checks_finished:
         return ChecksStatus.COMPLETE, None

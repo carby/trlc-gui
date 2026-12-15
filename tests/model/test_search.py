@@ -53,8 +53,10 @@ def test_null_is_not_text_and_items_are_searched_apart(values):
 def test_ignores_case_beyond_ascii(tmp_path):
     # lobster-trace: TRLC_GUI.Search
     # casefold(), not lower(): "STRASSE" finds "Straße".
-    from trlc_gui.model.project import Field, Project, Record, TextValue
+    from trlc_gui.model.project import (ChecksStatus, Field, Project,
+                                        Record, TextValue)
     record = Record("P.R", "R", "T", "P", (), "a.trlc", 1,
                     (Field("text", TextValue("Straße")),))
-    project = Project(tmp_path, {"P.R": record}, (), {})
+    project = Project(tmp_path, {"P.R": record}, (), {},
+                      ChecksStatus.COMPLETE, None)
     assert project.search("STRASSE") == (record,)

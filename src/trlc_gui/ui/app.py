@@ -80,7 +80,8 @@ class App:
         # from the panes, which clamp_panes() then keeps usable.
         self.banners = ttk.Frame(root)
         self.banners.pack(side="top", fill="x")
-        self.checks_banner = ChecksBanner(self.banners)
+        self.checks_banner = ChecksBanner(self.banners,
+                                          on_click=self.show_checks_cause)
         self.status_frame = ttk.Frame(root)
         self.status_frame.pack(side="bottom", fill="x")
 
@@ -235,6 +236,12 @@ class App:
         self.diagnostics.show(project.diagnostics, project.directory)
         self.checks_banner.show(project.checks, project.checks_skipped_by,
                                 project.directory)
+
+    def show_checks_cause(self):
+        """Select the error the ChecksBanner names in the diagnostics,
+        where its full message and explanation show (Checks_Not_Run). The
+        banner is only shown, and so clicked, while it names one."""
+        self.diagnostics.select(self.project.checks_skipped_by)
 
     def on_record_selected(self, fqn):
         self.show_record(fqn)

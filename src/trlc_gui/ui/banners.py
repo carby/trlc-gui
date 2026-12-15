@@ -24,7 +24,10 @@ HEADLINES = {
 
 
 class ChecksBanner:
-    def __init__(self, parent):
+    def __init__(self, parent, on_click=None):
+        """on_click() is called when the user clicks the banner: App shows
+        the error it names in the diagnostics, where a message too long
+        for the banner's one line can be read in full."""
         style = ttk.Style(parent)
         style.configure("Banner.TFrame", background=BACKGROUND)
         style.configure("Banner.TLabel", background=BACKGROUND,
@@ -32,10 +35,15 @@ class ChecksBanner:
         self.frame = ttk.Frame(parent, style="Banner.TFrame", padding=(8, 4))
         # Starts with a line of text, so the window's minimum counts the
         # banner at its height before it is ever shown.
+        # width=1: a long message is cut at the window's edge, rather than
+        # making the window ask to be wider.
         self.label = ttk.Label(self.frame, style="Banner.TLabel",
                                text=HEADLINES[ChecksStatus.NOT_RUN],
-                               anchor="w")
+                               anchor="w", width=1, cursor="hand2")
         self.label.pack(fill="x")
+        if on_click is not None:
+            for widget in (self.frame, self.label):
+                widget.bind("<Button-1>", lambda event: on_click())
 
     def show(self, status, cause, directory):
         """Say that the checks didn't run or didn't finish, and why;
@@ -45,6 +53,8 @@ class ChecksBanner:
             return
         self.label.configure(text=text(status, cause, directory))
         if not self.frame.winfo_ismapped():
+            # StaleBanner, when it comes, must keep a fixed place beside
+            # this one, not the order the two were first shown in.
             self.frame.pack(fill="x")
 
     def hide(self):
@@ -56,11 +66,14 @@ def text(status, cause, directory):
     one line, as the diagnostics list it."""
     if cause is None:
         return f"{HEADLINES[status]}."
-    try:
-        file = str(Path(cause.file).relative_to(directory))
-    except ValueError:
-        file = cause.file
-    where = file if cause.line is None else f"{file}:{cause.line}"
     message = " ".join(cause.message.splitlines())
+    if Path(cause.file) == Path(directory):
+        # About the whole project, such as a missing directory or trlc
+        # failing with no location: the message says which.
+        where = ""
+    else:
+        file = cause.shown_file(directory)
+        where = file if cause.line is None else f"{file}:{cause.line}"
+        where += ": "
     return f"{HEADLINES[status]}, because of this {cause.kind.value}: " \
-        f"{where}: {message}"
+        f"{where}{message}"

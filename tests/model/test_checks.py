@@ -190,3 +190,43 @@ def test_a_fatal_check_ends_only_its_own_records_checks(tmp_path):
         ("P.A", DiagnosticKind.CHECK_ERROR, "must be positive"),
         ("P.B", DiagnosticKind.CHECK_WARNING, "small"),
     ]
+
+
+def test_an_internal_error_while_processing_means_not_run(project,
+                                                          monkeypatch,
+                                                          capsys):
+    # lobster-trace: TRLC_GUI.Checks_Not_Run
+    # trlc fails while parsing: process() ends before the checks.
+    from trlc.parser import Parser
+
+    def failing(parser, *args, **kwargs):
+        raise KeyError("while parsing")
+
+    monkeypatch.setattr(Parser, "parse_trlc_file", failing)
+    loaded = ProjectLoader().load(project("minimal"))
+    assert loaded.checks is ChecksStatus.NOT_RUN
+    assert loaded.checks_skipped_by.kind is DiagnosticKind.INTERNAL_ERROR
+    assert "while parsing" in loaded.checks_skipped_by.message
+
+
+def test_an_error_after_processing_is_never_the_cause(project, monkeypatch,
+                                                     capsys):
+    # lobster-trace: TRLC_GUI.Checks_Not_Run
+    # The snapshot's internal errors come after process(): they didn't
+    # stop the checks, so an unfinished loop with none of its own names
+    # no cause.
+    def unfinished(sm):
+        sm.checks_started = True
+        return True
+
+    def failing(obj):
+        raise KeyError("while copying")
+
+    monkeypatch.setattr(TrackingSourceManager, "perform_checks", unfinished)
+    monkeypatch.setattr(ProjectLoader, "snapshot_record",
+                        staticmethod(failing))
+    loaded = ProjectLoader().load(project("minimal"))
+    assert loaded.checks is ChecksStatus.STOPPED
+    assert any(d.kind is DiagnosticKind.INTERNAL_ERROR
+               for d in loaded.diagnostics)
+    assert loaded.checks_skipped_by is None

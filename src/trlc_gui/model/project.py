@@ -44,6 +44,18 @@ class Diagnostic:
     record: str | None = None
     traceback: str | None = None
 
+    def shown_file(self, directory):
+        """The file as the views show it: relative to the project's
+        directory, or in full when it is outside it, or is the directory
+        itself, as for an error about the whole project."""
+        path = Path(self.file)
+        if path == Path(directory):
+            return self.file
+        try:
+            return str(path.relative_to(directory))
+        except ValueError:
+            return self.file
+
 
 class FieldValue:
     """A field's value, copied out of trlc (Record_Details)."""
@@ -146,10 +158,11 @@ class Project:
     records: Mapping[str, Record]
     diagnostics: tuple[Diagnostic, ...]
     stamps: Mapping[Path, tuple[int, int]]
-    checks: ChecksStatus = ChecksStatus.COMPLETE
+    # Required, so no Project can claim by default that every check ran.
+    checks: ChecksStatus
     # The error that kept the checks from running or finishing: one of
     # diagnostics, or None when they completed.
-    checks_skipped_by: Diagnostic | None = None
+    checks_skipped_by: Diagnostic | None
 
     def __post_init__(self):
         # Freeze the collections too, whatever the caller passed.
