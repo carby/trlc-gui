@@ -180,7 +180,8 @@ def test_a_record_whose_lines_cannot_be_found_is_reported(project,
                                                          monkeypatch):
     # lobster-trace: TRLC_GUI.Contain_TRLC_Failures
     # A bug in the GUI or in trlc's lexer: an internal error, and the
-    # record is still shown, with nothing attached to it by line.
+    # record is still shown, with nothing attached to it by line; the
+    # check diagnostics keep the record trlc tagged them with.
     def failing(self, file, name, line, column):
         raise RuntimeError(f"cannot lex {name}")
 
@@ -190,7 +191,10 @@ def test_a_record_whose_lines_cannot_be_found_is_reported(project,
                 if d.kind is DiagnosticKind.INTERNAL_ERROR]
     assert len(internal) == len(loaded.records) == 3
     assert internal[0].message.startswith("cannot find the lines of record")
-    assert all(d.record is None for d in loaded.diagnostics)
+    assert all(d.record is None for d in internal)
+    assert [d.record for d in loaded.diagnostics
+            if d.kind is not DiagnosticKind.INTERNAL_ERROR] == [
+        "Checked.Large", "Checked.Negative"]
 
 
 def test_a_record_named_like_its_type_runs_to_its_brace(ranges):

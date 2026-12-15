@@ -147,7 +147,10 @@ which must not extend the range. A record whose lines can't be found.
 **Checks status** (decision table): `COMPLETE`, `NOT_RUN` caused by a model
 error, a requirement file error and an unresolved reference, `STOPPED` by
 an internal error inside one record's checks, and `NOT_RUN` for a missing
-directory. Each one names the right `checks_skipped_by`.
+directory. Each one names the right `checks_skipped_by`: not the loader's
+own error for an unreadable file, not an internal error from before the
+checks, and not a check error from before the one that stopped them. A
+failed `fatal` check ends only its own record's checks: `COMPLETE`.
 
 **Kind mapping** (equivalence partitioning): each trlc `Kind` maps to the
 right `DiagnosticKind`, keeps its lint category and explanation, and is
@@ -169,6 +172,9 @@ events that must change nothing:
 - Selecting the row that's already selected.
 
 **Scenarios** from the sequence diagrams:
+- **Checks not run:** the `ChecksBanner` shows above the panes for
+  `model_error`, naming its error, and hides for a project whose checks
+  ran. All three areas still fit at the smallest size while it shows.
 - **Search:** typing filters the list, and erasing shows it all. The
   selected record, once hidden, stays in the details with no row selected,
   and is selected again when the search lists it. The search bar is first

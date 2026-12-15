@@ -80,6 +80,18 @@ class DiagnosticsPane:
                                  values=("", "", "", "", "", line),
                                  tags=("explanation",))
 
+    def select(self, diagnostic):
+        """Select diagnostic's row, scroll it into view and give the list
+        the focus, as the ChecksBanner does for the error it names. Its
+        record, if any, is shown too, through on_select. diagnostic must
+        be one of those shown."""
+        row = next(row for row, shown in self.rows.items()
+                   if shown is diagnostic)
+        self.tree.selection_set(row)
+        self.tree.focus(row)
+        self.tree.see(row)
+        self.tree.focus_set()
+
     def _selected(self, event):
         # Also fired when show() deletes the selected row, with no row
         # selected after it.
@@ -96,11 +108,7 @@ class DiagnosticsPane:
 
 def values(diagnostic, directory):
     """A diagnostic's row: kind, file, line, record, category, message."""
-    try:
-        file = str(Path(diagnostic.file).relative_to(directory))
-    except ValueError:
-        file = diagnostic.file
-    return (diagnostic.kind.value, file,
+    return (diagnostic.kind.value, diagnostic.shown_file(directory),
             "" if diagnostic.line is None else diagnostic.line,
             diagnostic.record or NO_RECORD,
             diagnostic.category or "",

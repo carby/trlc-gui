@@ -7,7 +7,8 @@ from pathlib import Path
 import pytest
 
 from trlc_gui.model.loader import ProjectLoader
-from trlc_gui.model.project import PackageNode, Project, Record, SectionNode
+from trlc_gui.model.project import (ChecksStatus, PackageNode, Project,
+                                    Record, SectionNode)
 
 
 def record(fqn, file, line, *sections):
@@ -17,7 +18,8 @@ def record(fqn, file, line, *sections):
 
 def project_of(*records):
     return Project(directory=Path("/p"), records={r.fqn: r for r in records},
-                   diagnostics=(), stamps={})
+                   diagnostics=(), stamps={},
+                   checks=ChecksStatus.COMPLETE, checks_skipped_by=None)
 
 
 def outline(nodes):

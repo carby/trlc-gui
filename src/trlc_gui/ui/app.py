@@ -14,7 +14,7 @@ the window allows (One_Window).
     status bar
 
 An area whose view isn't built yet is an empty frame, which that view's
-roadmap item fills: banners (prompt-reload-on-change, checks-not-run) and
+roadmap item fills: the stale banner (prompt-reload-on-change) and the
 status bar (responsive-while-loading).
 """
 
@@ -23,6 +23,7 @@ import tkinter.filedialog
 import tkinter.ttk as ttk
 from pathlib import Path
 
+from trlc_gui.ui.banners import ChecksBanner
 from trlc_gui.ui.details_pane import DetailsPane
 from trlc_gui.ui.diagnostics_pane import DiagnosticsPane
 from trlc_gui.ui.record_tree import RecordTree
@@ -79,6 +80,8 @@ class App:
         # from the panes, which clamp_panes() then keeps usable.
         self.banners = ttk.Frame(root)
         self.banners.pack(side="top", fill="x")
+        self.checks_banner = ChecksBanner(self.banners,
+                                          on_click=self.show_checks_cause)
         self.status_frame = ttk.Frame(root)
         self.status_frame.pack(side="bottom", fill="x")
 
@@ -231,6 +234,14 @@ class App:
         # another directory.
         self.on_search(self.search.text())
         self.diagnostics.show(project.diagnostics, project.directory)
+        self.checks_banner.show(project.checks, project.checks_skipped_by,
+                                project.directory)
+
+    def show_checks_cause(self):
+        """Select the error the ChecksBanner names in the diagnostics,
+        where its full message and explanation show (Checks_Not_Run). The
+        banner is only shown, and so clicked, while it names one."""
+        self.diagnostics.select(self.project.checks_skipped_by)
 
     def on_record_selected(self, fqn):
         self.show_record(fqn)

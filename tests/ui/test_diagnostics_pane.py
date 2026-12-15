@@ -180,3 +180,10 @@ def test_without_on_select_selecting_does_nothing(pane):
               Path("/p"))
     pane.tree.selection_set(pane.tree.get_children("")[0])
     pane._selected(None)
+
+
+def test_an_error_about_the_whole_project_shows_its_directory(pane):
+    # lobster-trace: TRLC_GUI.Show_Diagnostics
+    pane.show((Diagnostic("/p", None, DiagnosticKind.ERROR, "gone"),),
+              Path("/p"))
+    assert diagnostic_rows(pane)[0]["file"] == "/p"

@@ -20,3 +20,5 @@ Why: Keeps the view from silently going stale while files are edited elsewhere, 
 Not implemented yet. Verification method from the test plan, section 5: Test, Demonstration. Level: Unit (watcher), UI, manual.
 
 Done when the implementation is merged and a test tagged `# lobster-trace: TRLC_GUI.Prompt_Reload_On_Change` passes in CI; the manual checklist step is written.
+
+**2026-12-15, from checks-not-run:** `ChecksBanner` packs itself into `App.banners` when first shown. Give `StaleBanner` a fixed place beside it, with `pack(before=...)` or grid rows, so the two banners' order doesn't depend on which showed first.

@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from trlc_gui.model.loader import ProjectLoader
-from trlc_gui.model.project import Project
+from trlc_gui.model.project import ChecksStatus, Project
 from trlc_gui.ui.app import (MIN_DETAILS_WIDTH, MIN_DIAGNOSTICS_HEIGHT,
                              MIN_LIST_WIDTH, MIN_ROW_HEIGHT, SASH, App,
                              clamp)
@@ -608,7 +608,8 @@ def test_the_same_matches_do_not_rebuild_the_list(app, project,
     assert len(rebuilt) == 1
     # A reload is listed again, though it is equal to the project shown.
     reloaded = Project(app.project.directory, app.project.records,
-                       app.project.diagnostics, app.project.stamps)
+                       app.project.diagnostics, app.project.stamps,
+                       app.project.checks, app.project.checks_skipped_by)
     assert reloaded == app.project
     app.swap_in(reloaded)
     assert len(rebuilt) == 2
@@ -706,7 +707,7 @@ def test_arrow_keys_through_explanation_rows_keep_the_record(app, tmp_path):
                    explanation="first\nsecond", record="P.A"),
         Diagnostic(record.file, 5, DiagnosticKind.ERROR, "two",
                    record="P.B"),
-    ), {})
+    ), {}, ChecksStatus.COMPLETE, None)
     app.swap_in(project)
     select_diagnostic(app, 1)
     tree = app.diagnostics.tree
@@ -722,3 +723,60 @@ def test_arrow_keys_through_explanation_rows_keep_the_record(app, tmp_path):
     settle(app.root)
     assert details_title(app) == "P.B"
     assert len(shown) == 1
+
+
+def test_a_project_whose_checks_did_not_run_says_so(app, project):
+    # lobster-trace: TRLC_GUI.Checks_Not_Run
+    # model_error: the banner names the error, above the panes, until a
+    # project whose checks ran.
+    app.swap_in(ProjectLoader().load(project("model_error")))
+    settle(app.root)
+    banner = app.checks_banner
+    assert banner.frame.winfo_ismapped()
+    assert banner.frame.winfo_toplevel() is app.root
+    assert banner.label.cget("text") == (
+        "Checks were not run, because of this error: "
+        "model.rsl:4: unknown symbol Integr")
+    assert banner.frame.winfo_rooty() < app.list_area.winfo_rooty()
+    app.swap_in(ProjectLoader().load(project("minimal")))
+    settle(app.root)
+    assert not banner.frame.winfo_ismapped()
+
+
+def test_all_three_fit_at_the_smallest_size_with_the_checks_banner(
+        app, project):
+    # lobster-trace: TRLC_GUI.One_Window
+    app.swap_in(ProjectLoader().load(project("model_error")))
+    shrink_to_minimum(app)
+    assert app.checks_banner.frame.winfo_ismapped()
+    assert_all_three_visible(app)
+
+
+def test_clicking_the_checks_banner_shows_its_error(app, project):
+    # lobster-trace: TRLC_GUI.Checks_Not_Run
+    # The full message is in the diagnostics: the click selects it there.
+    app.swap_in(ProjectLoader().load(project("parse_errors")))
+    settle(app.root)
+    label = app.checks_banner.label
+    label.event_generate("<Button-1>", x=2, y=2)
+    settle(app.root)
+    tree = app.diagnostics.tree
+    [row] = tree.selection()
+    assert app.diagnostics.rows[row] is app.project.checks_skipped_by
+    assert app.root.focus_get() is tree
+    # It belongs to Broken.Bad, which the jump shows.
+    assert details_title(app) == "Broken.Bad"
+
+
+def test_the_banners_error_is_found_among_the_others(app, tmp_path):
+    # lobster-trace: TRLC_GUI.Checks_Not_Run
+    from trlc_gui.model.project import Diagnostic, DiagnosticKind
+    first = Diagnostic(str(tmp_path / "a.trlc"), 1, DiagnosticKind.WARNING,
+                       "first")
+    cause = Diagnostic(str(tmp_path / "a.trlc"), 2, DiagnosticKind.ERROR,
+                       "the cause")
+    app.swap_in(Project(tmp_path, {}, (first, cause), {},
+                        ChecksStatus.NOT_RUN, cause))
+    app.show_checks_cause()
+    [row] = app.diagnostics.tree.selection()
+    assert app.diagnostics.rows[row] is cause

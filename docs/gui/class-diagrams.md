@@ -75,6 +75,8 @@ classDiagram
     class TrackingSourceManager {
         +checks_started: bool
         +checks_finished: bool
+        +process_from: int
+        +process_to: int
         +perform_checks() bool
     }
     class CollectingMessageHandler {
@@ -366,7 +368,19 @@ classDiagram
     - `STOPPED`: the loop started, but an internal error ended it early.
       `checks_skipped_by` is that internal error.
     - `NOT_RUN`: the loop never started. `checks_skipped_by` is the first
-      error collected before that.
+      error `process()` reported.
+
+    Only what `process()` reported can be the cause, so the loader sets
+    `process_from` and `process_to` around it: an error the loader reports
+    itself, such as an unreadable file, doesn't stop trlc's checks. An
+    internal error earlier in `process()` would have ended it before the
+    checks, so for `STOPPED` the first internal error is the checks' own.
+    `checks_status()` in the loader module works this out, and the cause
+    is taken from the attached diagnostics, so it is one of
+    `Project.diagnostics`. A failed `fatal` check raises `TRLC_Error`,
+    which the loop catches: it ends that record's checks only.
+    `Project.checks` and `checks_skipped_by` have no defaults, so no
+    `Project` can claim by default that every check ran.
   - Every diagnostic from the checks phase knows its record. That includes
     errors whose location points into the `.rsl` file, such as
     `null dereference`, division by zero, or a check anchored to a default
@@ -604,6 +618,7 @@ classDiagram
         -rows: dict[str, Diagnostic]
         +__init__(parent, on_select)
         +show(diagnostics, directory)
+        +select(diagnostic)
     }
     class SearchBar {
         +frame: ttk.Frame
@@ -620,8 +635,10 @@ classDiagram
         +hide()
     }
     class ChecksBanner {
-        -frame: ttk.Frame
-        +show(status, cause)
+        +frame: ttk.Frame
+        +label: ttk.Label
+        +__init__(parent, on_click)
+        +show(status, cause, directory)
         +hide()
     }
     class StatusBar {
@@ -833,6 +850,23 @@ classDiagram
   It selects the row when the search lists it. A hidden record with
   `clear_search` clears the search, whose trace lists every record again,
   and then selects it; without, no row is selected.
+- **`ChecksBanner`**, in `ui/banners.py`, is a `ttk.Label` in a frame
+  packed into `banners` only while the checks didn't complete
+  (`Checks_Not_Run`). It says "Checks were not run" or "Not all checks
+  were run", then "because of this error:" and the cause as the
+  diagnostics list it: file relative to the project, line, and message on
+  one line, or no location for an error about the whole project. Its
+  colours are fixed, a dark text on light yellow, so it stands out in
+  every theme. It is built with a line of text, so `update_minsize()`
+  counts it before it is first shown, and `width=1`, so a long message is
+  cut at the window's edge instead of widening the window. A click calls
+  `App.show_checks_cause()`, which selects the cause in the
+  `DiagnosticsPane` with `select()`, where the full message and its
+  explanation show, and gives that list the focus. `swap_in()` shows or
+  hides the banner.
+- **`Diagnostic.shown_file(directory)`** is the file as the views show it:
+  relative to the project, or in full when outside it or the directory
+  itself. `DiagnosticsPane` and `ChecksBanner` share it.
 - **`SearchBar`** is a labelled `ttk.Entry` at the top of `search_area`,
   first in the tab order. A trace on its `StringVar` calls
   `on_change(text)` on every change, typed, pasted or from `set_text()`,

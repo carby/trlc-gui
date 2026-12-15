@@ -17,7 +17,8 @@ from trlc.trlc import Source_Manager
 from trlc.version import BUGS_URL
 
 from trlc_gui.model.discovery import discover_files, stamp_files
-from trlc_gui.model.project import (Diagnostic, DiagnosticKind, Field,
+from trlc_gui.model.project import (ChecksStatus, Diagnostic,
+                                    DiagnosticKind, Field,
                                     ListValue, MarkupValue, NullValue,
                                     Project, Record, ReferenceValue,
                                     TextValue, TupleValue)
@@ -109,6 +110,67 @@ class CollectingMessageHandler(Message_Handler):
         ))
 
 
+class TrackingSourceManager(Source_Manager):
+    """trlc's Source_Manager, telling whether the checks ran and which
+    record each check diagnostic is about (Checks_Not_Run).
+
+    trlc calls perform_checks() only when every earlier phase succeeded,
+    so checks_started says whether they ran at all. The loader sets
+    process_from and process_to, the diagnostics process() added.
+    """
+
+    def __init__(self, mh):
+        super().__init__(mh)
+        self.checks_started = False
+        self.checks_finished = False
+        self.process_from = self.process_to = None
+
+    def perform_checks(self):
+        """trlc's own loop, copied: a test pins it to the installed trlc
+        (CHECKS_LOOP). Sets mh.current_record before each record."""
+        self.checks_started = True
+        ok = True
+        try:
+            for package in self.stab.values(ast.Package):
+                for obj in package.symbols.values(ast.Record_Object):
+                    self.mh.current_record = obj.fully_qualified_name()
+                    try:
+                        if not obj.perform_checks(self.mh, self.stab):
+                            ok = False
+                    except TRLC_Error:
+                        ok = False
+        finally:
+            # Also when an internal error ends the loop: later diagnostics
+            # belong to no record by trlc's say.
+            self.mh.current_record = None
+        self.checks_finished = True
+        return ok
+
+
+def checks_status(sm, diagnostics):
+    """The checks' status, and the index in diagnostics of the error that
+    kept them from running or finishing (activity diagram 2).
+
+    Only what process() reported counts: an error the loader reports
+    itself, such as an unreadable file, doesn't stop the checks. NOT_RUN
+    names the first error, STOPPED the first internal error. One rare
+    miss: a linter error that trlc reports without failing its phase comes
+    first, and is named, though a later error blocked the checks.
+    """
+    if sm.checks_finished:
+        return ChecksStatus.COMPLETE, None
+    if sm.checks_started:
+        # An internal error earlier in process() would have ended it
+        # before the checks, so the first one is theirs.
+        status, kinds = ChecksStatus.STOPPED, {DiagnosticKind.INTERNAL_ERROR}
+    else:
+        status = ChecksStatus.NOT_RUN
+        kinds = {DiagnosticKind.ERROR, DiagnosticKind.INTERNAL_ERROR}
+    cause = next((index for index in range(sm.process_from, sm.process_to)
+                  if diagnostics[index].kind in kinds), None)
+    return status, cause
+
+
 class ProjectLoader:
     """Builds a Project from a directory. Blocks, so it runs off the UI
     thread."""
@@ -127,21 +189,29 @@ class ProjectLoader:
             # run either, rather than running on no files.
             mh.unreadable(directory, error)
             return Project(directory=directory, records={},
-                           diagnostics=mh.diagnostics, stamps={})
+                           diagnostics=mh.diagnostics, stamps={},
+                           checks=ChecksStatus.NOT_RUN,
+                           checks_skipped_by=mh.diagnostics[0])
         stamps = stamp_files(paths)
 
-        sm = Source_Manager(mh)
+        sm = TrackingSourceManager(mh)
         self.register(sm, mh, paths)
+        sm.process_from = len(mh.diagnostics)
         self.run_trlc(sm, mh, directory)
+        sm.process_to = len(mh.diagnostics)
 
         # Before building the Project: the snapshot adds to the diagnostics.
         records = self.snapshot(sm.stab, mh)
         ranges = self.record_ranges(sm.stab, records, mh)
+        diagnostics = attach(mh.diagnostics, records, ranges)
+        checks, cause = checks_status(sm, diagnostics)
         return Project(
             directory=directory,
             records=records,
-            diagnostics=attach(mh.diagnostics, records, ranges),
+            diagnostics=diagnostics,
             stamps=stamps,
+            checks=checks,
+            checks_skipped_by=None if cause is None else diagnostics[cause],
         )
 
     @staticmethod
