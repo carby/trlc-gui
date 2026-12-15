@@ -3,6 +3,7 @@
 
 import tkinter
 import tkinter.ttk as ttk
+from pathlib import Path
 
 import pytest
 
@@ -360,3 +361,109 @@ def test_a_failed_load_leaves_the_window_usable(tk_root):
     with pytest.raises(RuntimeError, match="load failed"):
         app.load("anywhere")
     assert not busy(tk_root) and app.project is None
+
+
+@pytest.fixture
+def dialog(monkeypatch):
+    """A faked directory dialog: answers with .answer, and notes how it
+    was asked."""
+    import tkinter.filedialog
+
+    class Dialog:
+        answer = ""
+        asked = []
+
+        def __call__(self, **options):
+            self.asked.append(options)
+            return self.answer
+
+    fake = Dialog()
+    fake.asked = []
+    monkeypatch.setattr(tkinter.filedialog, "askdirectory", fake)
+    return fake
+
+
+@pytest.fixture
+def opened(tk_root, project):
+    """An App showing the minimal project, with a real ProjectLoader."""
+    app = App(tk_root, ProjectLoader(), FakeWatcher())
+    app.load(project("minimal"))
+    settle(tk_root)
+    return app
+
+
+def test_choosing_a_directory_loads_it(opened, dialog, project):
+    # lobster-trace: TRLC_GUI.Select_Directory
+    first = opened.project.directory
+    sections = project("sections")
+    dialog.answer = str(sections)
+    opened.choose_directory()
+    assert opened.project.directory == sections.resolve()
+    assert sorted(record_rows(opened.record_tree.tree)) == sorted(
+        opened.project.records)
+    # Asked over the window, starting where the shown project is.
+    asked, = dialog.asked
+    assert asked["parent"] is opened.root
+    assert asked["initialdir"] == first and asked["mustexist"] is True
+
+
+@pytest.mark.parametrize("cancelled", ["", ()])
+def test_cancelling_the_dialog_changes_nothing(opened, dialog, cancelled):
+    # lobster-trace: TRLC_GUI.Select_Directory
+    shown = opened.project
+    opened.loader = RecordingLoader(opened.root)
+    dialog.answer = cancelled
+    opened.choose_directory()
+    assert opened.project is shown and opened.loader.calls == []
+
+
+@pytest.mark.parametrize("key", ["<Control-o>", "<Control-O>"])
+def test_ctrl_o_and_file_open_ask_for_a_directory(opened, dialog, key):
+    # lobster-trace: TRLC_GUI.Select_Directory
+    # Ctrl+O from anywhere in the window, Caps Lock or not, and the menu.
+    opened.details.text.focus_force()
+    settle(opened.root)
+    opened.details.text.event_generate(key)
+    opened.file_menu.invoke("Open…")
+    assert len(dialog.asked) == 2
+    assert opened.file_menu.entrycget("Open…", "accelerator") == "Ctrl+O"
+
+
+def test_before_any_project_the_dialog_starts_where_asked(tk_root, dialog):
+    # lobster-trace: TRLC_GUI.Select_Directory
+    app = App(tk_root, RecordingLoader(tk_root), FakeWatcher())
+    app.requested = Path("/somewhere")
+    app.choose_directory()
+    assert dialog.asked[0]["initialdir"] == Path("/somewhere")
+
+
+def test_no_second_load_or_dialog_while_loading(opened, dialog):
+    # lobster-trace: TRLC_GUI.Select_Directory
+    # load() handles pending events first, which may hold another Ctrl+O.
+    loader = RecordingLoader(opened.root, project=opened.project)
+    opened.loader = loader
+    nested = []
+    loader.then = lambda: nested.append((opened.load("elsewhere"),
+                                         opened.choose_directory()))
+    opened.load(opened.project.directory)
+    assert len(loader.calls) == 1 and nested and dialog.asked == []
+    assert not opened.loading
+
+
+def test_the_window_has_a_file_menu_with_open(opened):
+    # lobster-trace: TRLC_GUI.Select_Directory
+    menubar = opened.root.nametowidget(opened.root.cget("menu"))
+    assert menubar.entrycget(0, "label") == "File"
+    assert opened.root.nametowidget(
+        menubar.entrycget(0, "menu")) is opened.file_menu
+
+
+def test_after_a_failed_load_the_dialog_starts_at_the_shown_project(
+        opened, dialog):
+    # lobster-trace: TRLC_GUI.Select_Directory
+    # The failed load set requested; the project on screen is still the old.
+    opened.loader = RecordingLoader(opened.root, error=RuntimeError("no"))
+    with pytest.raises(RuntimeError):
+        opened.load(Path("/failed"))
+    opened.choose_directory()
+    assert dialog.asked[0]["initialdir"] == opened.project.directory

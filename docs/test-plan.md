@@ -241,7 +241,8 @@ doesn't stop reading.
 ### 4.7 Manual checklist
 
 Run before a release, on a real display:
-1. Open a directory with the real Ctrl+O dialog, and cancel it once.
+1. Open a directory with the real dialog, once with Ctrl+O and once with
+   File › Open…, and cancel it once (`Select_Directory`).
 2. Do every use case without touching the mouse.
 3. Edit a requirement in an editor while the GUI is open: the banner
    appears, F5 clears it.
