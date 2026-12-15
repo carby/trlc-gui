@@ -35,11 +35,33 @@ class RecordTree:
         self.tree.pack(side="left", fill="both", expand=True)
         self.tree.bind("<<TreeviewSelect>>", self._selected)
 
-    def show(self, project):
-        """Replace the rows with project's records, every group open."""
+    def show(self, project, records=None):
+        """Replace the rows with project's records, every group open.
+
+        records, the full names to list, filters the tree (Search): a
+        package or section with none of them is left out. None lists every
+        record.
+        """
         self.tree.delete(*self.tree.get_children())
         for package in project.tree():
-            self._insert("", package, "package")
+            self._insert("", package, "package", records)
+
+    def select(self, fqn):
+        """Select fqn's row and scroll it into view; True if it is listed.
+        If it isn't, no row is selected."""
+        if not self.tree.exists(fqn):
+            self.tree.selection_set(())
+            return False
+        self.tree.selection_set(fqn)
+        self.tree.see(fqn)
+        return True
+
+    def selected(self):
+        """The full name of the selected record, or None."""
+        for row in self.tree.selection():
+            if "record" in self.tree.item(row, "tags"):
+                return row
+        return None
 
     def _selected(self, event):
         # Also fired when show() deletes the selected row, with no row
@@ -48,12 +70,22 @@ class RecordTree:
             if "record" in self.tree.item(row, "tags"):
                 self.on_select(row)
 
-    def _insert(self, parent, node, kind):
+    def _insert(self, parent, node, kind, records):
+        """Insert node's row and its children; drop the row again if the
+        filter leaves it no record. True if any record was inserted."""
         row = self.tree.insert(parent, "end", text=node.name, open=True,
                                tags=(kind,))
+        listed = False
         for child in node.children:
             if isinstance(child, Record):
-                self.tree.insert(row, "end", iid=child.fqn, text=child.name,
-                                 values=(child.type_name,), tags=("record",))
-            else:
-                self._insert(row, child, "section")
+                if records is None or child.fqn in records:
+                    self.tree.insert(row, "end", iid=child.fqn,
+                                     text=child.name,
+                                     values=(child.type_name,),
+                                     tags=("record",))
+                    listed = True
+            elif self._insert(row, child, "section", records):
+                listed = True
+        if not listed:
+            self.tree.delete(row)
+        return listed

@@ -474,9 +474,10 @@ classDiagram
   same section name under another parent or package is another node. The
   nodes are frozen like the rest of the snapshot.
 - **`RecordTree.show()`** inserts that tree into a `ttk.Treeview`, with
-  every package and section open, so every record is in view. For now it
-  takes only the project: the `records` filter in the diagram comes with
-  `Search`. A record's
+  every package and section open, so every record is in view. `records`,
+  the full names the search found, filters it: a package or section left
+  with no record is dropped, and `None` lists every record (`Search`).
+  A record's
   row has its `fqn` as item id, which `select(fqn)` uses; package and
   section rows get Tk's own ids, which never contain a dot, so they can't
   clash with one.
@@ -603,7 +604,9 @@ classDiagram
         +show(diagnostics, directory)
     }
     class SearchBar {
-        -entry: ttk.Entry
+        +frame: ttk.Frame
+        +entry: ttk.Entry
+        +__init__(parent, on_change)
         +text() str
         +set_text(text)
         +clear()
@@ -825,8 +828,25 @@ classDiagram
   `<<TreeviewSelect>>` event that `RecordTree.select()` fires. Following a
   link and jumping to a diagnostic clear the search first when it hides the
   record (`Follow_References`, `Jump_To_Diagnostic`). See activity diagram 5.
+  Until those items, it is `show_record(fqn)`: it selects the row when the
+  search lists it, and otherwise leaves no row selected.
+- **`SearchBar`** is a labelled `ttk.Entry` at the top of `search_area`,
+  first in the tab order. A trace on its `StringVar` calls
+  `on_change(text)` on every change, typed, pasted or from `set_text()`,
+  so the list follows each keystroke. Ctrl+F and Escape come with
+  `Standard_Shortcuts`.
+- **`Project.search(text)`** casefolds the text and each piece of the
+  record: its full name, which holds the short one and finds a name pasted
+  from a reference or a whole package, and its field values piece by piece, as a reference's
+  target, each list item and each tuple part. So a search can't match
+  across two items, and "null" doesn't find unset fields. `""` finds every
+  record.
 - **`App.on_search(text)`** filters the `RecordTree`, and never changes
-  `current`. If `current`'s row is still listed, it is selected and scrolled
+  `current`. It rebuilds the tree only when the matches change, so typing
+  on while the same records match costs only the search. `swap_in()` goes
+  through it too, so a new project is listed
+  through the search text; Fresh_State_On_Open clears that text for
+  another directory. If `current`'s row is still listed, it is selected and scrolled
   into view. Otherwise the `DetailsPane` keeps showing it with no row
   selected (`Search`). State diagram 3 shows the rule.
 - **`DiagnosticsPane`** is a `ttk.Treeview` with one row per diagnostic,

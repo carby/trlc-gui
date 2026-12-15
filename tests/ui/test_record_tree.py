@@ -108,3 +108,42 @@ def test_selecting_a_record_reports_it_and_a_group_nothing(tk_root,
     view.show(loaded)
     tk_root.update()
     assert selected == ["Docs.Layers", "Docs.Intro"]
+
+
+def test_a_filter_lists_only_its_records_and_drops_empty_groups(tk_root,
+                                                                project):
+    # lobster-trace: TRLC_GUI.Search
+    # Views is two sections deep; Notes and Testing are left with nothing.
+    loaded = ProjectLoader().load(project("sections"))
+    view = shown(tk_root, loaded)
+    view.show(loaded, {"Docs.Views", "Docs.Intro"})
+    assert rows(view.tree) == [
+        ("Docs", "package", [
+            ("Intro", "record", []),
+            ("Design", "section", [
+                ("UI", "section", [("Views", "record", [])]),
+            ]),
+        ]),
+    ]
+    view.show(loaded, set())
+    assert view.tree.get_children() == ()
+
+
+def test_select_scrolls_to_a_listed_record_and_says_if_it_is(tk_root,
+                                                             project):
+    # lobster-trace: TRLC_GUI.Search
+    loaded = ProjectLoader().load(project("sections"))
+    view = shown(tk_root, loaded)
+    view.tree.configure(height=1)
+    tk_root.update()
+    assert view.select("Notes.Remember") is True
+    tk_root.update()
+    assert view.selected() == "Notes.Remember"
+    assert view.tree.bbox("Notes.Remember")  # scrolled into view
+    view.show(loaded, {"Docs.Intro"})
+    view.select("Docs.Intro")
+    assert view.select("Notes.Remember") is False
+    assert view.selected() is None and view.tree.selection() == ()
+    # A group row selected is no record.
+    view.tree.selection_set(view.tree.get_children("")[0])
+    assert view.selected() is None

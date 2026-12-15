@@ -169,6 +169,10 @@ events that must change nothing:
 - Selecting the row that's already selected.
 
 **Scenarios** from the sequence diagrams:
+- **Search:** typing filters the list, and erasing shows it all. The
+  selected record, once hidden, stays in the details with no row selected,
+  and is selected again when the search lists it. The search bar is first
+  in the tab order.
 - **Open:** the first load from an argument and from the current directory.
   Ctrl+O with the dialog faked.
 - **Reload:** keeps the search and selection. A deleted record clears the
