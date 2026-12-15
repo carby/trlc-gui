@@ -3,6 +3,7 @@ section 4.3). Needs a display: see tk_root."""
 
 import dataclasses
 import tkinter
+import tkinter.font
 from pathlib import Path
 
 import pytest
@@ -105,6 +106,39 @@ def test_the_details_can_be_read_but_not_changed(tk_root, pane, loaded):
     # Still selectable, to copy from.
     pane.text.tag_add("sel", "1.0", "1.end")
     assert pane.text.get("sel.first", "sel.last") == "Values.Base"
+
+
+def test_a_click_focuses_the_details_and_selected_text_copies(tk_root,
+                                                              pane, loaded):
+    # lobster-trace: TRLC_GUI.Record_Details
+    pane.show(loaded.records["Values.Base"], loaded.directory)
+    pane.text.event_generate("<Button-1>", x=10, y=10)
+    pane.text.event_generate("<ButtonRelease-1>", x=10, y=10)
+    tk_root.update()
+    assert tk_root.focus_get() is pane.text
+    pane.text.tag_add("sel", "2.0", "2.end")
+    tk_root.clipboard_clear()
+    pane.text.event_generate("<<Copy>>")
+    assert tk_root.clipboard_get() == "Type: Item"
+
+
+def test_wrapped_lines_keep_their_indent_and_null_is_italic(pane, loaded):
+    # lobster-trace: TRLC_GUI.Record_Details
+    pane.show(loaded.records["Values.Every"], loaded.directory)
+    lines = shown(pane)
+    item = lines.index("    - Values.Base") + 1
+    margins = [int(str(pane.text.tag_cget(tag, "lmargin2")))
+               for tag in pane.text.tag_names(f"{item}.0")]
+    assert margins == [pane.font.measure("    ")]
+    top = lines.index("count: -3") + 1
+    assert not [tag for tag in pane.text.tag_names(f"{top}.0")
+                if tag.startswith("indent")]
+    gone = lines.index("gone: null") + 1
+    font = pane.text.tag_cget("null", "font")
+    assert "null" in pane.text.tag_names(f"{gone}.6")
+    # Asked for, not actual: a display may have no italic of the font.
+    assert tkinter.font.nametofont(font, root=pane.text).cget(
+        "slant") == "italic"
 
 
 def test_the_details_are_in_the_tab_order(tk_root):

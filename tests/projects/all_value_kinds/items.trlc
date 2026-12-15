@@ -31,3 +31,12 @@ Item Other {
   flag  = true
   level = Level.Low
 }
+
+Special Derived {
+  text    = "Inherits Item's fields."
+  ratio   = 1.5
+  flag    = true
+  level   = Level.Low
+  version = 3
+  kinds   = [Base, (Other, "a tuple")]
+}

@@ -404,16 +404,19 @@ classDiagram
   | `Array_Aggregate` | `ListValue` |
   | `Tuple_Aggregate` | `TupleValue`, so references inside tuples stay followable |
   | `Null_Literal`, `Implicit_Null`, a missing optional field | `NullValue` |
-  | Integer, decimal (a `Fraction`), Boolean, enumeration, plain string, negative numbers (`Unary_Expression`) | `TextValue`, written as the source writes it |
+  | Integer, decimal (a `Fraction`), Boolean, enumeration, plain string, negative numbers (`Unary_Expression`) | `TextValue`, in TRLC's own spelling |
 
-  - **Text as the source writes it.** trlc's `to_string()` writes a decimal
-    as a fraction (`0.5` as `1/2`) and a Boolean as Python does (`False`),
-    so `literal_text()` writes them itself: decimals in decimal, with at
-    least one digit after the point (`2.0`), and `true` and `false`. Only
-    enumerations use `to_string()` (`Level.High`). A unary expression is
-    its sign and its operand.
+  - **Text in TRLC's spelling.** trlc's `to_string()` writes a decimal as
+    a fraction (`0.5` as `1/2`) and a Boolean as Python does (`False`), so
+    `literal_text()` writes them itself: decimals exactly, in decimal, with
+    at least one digit after the point (`2.0`), and `true` and `false`.
+    Integers are in decimal, so `0x1F` shows as `31`: trlc keeps only the
+    value. Only enumerations use `to_string()` (`Level.High`). A unary
+    expression is its sign (trlc's parser makes only `-` and `+` in a
+    value) and its operand.
   - **Fields in declaration order.** `Record.fields` follows the record
-    type's components, set or not. A tuple's fields follow
+    type's components, set or not, inherited ones first; a frozen field
+    has its frozen value. An optional tuple part left out is `NullValue`. A tuple's fields follow
     `Tuple_Type.iter_components()`: its `value` dict is in name order.
   - **A markup string is a `MarkupValue`** whether or not it has references
     in it.
@@ -734,8 +737,9 @@ classDiagram
   - It shows the record's full name, then its type, name, and file
     (relative to the project's directory) and line, then one line per
     field: name, then value. A list puts each item, and a tuple its type
-    and then each field, on lines of their own, indented under the field.
-    A null field reads `null` (`Record_Details`).
+    and then each field, on lines of their own, indented under the field;
+    a line that wraps keeps its indent (`lmargin2`). A null field reads
+    `null`, in italics, so it doesn't rely on colour (`Record_Details`).
   - `App.details_area` doesn't take its size from the text
     (`pack_propagate(False)`), so a long record doesn't change how the
     panes share the window.

@@ -5,7 +5,6 @@ it's the one module to change, and the rest of the application only ever
 sees the Project snapshot.
 """
 
-import decimal
 import sys
 import traceback
 from dataclasses import replace
@@ -274,14 +273,22 @@ def literal_text(expression):
 
 
 def decimal_text(fraction):
-    """A decimal literal's Fraction as a decimal, with at least one digit
-    after the point, so it reads as a decimal: 5/4 is 1.25, 2 is 2.0. A
-    literal written in decimal always has a terminating expansion."""
-    with decimal.localcontext() as context:
-        context.prec = 1000
-        text = format(decimal.Decimal(fraction.numerator)
-                      / decimal.Decimal(fraction.denominator), "f")
-    return text if "." in text else text + ".0"
+    """A decimal literal's Fraction, exactly, in decimal, with at least one
+    digit after the point, so it reads as a decimal: 5/4 is 1.25, 2 is 2.0.
+    A literal written in decimal always has a denominator of 2s and 5s."""
+    twos = fives = 0
+    rest = fraction.denominator
+    while rest % 2 == 0:
+        rest, twos = rest // 2, twos + 1
+    while rest % 5 == 0:
+        rest, fives = rest // 5, fives + 1
+    if rest != 1:
+        raise ValueError(f"{fraction} has no exact decimal")
+    places = max(twos, fives, 1)
+    digits = str(abs(fraction.numerator) * 10 ** places
+                 // fraction.denominator).rjust(places + 1, "0")
+    whole, point = digits[:-places], digits[-places:].rstrip("0") or "0"
+    return ("-" if fraction < 0 else "") + whole + "." + point
 
 
 def resolve_fields(fields, records):

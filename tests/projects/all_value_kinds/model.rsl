@@ -13,7 +13,7 @@ tuple Link {
 tuple Version {
   major Integer
   separator @
-  minor Integer
+  minor optional Integer
 }
 
 type Item {
@@ -29,4 +29,9 @@ type Item {
   version   optional Version
   parent    optional Item
   gone      optional String
+}
+
+type Special extends Item {
+  freeze count = 7
+  kinds   optional [Item, Link] [0 .. *]
 }

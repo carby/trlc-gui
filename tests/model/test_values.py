@@ -2,9 +2,11 @@
 snapshot_value() table, from the all_value_kinds project (Record_Details;
 test plan, section 4.2)."""
 
+from fractions import Fraction
+
 import pytest
 
-from trlc_gui.model.loader import ProjectLoader
+from trlc_gui.model.loader import ProjectLoader, decimal_text
 from trlc_gui.model.project import (Field, ListValue, MarkupValue, NullValue,
                                     ReferenceValue, TextValue, TupleValue)
 
@@ -120,3 +122,37 @@ def test_a_value_of_an_unknown_kind_is_a_bug(project):
     # as an internal error and loads the rest.
     with pytest.raises(TypeError, match="unexpected field value object"):
         ProjectLoader.snapshot_value(object())
+
+
+def test_inherited_frozen_union_and_short_tuple_values(project):
+    # lobster-trace: TRLC_GUI.Record_Details
+    # Special extends Item, freezes count, and adds a union of a record and
+    # a tuple; Derived writes its Version without the optional minor part.
+    loaded = ProjectLoader().load(project("all_value_kinds"))
+    derived = loaded.records["Values.Derived"]
+    fields = dict((f.name, f.value) for f in derived.fields)
+    assert list(fields)[:2] == ["text", "count"]
+    assert list(fields)[-1] == "kinds"
+    assert fields["count"] == TextValue("7")
+    assert fields["version"] == TupleValue("Version", (
+        Field("major", TextValue("3")), Field("minor", NullValue())))
+    assert fields["kinds"] == ListValue((ref("Base"), TupleValue("Link", (
+        Field("target", ref("Other")), Field("note", TextValue("a tuple"))))))
+
+
+@pytest.mark.parametrize("fraction, text", [
+    (Fraction(5, 4), "1.25"), (Fraction(2), "2.0"), (Fraction(0), "0.0"),
+    (Fraction(1, 1000), "0.001"), (Fraction(-3, 40), "-0.075"),
+    # Exact however long: more digits than any decimal context's default.
+    (Fraction(10 ** 1200 + 1, 10 ** 1200), "1." + "0" * 1199 + "1"),
+])
+def test_decimals_are_written_exactly(fraction, text):
+    # lobster-trace: TRLC_GUI.Record_Details
+    assert decimal_text(fraction) == text
+
+
+def test_a_fraction_with_no_decimal_is_a_bug():
+    # lobster-trace: TRLC_GUI.Record_Details
+    # A decimal literal never is one; reported like any unknown value.
+    with pytest.raises(ValueError, match="1/3 has no exact decimal"):
+        decimal_text(Fraction(1, 3))
