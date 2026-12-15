@@ -505,6 +505,11 @@ classDiagram
     class App {
         -root: Tk
         -panes: ttk.PanedWindow
+        -columns: ttk.PanedWindow
+        -banners, search_area, list_area: ttk.Frame
+        -details_area, diagnostics_area: ttk.Frame
+        -status_frame: ttk.Frame
+        -record_tree: RecordTree
         -loader: BackgroundLoader
         -watcher: FileWatcher
         -project: Project | None
@@ -512,6 +517,7 @@ classDiagram
         -current: str | None
         -stale: bool
         +__init__(root, loader, watcher)
+        +update_minsize()
         -clamp_panes()
         +run(directory)
         +load(directory)
@@ -611,13 +617,29 @@ classDiagram
     for the details, 150 high for the row they share, and 100 high for the
     diagnostics. `ttk.PanedWindow` has no per-pane minimum, unlike
     `tk.PanedWindow`, and gives space by weight only when growing. So
-    `App.clamp_panes()`, bound to `<ButtonRelease-1>` and `<Configure>` on
-    both paned windows, moves any divider (`sashpos`) that leaves a pane
-    below its minimum back to it.
-  - **`root.minsize`** is set once the window is built: the pane minimums,
-    plus the dividers, the search bar, both banners shown and the status
-    bar, each at its requested size. So at the smallest size the window
-    allows, all three areas still fit, even while both banners show.
+    `App.clamp_panes()` moves any divider (`sashpos`) that leaves a pane
+    below its minimum back to it, with the module function `clamp()`. It
+    is bound to `<B1-Motion>` and `<ButtonRelease-1>` on both paned
+    windows, so a dragged divider stops at the minimum, and runs once Tk
+    is idle after their `<Configure>`: a divider moved during
+    `<Configure>` itself is placed, but the panes keep their old sizes and
+    overlap. A new resize replaces a clamp still pending. Each divider is
+    allowed 16 pixels, since no ttk theme reports its thickness; Tk 8.6
+    draws 5 or 6, and 12 in the classic theme, which a test measures.
+  - **`root.minsize`** is set by `App.update_minsize()` once the window is
+    built: the pane minimums, plus the dividers, the search bar, every
+    banner in the `banners` frame whether shown or not, and the status
+    bar, each at its requested size. It runs again by itself when the
+    search bar's or the status bar's frame changes size; each banner's
+    item calls it once its banner is built. So at the smallest size the
+    window allows, all three areas still fit, even while both banners
+    show.
+  - **Layout frames.** `banners`, `search_area`, `details_area`,
+    `diagnostics_area` and `status_frame` are the frames each view's
+    `frame` is packed into; until a view's item lands, its frame stays
+    empty. `list_area` holds the search bar and the `RecordTree`.
+  - **First size.** `App` asks for 1000 × 700 pixels once; the user and
+    the window manager can change it, but not below `root.minsize`.
   - **Tab order** follows creation order, as it does for ttk widgets:
     `SearchBar`, `RecordTree`, `DetailsPane`, `DiagnosticsPane`, then the
     Reload button while the `StaleBanner` shows (`Keyboard_Navigation`).

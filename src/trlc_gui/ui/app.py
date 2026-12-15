@@ -1,0 +1,154 @@
+"""The main window and its controller (class diagrams, section 4).
+
+App lays out every view in the one Tk root: the record list, the selected
+record's details and the diagnostics are on screen together, at every size
+the window allows (One_Window).
+
+    banners                  StaleBanner, ChecksBanner
+    +--------------+------------------+
+    | search bar   |                  |
+    | record list  |  details         |   columns: horizontal
+    +--------------+------------------+   panes: vertical
+    | diagnostics                     |
+    +---------------------------------+
+    status bar
+
+An area whose view isn't built yet is an empty frame, which that view's
+roadmap item replaces: details (record-details), diagnostics
+(show-diagnostics), search bar (search), banners (prompt-reload-on-change,
+checks-not-run) and status bar (responsive-while-loading).
+"""
+
+import tkinter.ttk as ttk
+
+from trlc_gui.ui.record_tree import RecordTree
+
+# The smallest each area may get, in pixels. ttk.PanedWindow has no
+# per-pane minimum, so clamp_panes() keeps the dividers within these.
+MIN_LIST_WIDTH = 200
+MIN_DETAILS_WIDTH = 200
+MIN_ROW_HEIGHT = 150  # the list and the details, below the search bar
+MIN_DIAGNOSTICS_HEIGHT = 100
+
+# Room left for a divider. No ttk theme reports its sash thickness, so this
+# is an allowance; a test measures every installed theme against it. Tk
+# 8.6 draws 5 or 6 pixels, and 12 in the classic theme.
+SASH = 16
+
+# The first size of the window; the user and the window manager can change
+# it, but no smaller than update_minsize() allows.
+DEFAULT_SIZE = "1000x700"
+
+
+class App:
+    """The one main window, and what happens in it."""
+
+    def __init__(self, root, loader, watcher):
+        self.root = root
+        self.loader = loader
+        self.watcher = watcher
+        self.project = None
+        self.clamp_job = None
+
+        root.title("TRLC GUI")
+        root.geometry(DEFAULT_SIZE)
+
+        # Top and bottom first, so a shrinking window takes its space
+        # from the panes, which clamp_panes() then keeps usable.
+        self.banners = ttk.Frame(root)
+        self.banners.pack(side="top", fill="x")
+        self.status_frame = ttk.Frame(root)
+        self.status_frame.pack(side="bottom", fill="x")
+
+        self.panes = ttk.PanedWindow(root, orient="vertical")
+        self.panes.pack(side="top", fill="both", expand=True)
+        self.columns = ttk.PanedWindow(self.panes, orient="horizontal")
+
+        # Created in tab order (Keyboard_Navigation): search bar, record
+        # list, details, diagnostics.
+        self.list_area = ttk.Frame(self.columns)
+        self.search_area = ttk.Frame(self.list_area)
+        self.search_area.pack(side="top", fill="x")
+        self.record_tree = RecordTree(self.list_area)
+        self.record_tree.frame.pack(side="top", fill="both", expand=True)
+        self.details_area = ttk.Frame(self.columns, width=MIN_DETAILS_WIDTH,
+                                      height=MIN_ROW_HEIGHT)
+        self.diagnostics_area = ttk.Frame(self.panes,
+                                          height=MIN_DIAGNOSTICS_HEIGHT)
+
+        self.columns.add(self.list_area, weight=1)
+        self.columns.add(self.details_area, weight=2)
+        self.panes.add(self.columns, weight=3)
+        self.panes.add(self.diagnostics_area, weight=1)
+
+        for paned in (self.panes, self.columns):
+            # While and after the user drags a divider.
+            paned.bind("<B1-Motion>", self.clamp_panes, add="+")
+            paned.bind("<ButtonRelease-1>", self.clamp_panes, add="+")
+            # After the resize is done: a divider moved during <Configure>
+            # itself is placed, but the panes keep their old sizes.
+            paned.bind("<Configure>", self.clamp_when_idle, add="+")
+        # The search bar and status bar change the minimum when their views
+        # are packed in; the banners call update_minsize() themselves.
+        for frame in (self.search_area, self.status_frame):
+            frame.bind("<Configure>", self.update_minsize, add="+")
+        self.update_minsize()
+
+    def update_minsize(self, event=None):
+        """Let the window shrink only as far as every area still fits.
+
+        Counts every banner in the banners frame at its requested height,
+        shown or not, so the minimum holds while both banners show. Each
+        banner's item calls this once its banner is built.
+        """
+        self.root.update_idletasks()
+        # What the frame takes now (1 pixel when empty), or every banner
+        # in it shown, whichever is more.
+        banners = max(self.banners.winfo_reqheight(),
+                      sum(banner.winfo_reqheight()
+                          for banner in self.banners.winfo_children()))
+        width = MIN_LIST_WIDTH + SASH + MIN_DETAILS_WIDTH
+        height = (banners
+                  + self.search_area.winfo_reqheight() + MIN_ROW_HEIGHT
+                  + SASH + MIN_DIAGNOSTICS_HEIGHT
+                  + self.status_frame.winfo_reqheight())
+        self.root.minsize(width, height)
+
+    def clamp_panes(self, event=None):
+        """Move any divider that leaves an area below its minimum back.
+
+        Bound to <B1-Motion> and <ButtonRelease-1>, as the user drags a
+        divider, and run once the window is idle after <Configure>, when
+        it shrinks.
+        """
+        self.clamp_job = None
+        clamp(self.columns, self.columns.winfo_width(),
+              MIN_LIST_WIDTH, MIN_DETAILS_WIDTH)
+        clamp(self.panes, self.panes.winfo_height(),
+              self.search_area.winfo_reqheight() + MIN_ROW_HEIGHT,
+              MIN_DIAGNOSTICS_HEIGHT)
+
+    def clamp_when_idle(self, event=None):
+        # One pending clamp, however many resizes come in: the latest
+        # replaces it, so it runs after the last resize's layout.
+        if self.clamp_job is not None:
+            self.root.after_cancel(self.clamp_job)
+        self.clamp_job = self.root.after_idle(self.clamp_panes)
+
+    def swap_in(self, project):
+        """Show a newly loaded project (Record_List)."""
+        self.project = project
+        self.record_tree.show(project)
+
+
+def clamp(paned, size, first, second):
+    """Keep paned's divider at least first from its start and second plus a
+    divider from its end. A window too small for both, which minsize rules
+    out once it is shown, keeps its divider."""
+    highest = size - second - SASH
+    if highest < first:
+        return
+    position = paned.sashpos(0)
+    wanted = min(max(position, first), highest)
+    if wanted != position:
+        paned.sashpos(0, wanted)
