@@ -78,7 +78,9 @@ flowchart TB
   (`Fatal_Crash_Trace`). The GUI can't avoid it without patching trlc, so
   it's on the [upstream wish list](../trlc-upstream-wishlist.md).
 - **tkinter comes with Python.** uv's managed Python builds always include
-  it (`Python_With_Tk`), so it isn't a declared dependency.
+  it, so it isn't a declared dependency. `[tool.uv]` sets
+  `python-preference = "only-managed"`, so the project's own environment,
+  where the tests and the CI run happen, always has it (`Python_With_Tk`).
 - **Tests aren't shipped.** `tests/` sits next to `src/`, outside the
   wheel. The model tests run without a display. The UI tests need one:
   run by hand without a display they are skipped, but the CI run gives
@@ -214,7 +216,11 @@ build-backend = "uv_build"
   source directory by accident. So a test also catches a module missing
   from the wheel.
 - `uv tool install .` or `uv tool install trlc-gui` then puts `trlc-gui` on
-  the user's `PATH`, with its own environment and a uv-managed Python.
+  the user's `PATH`, with its own environment. uv's tool commands don't
+  read the project's `[tool.uv]`, and the wheel doesn't carry it, so the
+  tool can get a system Python, which on Debian or Ubuntu lacks tkinter
+  without python3-tk. `uv tool install --managed-python trlc-gui` rules
+  that out.
 
 ## Traceability
 
@@ -223,7 +229,8 @@ build-backend = "uv_build"
 | `Python_Project` | `pyproject.toml`, `uv.lock`, `.python-version`, `uv_build` |
 | `Minimal_Dependencies` | Only `trlc` is declared. `PyVCG` and `cvc5` come with it |
 | `Command_Line_Launch` | `[project.scripts]` and `[build-system]` in `pyproject.toml`; `uv tool install` |
-| `Tkinter_GUI`, `Python_With_Tk` | `tkinter` from the standard library, imported only by `cli` and `ui`. A widget ttk has comes from ttk, and no module imports another standard library UI, such as `curses` or `turtle`. The import-rule test checks all three |
+| `Tkinter_GUI` | `tkinter` from the standard library, imported only by `cli` and `ui`. A widget ttk has comes from ttk, and no module imports another standard library UI, such as `curses` or `turtle`. The import-rule test checks all three |
+| `Python_With_Tk` | `python-preference = "only-managed"` in `pyproject.toml`'s `[tool.uv]`. `tests/test_project.py` checks the setting, and that the tests run on one of uv's own Pythons, with tkinter |
 | `Use_TRLC_API` | Only `trlc_gui.model.loader` imports `trlc` |
 
 ## Decisions made while drawing

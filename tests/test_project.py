@@ -1,16 +1,19 @@
 """Static checks of the project setup.
 
 Python_Project and Python_With_Tk are verified by inspection
-(docs/test-plan.md, section 5). These tests repeat the parts of that review a
-machine can check, so a later edit to pyproject.toml or .python-version can't
-quietly undo it.
+(docs/test-plan.md, section 5), with these tests repeating the parts of that
+review a machine can check, so a later edit to pyproject.toml or
+.python-version can't quietly undo it.
 """
 
+import os
 import shutil
 import subprocess
 import sys
 import tomllib
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -47,8 +50,10 @@ def test_tests_run_on_a_uv_managed_python_with_tk():
     # The setting above only matters if uv applies it: the interpreter
     # running the tests (uv run, as the CI run does) must be one of uv's own
     # Python installations, and it must have Tkinter.
-    uv = shutil.which("uv")
-    assert uv, "uv is not on the PATH"
+    # Ask the uv that picked the interpreter: uv run names itself in $UV.
+    uv = os.environ.get("UV") or shutil.which("uv")
+    if not uv:
+        pytest.fail("this test needs uv on the PATH", pytrace=False)
     managed = Path(subprocess.run(
         [uv, "python", "dir"], check=True, capture_output=True, text=True,
     ).stdout.strip()).resolve()
