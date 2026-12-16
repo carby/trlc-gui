@@ -14,8 +14,11 @@ the window allows (One_Window).
     status bar
 
 An area whose view isn't built yet is an empty frame, which that view's
-roadmap item fills: the stale banner (prompt-reload-on-change) and the
-status bar (responsive-while-loading).
+roadmap item fills: the stale banner (prompt-reload-on-change).
+
+Loads run on the BackgroundLoader's threads; App polls for the result on
+the Tk main thread, and the project on screen stays usable meanwhile
+(Responsive_While_Loading, activity diagram 4).
 """
 
 import tkinter as tk
@@ -23,7 +26,7 @@ import tkinter.filedialog
 import tkinter.ttk as ttk
 from pathlib import Path
 
-from trlc_gui.ui.banners import ChecksBanner
+from trlc_gui.ui.banners import ChecksBanner, StatusBar
 from trlc_gui.ui.details_pane import DetailsPane
 from trlc_gui.ui.diagnostics_pane import DiagnosticsPane
 from trlc_gui.ui.record_tree import RecordTree
@@ -41,6 +44,10 @@ MIN_DIAGNOSTICS_HEIGHT = 100
 # 8.6 draws 5 or 6 pixels, and 12 in the classic theme.
 SASH = 16
 
+# How often poll_load() looks for a load's result while one runs, in
+# milliseconds: well within the 100 ms Responsive_While_Loading allows.
+POLL_MS = 50
+
 # The first size of the window; the user and the window manager can change
 # it, but no smaller than update_minsize() allows.
 DEFAULT_SIZE = "1000x700"
@@ -55,7 +62,7 @@ class App:
         self.watcher = watcher
         self.project = None
         self.requested = None  # the directory last asked for
-        self.loading = False
+        self.poll_job = None  # poll_load()'s next run, while a load runs
         self.current = None  # the fqn of the record in the details
         self.listed = None  # (project, the fqns the RecordTree lists)
         self.clamp_job = None
@@ -87,6 +94,8 @@ class App:
                                           on_click=self.show_checks_cause)
         self.status_frame = ttk.Frame(root)
         self.status_frame.pack(side="bottom", fill="x")
+        self.status = StatusBar(self.status_frame)
+        self.status.frame.pack(fill="x")
 
         self.panes = ttk.PanedWindow(root, orient="vertical")
         self.panes.pack(side="top", fill="both", expand=True)
@@ -183,35 +192,47 @@ class App:
         self.root.mainloop()
 
     def load(self, directory):
-        """Load directory and show it.
+        """Start loading directory, and show it once it is in.
 
-        Until responsive-while-loading, the loader is a ProjectLoader and
-        this loads in the UI thread. First it handles what the window
-        system has sent, such as a request to draw the window: update()
-        syncs with the X server, so a window just mapped, or uncovered by
-        the directory dialog, is drawn, not left blank while the load
-        holds the loop. Then `tk busy` puts a watch cursor over every
-        widget, including those with their own cursor, and holds clicks
-        until the project is in. update() can run other handlers, such as
-        a second Ctrl+O pressed meanwhile, so a load asked for while one
-        runs is ignored. That is interim too: with responsive-while-loading
-        the newer load wins instead (Latest_Load_Wins).
+        Never blocks: the load runs on the loader's thread, and
+        poll_load() picks up its result. Until then the project on screen
+        stays, usable, and the status bar says what is loading
+        (Responsive_While_Loading). A load asked for while one runs
+        starts at once, and the older one's result is dropped
+        (Latest_Load_Wins). The watcher isn't told: it keeps comparing
+        against the project on screen.
         """
-        if self.loading:
+        self.requested = directory
+        self.loader.start(directory)
+        self.status.show_loading(directory)
+        if self.poll_job is None:
+            self.poll_job = self.root.after(POLL_MS, self.poll_load)
+
+    def poll_load(self):
+        """Every POLL_MS while a load runs: show its result once it is in.
+
+        Reschedules first, so that if poll() raises, polling goes on. If
+        showing the project raises, a bug, the status bar says the load
+        failed rather than "Loading…" for ever, and the exception goes on
+        to Tkinter, which prints it (Errors_To_Stderr).
+        """
+        self.poll_job = None
+        if not self.loader.busy():
             return
-        self.loading = True
-        try:
-            self.requested = directory
-            self.root.update()
-            self.root.tk.call("tk", "busy", "hold", self.root)
+        self.poll_job = self.root.after(POLL_MS, self.poll_load)
+        result = self.loader.poll()
+        if result is None:
+            return
+        if result.error is not None:
+            # The project on screen stays; the stack trace is on stderr.
+            self.status.show_error(result.error)
+        else:
             try:
-                self.root.update_idletasks()
-                project = self.loader.load(directory)
-            finally:
-                self.root.tk.call("tk", "busy", "forget", self.root)
-            self.swap_in(project)
-        finally:
-            self.loading = False
+                self.swap_in(result.project)
+            except BaseException as error:
+                self.status.show_error(f"{type(error).__name__}: {error}")
+                raise
+            self.status.clear()
 
     def reload(self):
         """Load the directory on screen again, to pick up changes made to
@@ -219,17 +240,22 @@ class App:
         for before the first project arrived, such as after a failed
         first load. Does nothing before anything was asked for.
 
+        While a load runs, it restarts that load instead, the directory
+        last asked for: F5 during an Open must not drop the Open, which
+        the newer load would otherwise do (Latest_Load_Wins).
+
         Until keep-state-on-reload, nothing is selected after a reload.
         """
-        directory = self.project.directory if self.project else self.requested
+        if self.loader.busy() or self.project is None:
+            directory = self.requested
+        else:
+            directory = self.project.directory
         if directory is not None:
             self.load(directory)
 
     def choose_directory(self):
         """Ask the user for a project directory and load it
         (Select_Directory). Cancelling changes nothing."""
-        if self.loading:
-            return
         shown = self.project.directory if self.project else self.requested
         chosen = tkinter.filedialog.askdirectory(
             parent=self.root, title="Open project directory",

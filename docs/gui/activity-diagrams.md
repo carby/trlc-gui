@@ -286,6 +286,8 @@ flowchart TD
         m2 --> watch("watcher.watch(project.directory,<br/>project.stamps) [diagram 6]")
         watch --> sclear("StatusBar.clear()")
         sclear --> bend
+        swap -->|"[raises: a bug]"| bug("StatusBar: Loading failed;<br/>Tkinter prints the exception")
+        bug --> bend
     end
 
     subgraph pollfiles ["poll_files(): every second"]
@@ -305,7 +307,11 @@ flowchart TD
 
 - **What reload loads.** F5, File › Reload and the Reload button call
   `load(project.directory)`, the directory on screen. Before the first project
-  arrives, they call `load(requested)` instead.
+  arrives, and while a load runs, they call `load(requested)` instead: F5
+  during an Open restarts the Open rather than dropping it
+  (`Latest_Load_Wins`).
+- **If showing a project raises,** a bug, the status bar says the load
+  failed, and Tkinter prints the exception (`Errors_To_Stderr`).
 - **Only `swap_in()` tells the watcher what to compare against.** Starting,
   dropping or failing a load never touches it, so the watcher always compares
   the disk with the project on screen.

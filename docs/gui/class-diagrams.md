@@ -131,7 +131,9 @@ classDiagram
     class BackgroundLoader {
         -loader: ProjectLoader
         -generation: int
+        -latest: int
         -results: Queue[LoadResult]
+        +__init__(loader)
         +start(directory) int
         +poll() LoadResult | None
         +busy() bool
@@ -506,18 +508,27 @@ classDiagram
 **Background loading**
 - **`BackgroundLoader`** runs every load on a daemon thread
   (`Responsive_While_Loading`):
+  - **`BackgroundLoader(loader)`** takes a `ProjectLoader`, or a fake in
+    tests, and makes its own `ProjectLoader` when given none, so `cli`
+    needn't import `loader`. `ProjectLoader` keeps no state between loads,
+    and trlc none at module level, so two loads can run at once.
   - **`start()`** increments `generation`, starts the thread and returns the
-    new generation.
+    new generation. Only the main thread calls `start()`, `poll()` and
+    `busy()`, so `generation` and `latest` need no lock.
   - **`run()`** wraps `ProjectLoader.load()` in `try: … except
     BaseException: … finally: queue.put(…)`, so it always puts exactly one
     `LoadResult`. If the GUI's own loading code fails, it prints the stack
     trace to stderr and sets `error`. `busy()` can never stay true forever.
   - **`poll()`** never blocks. It drops results from older generations and
     returns only the latest one (`Latest_Load_Wins`). `busy()` is true until
-    that result has been returned.
+    that result has been returned: `latest`, the generation `poll()`
+    returned last, differs from `generation`. A dropped result that comes
+    in after the latest one is dropped by the next `poll()`.
   - **No Tkinter.** Latest-wins can be tested without a display. `Project` is
     immutable, so handing it from the load thread to the main thread needs no
-    locking. A dropped result is freed as soon as `poll()` lets go of it.
+    locking. A dropped result is freed once `poll()` takes it from the
+    queue; one that comes in after the latest, when polling has stopped,
+    waits there until the next load's first `poll()`.
 
 **Watching files**
 - **The watcher compares the disk with the project on screen.** "Stale"
@@ -570,7 +581,8 @@ classDiagram
         -details: DetailsPane
         -diagnostics: DiagnosticsPane
         -file_menu: tk.Menu
-        -loading: bool (until responsive-while-loading)
+        -status: StatusBar
+        -poll_job: str | None
         -loader: BackgroundLoader
         -watcher: FileWatcher
         -project: Project | None
@@ -642,10 +654,13 @@ classDiagram
         +hide()
     }
     class StatusBar {
-        -frame: ttk.Frame
+        +frame: ttk.Frame
+        -label: ttk.Label
+        +__init__(parent)
         +show_loading(directory)
         +show_error(message)
         +clear()
+        +text() str
     }
 
     cli ..> App : creates
@@ -730,11 +745,12 @@ classDiagram
     `Default_To_Current_Directory`); a relative `DIR` is made absolute
     against the current directory before `Tk()`;
   - creates the `Tk` root, a `BackgroundLoader` and a `FileWatcher`, and
-    passes all three to `App`. UI tests pass fakes for the loader and the
-    watcher instead (see the [test plan](../test-plan.md)). If `Tk()` raises
+    passes all three to `App`. UI tests pass a scripted `ProjectLoader`
+    inside a real `BackgroundLoader`, and a fake watcher (see the
+    [test plan](../test-plan.md)). If `Tk()` raises
     `TclError`, for example when there's no display, it prints only the
-    message and returns 1. Until responsive-while-loading and the watcher's
-    item, it passes a `ProjectLoader` and no watcher.
+    message and returns 1. Until prompt-reload-on-change, it passes no
+    watcher.
 
   Activity diagram 1 shows the whole flow.
 
@@ -757,23 +773,6 @@ classDiagram
 - **`App.run(directory)`** schedules `load(directory)` with `after_idle`
   and runs the main loop, so the load starts from the main loop, once the
   window is on screen and the loop has answered the window manager.
-- **Until responsive-while-loading**, `App.load()` sets `requested` and
-  loads with a `ProjectLoader` in the UI thread; the window doesn't
-  respond until the project is in. The steps below replace it.
-  - It first calls `root.update()`, which syncs with the X server and
-    handles what the window system has sent, so a window just mapped is
-    drawn rather than left blank during the load. Not
-    `wait_visibility()`, which waits for the next visibility change and
-    can wait forever on a window already visible.
-  - `tk busy hold` on the root puts a watch cursor over every widget,
-    those with their own cursor included, and holds clicks; `tk busy
-    forget` releases it even when the load raises.
-  - `update()` can run other handlers, such as a second Ctrl+O pressed
-    during the load, so `load()` and `choose_directory()` do nothing while
-    `loading` is set: a load asked for during a load is ignored. This is
-    the opposite of state diagram 1, where the newer load wins
-    (`Latest_Load_Wins`); responsive-while-loading removes the flag, and
-    `loader.busy()` and the generation numbers take over.
 - **`App.choose_directory()`** asks with `tkinter.filedialog.askdirectory`
   over the window (`parent=root`, `mustexist=True`), starting at the shown
   project's directory, or `requested` before the first project, and loads
@@ -787,19 +786,26 @@ classDiagram
   keyboard-navigation checks them.
 - **`App.reload()`** loads `project.directory`, the directory on
   screen, or `requested` before the first project arrives, so F5 retries
-  a first load that failed; with neither, it does nothing (`Reload`). F5
+  a first load that failed; with neither, it does nothing (`Reload`).
+  While a load runs (`loader.busy()`), it restarts that load,
+  `requested`, instead: F5 during an Open must not drop the Open. After a
+  failed load, nothing runs, so it reloads the directory on screen. F5
   and File › Reload call it, and later the `StaleBanner`'s button. It
-  goes through `load()`, so until responsive-while-loading a reload asked
-  for during a load is ignored, as a second Ctrl+O is. Until
-  keep-state-on-reload, nothing is selected after a reload.
+  goes through `load()`, so a reload asked for during a load starts at
+  once, as a second Ctrl+O does, and the older result is dropped
+  (`Latest_Load_Wins`). Until keep-state-on-reload, nothing is selected
+  after a reload.
 - **`App.load()` and `App.reload()`** never block:
   1. They set `requested`, call `loader.start(directory)` and show
-     `StatusBar.show_loading()`. They don't touch the watcher or `stale`:
-     the old view is still on screen, so the banner stays as it is.
-     `reload()` picks its directory as above.
-  2. `App.poll_load()` runs every 50 ms while `loader.busy()` is true. The
-     old project stays on screen and usable until then
-     (`Responsive_While_Loading`).
+     `StatusBar.show_loading()`, then schedule `poll_load()` in 50 ms
+     unless `poll_job` says it is scheduled already. They don't touch the
+     watcher or `stale`: the old view is still on screen, so the banner
+     stays as it is. `reload()` picks its directory as above.
+  2. `App.poll_load()` runs every 50 ms while `loader.busy()` is true,
+     and stops once it isn't. The old project stays on screen and usable
+     until then (`Responsive_While_Loading`). The status bar is always
+     packed, one line high, so starting or ending a load never moves the
+     panes.
   3. When `poll_load()` gets a `LoadResult` with a project, it calls
      `swap_in()`:
      - If the new project has the same directory as the shown one, it reads
@@ -813,8 +819,12 @@ classDiagram
        its details stay with no row selected (`Keep_State_On_Reload`).
      - It calls `watcher.watch(project.directory, project.stamps)`. The
        next `poll_files()` that gets an answer updates `stale`.
+     - Then `StatusBar.clear()`. If `swap_in()` raises, a bug, the status
+       bar says the load failed instead, and the exception goes on to
+       Tkinter, which prints it (`Errors_To_Stderr`).
   4. When the result has an `error` instead, `App` keeps the old project and
-     calls `StatusBar.show_error()`. The watcher keeps watching the shown
+     calls `StatusBar.show_error()`, which says "Loading failed, see the
+     terminal" with the error's one line. The watcher keeps watching the shown
      project, so nothing else changes.
 
   Activity diagram 4 shows these steps.

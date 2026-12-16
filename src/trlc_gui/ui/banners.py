@@ -5,6 +5,9 @@ ChecksBanner says when trlc didn't run the user-defined checks, or didn't
 finish them, and names the error that caused it (Checks_Not_Run). Without
 it, a project with no check messages would look as if every record
 passed. StaleBanner comes with prompt-reload-on-change.
+
+StatusBar, below the panes, says while a load runs and when one failed
+(Responsive_While_Loading); the project on screen stays meanwhile.
 """
 
 import tkinter.ttk as ttk
@@ -77,3 +80,32 @@ def text(status, cause, directory):
         where += ": "
     return f"{HEADLINES[status]}, because of this {cause.kind.value}: " \
         f"{where}{message}"
+
+
+class StatusBar:
+    """One line at the bottom of the window, always there, so the window
+    doesn't change its layout when a load starts or ends."""
+
+    def __init__(self, parent):
+        self.frame = ttk.Frame(parent, padding=(6, 2))
+        # width=1: a long path is cut at the window's edge, rather than
+        # making the window ask to be wider. A space, not "", so the bar
+        # has a line's height from the start.
+        self.label = ttk.Label(self.frame, text=" ", anchor="w", width=1)
+        self.label.pack(fill="x")
+
+    def show_loading(self, directory):
+        self.label.configure(text=f"Loading {directory}…")
+
+    def show_error(self, message):
+        """The stack trace is on stderr (Errors_To_Stderr): only say so,
+        with the error's one line."""
+        message = " ".join(str(message).splitlines())
+        self.label.configure(
+            text=f"Loading failed, see the terminal: {message}")
+
+    def clear(self):
+        self.label.configure(text=" ")
+
+    def text(self):
+        return self.label.cget("text").strip()

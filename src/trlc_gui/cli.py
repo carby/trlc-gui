@@ -52,12 +52,12 @@ def main(argv=None):
         print(f"trlc-gui: cannot open a window: {error}", file=sys.stderr)
         return 1
 
-    from trlc_gui.model.loader import ProjectLoader
+    from trlc_gui.model.background import BackgroundLoader
     from trlc_gui.ui.app import App
 
-    # Until responsive-while-loading: App loads with a ProjectLoader, in
-    # the UI thread, and there is no watcher yet.
-    app = App(root, loader=ProjectLoader(), watcher=None)
+    # Loads run on the BackgroundLoader's threads. No watcher until
+    # prompt-reload-on-change.
+    app = App(root, loader=BackgroundLoader(), watcher=None)
     app.run(directory)
     return 0
 

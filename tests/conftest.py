@@ -5,6 +5,7 @@ test if anything in it changed by the end (Read_Only, test plan section 6).
 trlc_command_line: what the trlc command-line tool reports for a directory.
 reported: the same view of a loaded Project, to compare with it.
 tk_root: a real Tk root window for a UI test, which needs a display.
+wait_for_load(app): run Tk until app's load is in and shown.
 """
 
 import hashlib
@@ -13,6 +14,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -115,3 +117,15 @@ def tk_root():
         root.destroy()
     except tkinter.TclError:
         pass  # the test destroyed it already, as quitting the App does
+
+
+def wait_for_load(app, timeout=30):
+    """Run Tk, as its main loop would, until app has no load running and
+    has stopped polling for one: the project, or the error, is shown."""
+    deadline = time.monotonic() + timeout
+    # Once first, for a load still waiting to start, as App.run's is.
+    app.root.update()
+    while app.loader.busy() or app.poll_job is not None:
+        assert time.monotonic() < deadline, "the load didn't finish"
+        time.sleep(0.005)
+        app.root.update()
