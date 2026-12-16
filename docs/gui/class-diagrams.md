@@ -130,10 +130,11 @@ classDiagram
 
     class BackgroundLoader {
         -loader: ProjectLoader
+        -pause: CollectorPause
         -generation: int
         -latest: int
         -results: Queue[LoadResult]
-        +__init__(loader)
+        +__init__(loader, pause)
         +start(directory) int
         +poll() LoadResult | None
         +busy() bool
@@ -145,7 +146,17 @@ classDiagram
         +project: Project | None
         +error: str | None
     }
+    class CollectorPause {
+        -gc: module
+        -lock: Lock
+        -count: int
+        -was_enabled: bool
+        +__init__(collector)
+        +enter()
+        +exit()
+    }
     BackgroundLoader --> ProjectLoader
+    BackgroundLoader --> CollectorPause : PAUSE, shared
     BackgroundLoader ..> LoadResult : creates
 
     class FileWatcher {
@@ -508,17 +519,55 @@ classDiagram
 **Background loading**
 - **`BackgroundLoader`** runs every load on a daemon thread
   (`Responsive_While_Loading`):
-  - **`BackgroundLoader(loader)`** takes a `ProjectLoader`, or a fake in
-    tests, and makes its own `ProjectLoader` when given none, so `cli`
-    needn't import `loader`. `ProjectLoader` keeps no state between loads,
+  - **`BackgroundLoader(loader, pause)`** takes a `ProjectLoader` and a
+    `CollectorPause`, or fakes in tests. It makes its own `ProjectLoader`
+    when given none, so `cli` needn't import `loader`, and uses the
+    process's one `CollectorPause`, `PAUSE`, when given none. `ProjectLoader` keeps no state between loads,
     and trlc none at module level, so two loads can run at once.
   - **`start()`** increments `generation`, starts the thread and returns the
     new generation. Only the main thread calls `start()`, `poll()` and
     `busy()`, so `generation` and `latest` need no lock.
-  - **`run()`** wraps `ProjectLoader.load()` in `try: … except
-    BaseException: … finally: queue.put(…)`, so it always puts exactly one
-    `LoadResult`. If the GUI's own loading code fails, it prints the stack
-    trace to stderr and sets `error`. `busy()` can never stay true forever.
+  - **`run()`** wraps `pause.enter()` and `ProjectLoader.load()` in `try:
+    … except BaseException: … finally: queue.put(…)`, so it always puts
+    exactly one `LoadResult`. If the GUI's own loading code fails, it
+    prints the stack trace to stderr and sets `error`. `busy()` can never
+    stay true forever. In the `finally`, before the `put`, it calls
+    `pause.exit()` if `enter()` finished, printing anything that raises:
+    the end-of-load collection falls within the load, and collection is
+    back on by the time `poll()` returns the result.
+- **`CollectorPause`** pauses Python's cyclic garbage collector while any
+  load runs (`Responsive_While_Loading`). trlc leaves its whole parse tree
+  as cyclic garbage, about 125,000 objects for 5,000 records, and each
+  load set off three full collections, which hold the GIL. On a reload
+  they also walked the project on screen: up to 69 ms each, measured on
+  2026-12-16.
+  - **One for the process.** gc's state is process-wide, so every
+    `BackgroundLoader` shares the module's `PAUSE`, and it counts running
+    loads in `count`, under `lock`. Only load threads call `enter()` and
+    `exit()`: the main thread doesn't see a superseded load end.
+  - **`enter()`**, by the first load: note `gc.isenabled()` in
+    `was_enabled`, `gc.freeze()` everything already in memory, and
+    `gc.disable()`. Later loads only count.
+  - **`exit()`**, by the last load: `gc.collect()`, which walks only what
+    the loads made since the freeze, then, even if that raised,
+    `gc.unfreeze()` and `gc.enable()` if `was_enabled`. Never a collection
+    after `unfreeze()`: that would walk the whole heap.
+  - **It owns `gc.freeze()` for the process.** Nothing else may freeze or
+    unfreeze, and the watcher thread never touches gc.
+  - **Nothing leaks.** A replaced `Project` has no cycles, so refcounting
+    frees it at once, frozen or not. Cyclic garbage that is frozen goes
+    back to the oldest generation at `unfreeze()`, and the next full
+    collection frees it. Memory peaks at one load's garbage, or the sum of
+    overlapping loads', until the last one ends.
+  - **Finalizers.** The collection runs on the load thread, so a cyclic
+    object the main thread dropped during the load is finalized there.
+    Automatic collections already ran on whichever thread allocated, so
+    this isn't new.
+  - **What's left** is that one collection, about 40 to 80 ms, during
+    which the window waits. Breaking trlc's cycles after each load would
+    remove it, but would tie the loader to trlc's internals: it is on the
+    [trlc wish list](../trlc-upstream-wishlist.md). Python 3.14's
+    incremental collector is no fix, since the GUI supports 3.11.
   - **`poll()`** never blocks. It drops results from older generations and
     returns only the latest one (`Latest_Load_Wins`). `busy()` is true until
     that result has been returned: `latest`, the generation `poll()`
@@ -966,7 +1015,7 @@ classDiagram
 | `Discover_Files` | `discovery.discover_files`, `ProjectLoader.register` |
 | `Unreadable_Files` | `discovery.discover_files`, `ProjectLoader.register` |
 | `Reload` | `App.reload` |
-| `Responsive_While_Loading` | `BackgroundLoader`, `FileWatcher.run`, `App.poll_load`, `StatusBar` |
+| `Responsive_While_Loading` | `BackgroundLoader`, `CollectorPause`, `FileWatcher.run`, `App.poll_load`, `StatusBar` |
 | `Latest_Load_Wins` | `BackgroundLoader.start`, `BackgroundLoader.poll` |
 | `Prompt_Reload_On_Change` | `FileWatcher`, `discovery.stamp_files`, `Project.stamps`, `App.poll_files`, `StaleBanner` |
 | `Keep_State_On_Reload` | `App.swap_in`, `App.show_record`, `RecordTree.select` |

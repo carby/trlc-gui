@@ -1,14 +1,24 @@
 """BackgroundLoader: loads on a daemon thread (Responsive_While_Loading),
 and keeps only the newest load's result (Latest_Load_Wins). Test plan,
-section 4.1; sequence diagram 8. No display needed: it has no Tkinter."""
+section 4.1; sequence diagram 8. No display needed: it has no Tkinter.
 
+CollectorPause is tested with a fake gc module, plus one load with the
+real one. Its lock can't be shown to matter by a deterministic test: the
+counting it guards is."""
+
+import gc
 import itertools
 import threading
 import time
 
 import pytest
 
-from trlc_gui.model.background import BackgroundLoader, LoadResult
+from trlc_gui.model.background import (
+    PAUSE,
+    BackgroundLoader,
+    CollectorPause,
+    LoadResult,
+)
 from trlc_gui.model.loader import ProjectLoader
 
 
@@ -166,3 +176,202 @@ def test_by_default_it_loads_with_a_project_loader(project):
     assert result.error is None
     assert sorted(result.project.records) == sorted(
         ProjectLoader().load(directory).records)
+
+
+class FakeGC:
+    """Stands in for the gc module: records the calls CollectorPause makes,
+    and whether collection is on and anything is frozen."""
+
+    def __init__(self, enabled=True, fail=None):
+        self.enabled = enabled
+        self.frozen = False
+        self.fail = fail  # the name of a call that raises
+        self.calls = []
+
+    def call(self, name):
+        self.calls.append(name)
+        if name == self.fail:
+            raise RuntimeError(f"{name} broke")
+
+    def isenabled(self):
+        self.call("isenabled")
+        return self.enabled
+
+    def freeze(self):
+        self.call("freeze")
+        self.frozen = True
+
+    def unfreeze(self):
+        self.call("unfreeze")
+        self.frozen = False
+
+    def disable(self):
+        self.call("disable")
+        self.enabled = False
+
+    def enable(self):
+        self.call("enable")
+        self.enabled = True
+
+    def collect(self):
+        self.call("collect")
+        return 0
+
+
+PAUSED = ["isenabled", "freeze", "disable"]
+RESUMED = ["collect", "unfreeze", "enable"]
+
+
+def paused_loader(held, fake):
+    """A BackgroundLoader on held whose pause uses fake, and a record of
+    whether collection was on and anything frozen as each load ran."""
+    states = []
+    load = held.load
+
+    def recording(directory):
+        states.append((directory, fake.enabled, fake.frozen))
+        return load(directory)
+
+    held.load = recording
+    return BackgroundLoader(held, CollectorPause(fake)), states
+
+
+def test_collection_is_paused_while_a_load_runs(held):
+    # lobster-trace: TRLC_GUI.Responsive_While_Loading
+    fake = FakeGC()
+    background, states = paused_loader(held, fake)
+    put = background.results.put
+
+    def recording(result):
+        fake.calls.append("put")
+        put(result)
+
+    background.results.put = recording
+    background.start("a")
+    held.release("a")
+    result = poll_until_result(background)
+    assert states == [("a", False, True)]
+    # Put after exit(): collection is back on once the result is in.
+    assert fake.calls == PAUSED + RESUMED + ["put"]
+    assert result.project == "project of a" and fake.enabled
+    assert not fake.frozen
+
+
+def wait_for_threads(held, count):
+    deadline = time.monotonic() + 30
+    while len(held.threads) < count:
+        assert time.monotonic() < deadline
+        time.sleep(0.005)
+
+
+@pytest.mark.parametrize("first", ["old", "new"])
+def test_overlapping_loads_pause_once_until_the_last_ends(held, first):
+    # lobster-trace: TRLC_GUI.Responsive_While_Loading
+    # lobster-trace: TRLC_GUI.Latest_Load_Wins
+    # Whichever ends first: only the last one to end collects and resumes.
+    fake = FakeGC()
+    background, states = paused_loader(held, fake)
+    background.start("old")
+    background.start("new")
+    wait_for_threads(held, 2)
+    assert fake.calls == PAUSED
+    last = "new" if first == "old" else "old"
+    held.release(first)
+    held.wait_done(first)
+    held.threads[["old", "new"].index(first)].join(30)
+    assert fake.calls == PAUSED and not fake.enabled and fake.frozen
+    held.release(last)
+    assert poll_until_result(background).project == "project of new"
+    for thread in held.threads:
+        thread.join(30)
+    assert fake.calls == PAUSED + RESUMED
+    assert sorted(states) == [("new", False, True), ("old", False, True)]
+
+
+def test_a_new_pause_after_the_last_load_ended_freezes_again(held):
+    # lobster-trace: TRLC_GUI.Responsive_While_Loading
+    fake = FakeGC()
+    background, states = paused_loader(held, fake)
+    for directory in "ab":
+        background.start(directory)
+        held.release(directory)
+        poll_until_result(background)
+    assert fake.calls == 2 * (PAUSED + RESUMED)
+
+
+def test_a_failed_load_still_resumes_collection(capsys):
+    # lobster-trace: TRLC_GUI.Responsive_While_Loading
+    # lobster-trace: TRLC_GUI.Errors_To_Stderr
+    loader = HeldLoader(error=RuntimeError("it broke"))
+    fake = FakeGC()
+    background = BackgroundLoader(loader, CollectorPause(fake))
+    background.start("a")
+    loader.release("a")
+    assert poll_until_result(background).error == "RuntimeError: it broke"
+    assert fake.calls == PAUSED + RESUMED
+    assert "RuntimeError: it broke" in capsys.readouterr().err
+
+
+def test_a_failed_collection_still_resumes_and_gives_a_result(held,
+                                                              capsys):
+    # lobster-trace: TRLC_GUI.Responsive_While_Loading
+    # lobster-trace: TRLC_GUI.Errors_To_Stderr
+    fake = FakeGC(fail="collect")
+    background, states = paused_loader(held, fake)
+    background.start("a")
+    held.release("a")
+    assert poll_until_result(background).project == "project of a"
+    held.threads[0].join(30)
+    assert fake.calls == PAUSED + RESUMED
+    assert fake.enabled and not fake.frozen
+    # A bug in the GUI: its trace goes to stderr.
+    assert "RuntimeError: collect broke" in capsys.readouterr().err
+
+
+def test_a_failed_pause_still_gives_a_result_and_no_resume(held, capsys):
+    # lobster-trace: TRLC_GUI.Errors_To_Stderr
+    # enter() never finished, so exit() mustn't run: the count would go
+    # below zero, and the next load would never pause.
+    fake = FakeGC(fail="freeze")
+    background, states = paused_loader(held, fake)
+    background.start("a")
+    result = poll_until_result(background)
+    assert result == LoadResult(1, None, "RuntimeError: freeze broke")
+    assert fake.calls == ["isenabled", "freeze"] and states == []
+    assert "RuntimeError: freeze broke" in capsys.readouterr().err
+    fake.fail = None
+    fake.calls.clear()
+    background.start("b")
+    held.release("b")
+    poll_until_result(background)
+    assert fake.calls == PAUSED + RESUMED
+
+
+def test_collection_left_off_by_someone_else_stays_off(held):
+    # lobster-trace: TRLC_GUI.Responsive_While_Loading
+    fake = FakeGC(enabled=False)
+    background, states = paused_loader(held, fake)
+    background.start("a")
+    held.release("a")
+    poll_until_result(background)
+    assert fake.calls == PAUSED + ["collect", "unfreeze"]
+    assert not fake.enabled and not fake.frozen
+
+
+def test_a_real_load_leaves_no_trlc_garbage_and_collection_on(project):
+    # lobster-trace: TRLC_GUI.Responsive_While_Loading
+    # With the real gc: the end-of-load collection frees trlc's parse
+    # tree, and nothing stays frozen or off.
+    directory = project("minimal")
+    # Garbage from earlier tests would be frozen, and survive, with ours.
+    gc.collect()
+    background = BackgroundLoader()
+    assert background.pause is PAUSE
+    background.start(directory)
+    assert poll_until_result(background).error is None
+    for thread in threading.enumerate():
+        if thread.name.startswith("load-"):
+            thread.join(30)
+    assert gc.isenabled() and gc.get_freeze_count() == 0
+    from trlc.lexer import Token
+    assert not any(isinstance(o, Token) for o in gc.get_objects())
