@@ -210,3 +210,32 @@ def test_the_thread_notices_an_edit_and_only_reads(tmp_path, monkeypatch):
     # A reload's watch() wakes it again; it then compares at once.
     watcher.watch(loaded.directory, loaded.stamps)
     wait_for(True)
+    # differs stays True: the thread is idle from here on.
+
+
+def test_an_error_in_a_scan_is_printed_and_watching_goes_on(
+        tmp_path, monkeypatch, capsys):
+    # lobster-trace: TRLC_GUI.Prompt_Reload_On_Change
+    # lobster-trace: TRLC_GUI.Errors_To_Stderr
+    # A bug in one pass mustn't end the thread: a stale view would stop
+    # looking stale.
+    monkeypatch.setattr(watcher_module, "INTERVAL", 0.05)
+    failures = [RuntimeError("scan broke")]
+
+    def flaky(directory):
+        if failures:
+            raise failures.pop()
+        return dict(STAMPS)
+
+    watcher = FileWatcher(scan=flaky)
+    watcher.start()
+    watcher.watch(Path("/p"), STAMPS)
+    deadline = time.monotonic() + 15
+    while watcher.changed() is None:
+        assert time.monotonic() < deadline, "watching stopped"
+        time.sleep(0.01)
+    assert watcher.changed() is False
+    err = capsys.readouterr().err
+    assert "Traceback" in err and "RuntimeError: scan broke" in err
+    # Idle from here on: differs is True against no stamps.
+    watcher.watch(Path("/p"), {})

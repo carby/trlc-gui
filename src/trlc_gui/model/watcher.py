@@ -11,6 +11,7 @@ reads changed() from the Tk main thread, every second.
 
 import threading
 import time
+import traceback
 
 from trlc_gui.model.discovery import discover_files, stamp_files
 
@@ -79,13 +80,18 @@ class FileWatcher:
 
     def run(self):
         """The watcher thread: a step() each interval, or at once when
-        watch() wakes it."""
+        watch() wakes it. An unexpected error in a step is a bug: its
+        stack trace goes to stderr (Errors_To_Stderr), and watching goes
+        on, so a stale view doesn't stop looking stale."""
         while True:
             with self.lock:
                 interval = self.interval
             self.wake.wait(interval)
             self.wake.clear()
-            self.step()
+            try:
+                self.step()
+            except Exception as error:
+                traceback.print_exception(error)
 
     def step(self):
         """Scan once, unless there is nothing to compare with, or a

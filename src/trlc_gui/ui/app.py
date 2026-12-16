@@ -314,6 +314,10 @@ class App:
             self.stale = False
             self.stale_banner.hide()
         self.project = project
+        # Before the views: should one of them raise, the watcher still
+        # compares the disk with the project now in self.project.
+        self.watcher.watch(project.directory, project.stamps)
+        self.checking = True
         # Until keep-state-on-reload: a new project starts with nothing
         # selected.
         self.current = None
@@ -324,8 +328,6 @@ class App:
         self.diagnostics.show(project.diagnostics, project.directory)
         self.checks_banner.show(project.checks, project.checks_skipped_by,
                                 project.directory)
-        self.watcher.watch(project.directory, project.stamps)
-        self.checking = True
 
     def show_checks_cause(self):
         """Select the error the ChecksBanner names in the diagnostics,

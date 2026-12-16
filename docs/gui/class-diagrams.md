@@ -611,7 +611,10 @@ classDiagram
   - **`changed()`** returns `differs`: `None` until the first comparison
     against these stamps, then `True` or `False`. Once it is `True`, it
     stays `True` until the next `watch()`.
-- **`run()`** waits on `wake` for `interval`, then calls `step()`, which
+- **`run()`** waits on `wake` for `interval`, then calls `step()`. An
+  unexpected exception in a step is a bug: `run()` prints its stack trace
+  (`Errors_To_Stderr`) and keeps watching, so a stale view never stops
+  looking stale. `step()`
   does one pass of activity diagram 6; unit tests call `step()` directly,
   with a fake `scan` and `clock` passed to `__init__` (a fake disk and a
   fake time). `step()` calls `scan()`, which
@@ -802,9 +805,10 @@ classDiagram
     would take 50 pixels from the row above.
   - **First size.** `App` asks for 1000 × 700 pixels once; the user and
     the window manager can change it, but not below `root.minsize`.
-  - **Tab order** follows creation order, as it does for ttk widgets:
-    `SearchBar`, `RecordTree`, `DetailsPane`, `DiagnosticsPane`, then the
-    Reload button while the `StaleBanner` shows (`Keyboard_Navigation`).
+  - **Tab order** follows the stacking order: creation order, except
+    `banners`, which `App` lifts to the end, so it goes `SearchBar`,
+    `RecordTree`, `DetailsPane`, `DiagnosticsPane`, then the Reload button
+    while the `StaleBanner` shows (`Keyboard_Navigation`).
 
   There are no tabs, dialogs or extra windows for any of the three, apart
   from the directory dialog of `Select_Directory`.
@@ -892,8 +896,10 @@ classDiagram
      - It calls `show_record(current, clear_search=False)`, which clears the
        details when the record is gone. If the search now hides the record,
        its details stay with no row selected (`Keep_State_On_Reload`).
-     - It calls `watcher.watch(project.directory, project.stamps)` and sets
-       `checking`. The next `poll_files()` that gets an answer updates
+     - Right after setting `project`, before any view, it calls
+       `watcher.watch(project.directory, project.stamps)` and sets
+       `checking`, so a view that raises can't leave the watcher on the
+       old project. The next `poll_files()` that gets an answer updates
        `stale`.
      - Then `StatusBar.clear()`. If `swap_in()` raises, a bug, the status
        bar says the load failed instead, and the exception goes on to

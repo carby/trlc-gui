@@ -60,7 +60,7 @@ class ChecksBanner:
             self.hide()
             return
         self.label.configure(text=text(status, cause, directory))
-        if not self.frame.winfo_ismapped():
+        if not self.frame.winfo_manager():
             # Last: StaleBanner puts itself first, so the two keep the
             # same order whichever showed first.
             self.frame.pack(fill="x")
@@ -77,7 +77,7 @@ class StaleBanner:
         style.configure("Banner.TLabel", background=BACKGROUND,
                         foreground=FOREGROUND)
         self.frame = ttk.Frame(parent, style="Banner.TFrame", padding=(8, 4))
-        self.button = ttk.Button(self.frame, text="Reload", underline=0,
+        self.button = ttk.Button(self.frame, text="Reload",
                                  command=on_reload)
         self.button.pack(side="right")
         # width=1: never makes the window ask to be wider.

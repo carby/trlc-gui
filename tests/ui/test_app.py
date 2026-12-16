@@ -860,6 +860,23 @@ def test_a_failed_load_leaves_the_banner_as_it_was(tk_root):
     assert banner_shown(app) and len(app.watcher.watched) == 1
 
 
+def test_a_view_failing_in_swap_in_still_watches_the_new_project(
+        tk_root, monkeypatch):
+    # lobster-trace: TRLC_GUI.Prompt_Reload_On_Change
+    # The watcher is told first, so it compares the project in
+    # app.project, not the one before.
+    app = stale_app(tk_root)
+
+    def broken(*args):
+        raise RuntimeError("view broke")
+
+    monkeypatch.setattr(app.diagnostics, "show", broken)
+    with pytest.raises(RuntimeError):
+        app.swap_in(empty_project(Path("/next")))
+    assert app.watcher.watched[-1][0] == Path("/next") == \
+        app.project.directory
+
+
 def test_the_banner_never_reloads_by_itself_nor_can_be_dismissed(tk_root):
     # lobster-trace: TRLC_GUI.Prompt_Reload_On_Change
     # Its only button reloads; clicking the text or Escape leaves it.
@@ -948,6 +965,9 @@ def test_a_real_watcher_shows_the_banner_and_a_reload_clears_it(edited):
     app.reload()
     wait_for_load(app)
     wait_until(lambda: not banner_shown(app))
+    # Leave the thread idle for the rest of the run: against no stamps the
+    # copy differs, and then it stops scanning.
+    app.watcher.watch(app.project.directory, {})
 
 
 def type_search(app, text):
