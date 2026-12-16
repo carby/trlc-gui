@@ -377,6 +377,12 @@ How it works:
 - **Superseded loads.** An older load keeps running until it finishes, and it
   competes with the newest one for the CPU. That's accepted, because loads
   start only when the user asks for one, and they rarely pile up.
+- **Garbage collection is paused while any load runs.** trlc's parse tree
+  is cyclic garbage, and the collector's full passes held the GIL long
+  enough to keep events waiting, worst on a reload. The first load to start
+  freezes what is in memory and turns collection off; the last one to end,
+  superseded or not, collects its garbage once and turns collection back
+  on (`CollectorPause`, class diagrams).
 
 ```mermaid
 sequenceDiagram
@@ -400,7 +406,9 @@ sequenceDiagram
         Note right of BL: Latest_Load_Wins:<br/>the older thread keeps running,<br/>its result will be dropped
     end
 
+    T->>T: PAUSE.enter(): the first running load<br/>freezes the heap and turns gc off
     T->>T: ProjectLoader.load(dir) [diagram 2]
+    T->>T: PAUSE.exit(): the last running load<br/>collects, unfreezes, turns gc back on
     Note over T: run() catches BaseException and<br/>always puts a LoadResult, with the<br/>project or the error (Errors_To_Stderr)
     T->>BL: queue.put(LoadResult(generation, project or error))
 

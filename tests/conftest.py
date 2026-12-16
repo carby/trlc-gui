@@ -6,14 +6,17 @@ trlc_command_line: what the trlc command-line tool reports for a directory.
 reported: the same view of a loaded Project, to compare with it.
 tk_root: a real Tk root window for a UI test, which needs a display.
 wait_for_load(app): run Tk until app's load is in and shown.
+collection_resumed: after the whole run, gc is on and nothing frozen.
 """
 
+import gc
 import hashlib
 import os
 import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -45,6 +48,20 @@ def snapshot(directory):
             entries[name] = ("file", info.st_mode, info.st_size,
                              info.st_mtime_ns, digest)
     return entries
+
+
+@pytest.fixture(scope="session", autouse=True)
+def collection_resumed():
+    """Once every load thread has ended, CollectorPause must have turned
+    the garbage collector back on and unfrozen everything. Checked after
+    the whole run, not each test: a Latest_Load_Wins test may leave a
+    superseded load running past its end."""
+    yield
+    for thread in threading.enumerate():
+        if thread.name.startswith("load-"):
+            thread.join(60)
+    assert gc.isenabled(), "a load left the garbage collector off"
+    assert gc.get_freeze_count() == 0, "a load left objects frozen"
 
 
 @pytest.fixture

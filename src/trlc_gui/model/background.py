@@ -6,8 +6,14 @@ No Tkinter here: App polls the queue from the Tk main thread with
 root.after(), since Tk is not thread-safe, and the load thread never
 touches a widget. A Project is immutable, so handing it across threads
 needs no lock.
+
+While any load runs, the cyclic garbage collector is paused
+(CollectorPause): trlc leaves its whole parse tree as cyclic garbage, and
+the collector's full passes over a heap holding two projects held the
+GIL long enough to keep the window waiting (Responsive_While_Loading).
 """
 
+import gc
 import queue
 import threading
 import traceback
@@ -27,6 +33,63 @@ class LoadResult:
     error: str | None
 
 
+class CollectorPause:
+    """Pauses Python's cyclic garbage collector while any load runs.
+
+    gc's state is process-wide, so there is one CollectorPause for the
+    process (PAUSE), shared by every BackgroundLoader, and it counts the
+    running loads under a lock. Only load threads call enter() and
+    exit(). The first load to enter freezes everything already in memory,
+    so no collection walks the shown project, and turns automatic
+    collection off. The last load to exit collects once, which walks only
+    what the loads made since the freeze, chiefly trlc's parse trees, then
+    unfreezes and turns collection back on, unless it was off before.
+
+    This code owns gc.freeze() for the process: nothing else may freeze or
+    unfreeze. A replaced Project has no cycles, so refcounting frees it at
+    once, frozen or not.
+    """
+
+    def __init__(self, collector=gc):
+        """collector is the gc module, or a fake for tests."""
+        self.gc = collector
+        self.lock = threading.Lock()
+        self.count = 0  # loads between enter() and exit()
+        self.was_enabled = False
+
+    def enter(self):
+        """A load starts: pause collection, unless another load has."""
+        with self.lock:
+            if self.count == 0:
+                self.was_enabled = self.gc.isenabled()
+                self.gc.freeze()
+                try:
+                    self.gc.disable()
+                except BaseException:
+                    # Not paused after all: leave nothing frozen.
+                    self.gc.unfreeze()
+                    raise
+            self.count += 1
+
+    def exit(self):
+        """A load ends: if it was the last one running, collect its
+        garbage, then resume collection, even if the collection raises."""
+        with self.lock:
+            self.count -= 1
+            if self.count == 0:
+                try:
+                    self.gc.collect()
+                finally:
+                    # Never gc.collect() after unfreeze(): that would walk
+                    # the whole heap, the very pause this avoids.
+                    self.gc.unfreeze()
+                    if self.was_enabled:
+                        self.gc.enable()
+
+
+PAUSE = CollectorPause()
+
+
 class BackgroundLoader:
     """Runs ProjectLoader.load() on a daemon thread per load.
 
@@ -34,9 +97,11 @@ class BackgroundLoader:
     and latest need no lock; results cross over through a Queue.
     """
 
-    def __init__(self, loader=None):
-        """loader is a ProjectLoader, or a fake for tests."""
+    def __init__(self, loader=None, pause=None):
+        """loader is a ProjectLoader, and pause a CollectorPause, or fakes
+        for tests."""
         self.loader = loader if loader is not None else ProjectLoader()
+        self.pause = pause if pause is not None else PAUSE
         self.generation = 0  # of the newest load started
         self.latest = 0  # the generation poll() returned last
         self.results = queue.Queue()
@@ -74,12 +139,25 @@ class BackgroundLoader:
         can't stay true forever. ProjectLoader already turns trlc's
         failures into diagnostics (Contain_TRLC_Failures); anything that
         still gets here is a bug in the GUI, so its stack trace goes to
-        stderr (Errors_To_Stderr)."""
+        stderr (Errors_To_Stderr).
+
+        Collection is paused around the load, and resumed before the
+        result is put, so the end-of-load collection falls within the load
+        and collection is back on once poll() returns the result."""
         project = error = None
+        entered = False
         try:
+            self.pause.enter()
+            entered = True
             project = self.loader.load(directory)
         except BaseException as exception:
             traceback.print_exception(exception)
             error = f"{type(exception).__name__}: {exception}"
         finally:
+            if entered:
+                try:
+                    self.pause.exit()
+                except BaseException as exception:
+                    # A bug too; exit() has already resumed collection.
+                    traceback.print_exception(exception)
             self.results.put(LoadResult(generation, project, error))

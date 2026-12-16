@@ -122,6 +122,7 @@ flowchart LR
 
     queue[/"Queue of LoadResult:<br/>frozen Project or error"/]
     state[/"watcher state, under its lock:<br/>directory, stamps, differs"/]
+    gcstate[/"gc state, under CollectorPause's lock:<br/>running loads, frozen, enabled"/]
 
     cli --> ui
     ui --> tk
@@ -134,6 +135,7 @@ flowchart LR
     queue -- "poll() every 50 ms" --> ui
     ui -- "watch(), changed()" --> state
     wrun -- "differs" --> state
+    bgrun -- "enter(), exit()" --> gcstate
 ```
 
 - **Tk is used only on the main thread,** because it isn't thread-safe. The
@@ -143,8 +145,11 @@ flowchart LR
   no trlc state (`Latest_Load_Wins`).
 - **Only immutable data crosses the queue.** A `Project` is frozen, so the
   main thread can read it without locking (`Responsive_While_Loading`).
-- **The watcher's state is the only shared mutable state.** Its lock is held
-  only for short reads and writes, never during a scan (activity diagram 6).
+- **Two pieces of shared mutable state, each under its own lock.** The
+  watcher's lock is held only for short reads and writes, never during a
+  scan (activity diagram 6). Python's garbage collector is process-wide:
+  only load threads pause and resume it, through `CollectorPause`, which
+  counts the running loads (class diagrams, "Background loading").
 - **Both background threads are daemons,** so Ctrl+Q exits even while a load
   or a scan is running.
 
@@ -154,7 +159,7 @@ flowchart LR
 |---|---|---|---|
 | `cli` | `src/trlc_gui/cli.py` | `main()`, `parse_args()` | standard library; `ui`, `background` and `watcher` only after `--help` and `--version` are handled |
 | `ui` | `src/trlc_gui/ui/app.py`, `record_tree.py`, `details_pane.py`, `diagnostics_pane.py`, `search_bar.py`, `banners.py` | `App`; `RecordTree`; `DetailsPane`; `DiagnosticsPane`; `SearchBar`; `StaleBanner`, `ChecksBanner`, `StatusBar` | `tkinter`, `model.project`, `model.background`, `model.watcher` |
-| `background` | `src/trlc_gui/model/background.py` | `BackgroundLoader`, `LoadResult` | standard library, `model.loader`, `model.project` |
+| `background` | `src/trlc_gui/model/background.py` | `BackgroundLoader`, `LoadResult`, `CollectorPause` | standard library, `model.loader`, `model.project` |
 | `loader` | `src/trlc_gui/model/loader.py` | `ProjectLoader`, `TrackingSourceManager`, `CollectingMessageHandler`, `TrlcInternalError` | standard library, **`trlc`**, `model.discovery`, `model.project` |
 | `watcher` | `src/trlc_gui/model/watcher.py` | `FileWatcher` | standard library, `model.discovery` |
 | `discovery` | `src/trlc_gui/model/discovery.py` | `discover_files()`, `stamp_files()` | standard library |
@@ -191,7 +196,7 @@ flowchart LR
 | `Command_Line_Launch` | The `trlc-gui` console script calls `cli.main` |
 | `Command_Line_Options` | `cli` imports `ui` late, and reads the versions from package metadata |
 | `Read_Only` | Only `discovery` and trlc touch the project directory, and both only read |
-| `Responsive_While_Loading` | Loads and scans run on their own threads; only frozen data and a small locked state cross over |
+| `Responsive_While_Loading` | Loads and scans run on their own threads; only frozen data and a small locked state cross over; the garbage collector is paused during loads |
 | `Latest_Load_Wins` | Each load thread has its own trlc objects |
 | `Discover_Files` | `loader` and `watcher` share `discovery` |
 | `Errors_To_Stderr`, `Fatal_Crash_Trace`, `Debug_Option` | `cli` sets up faulthandler and logging; Tkinter's default `report_callback_exception` prints errors in callbacks; `background` prints load failures; `loader` prints its internal errors |
