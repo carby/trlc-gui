@@ -33,7 +33,7 @@ on 2026-12-11.
 | **Static** | Import rules, no write-mode file access, packaging metadata | No | pytest with `ast` |
 | **Unit** | `project`, `discovery`, `watcher`, `background`, each alone | No | pytest |
 | **Integration** | `loader` against the real trlc package, with the projects in `tests/projects/` | No | pytest |
-| **UI** | `App` and the views, with a fake loader and watcher | Yes | pytest, a real `Tk` root, `event_generate()` |
+| **UI** | `App` and the views, with a real `BackgroundLoader` around a scripted stand-in for `ProjectLoader`, and a fake watcher | Yes | pytest, a real `Tk` root, `event_generate()` |
 | **System** | The installed `trlc-gui` command, run as a subprocess | Yes, except for `--help`, `--version` and the no-display case | pytest, `subprocess` |
 | **Manual** | Short checklists for what automation can't judge well: the real directory dialog, keyboard-only use, how it looks | Yes | this document |
 
@@ -43,8 +43,13 @@ testable without a display, so most tests run anywhere.
 
 **Testability decisions**
 - `App` gets its `BackgroundLoader` and `FileWatcher` through its
-  constructor. UI tests pass fakes that return results on demand, so no
-  test waits on a thread or a timer.
+  constructor. UI tests pass a fake watcher, and a real
+  `BackgroundLoader` around a scripted `ProjectLoader` that holds each
+  load until the test releases it. So they run the real thread, queue
+  and `poll_load()` path, and still choose what a load returns and which
+  load ends first; `wait_for_load()` runs Tk until a result is shown.
+  Changed in responsive-while-loading: fakes that returned results on
+  demand would have left that path untested.
 - UI and system tests need a display. Run by hand with plain `pytest` on a
   machine without one, they are skipped. `scripts/check` runs them under
   Xvfb (`xvfb-run`) there, so the CI run never skips them (section 7).
@@ -166,7 +171,7 @@ trlc version. If trlc changes, this test fails first. The closing-brace
 tests pin the use of trlc's lexer the same way: they assert lines that only
 the brace matching gives.
 
-### 4.3 UI: tests with fake loader and watcher
+### 4.3 UI: tests with a scripted loader and a fake watcher
 
 The loader is a real `BackgroundLoader` around a scripted stand-in for
 `ProjectLoader`, which can hold each load until the test releases it, so
@@ -287,7 +292,7 @@ doesn't stop reading.
 
 | Characteristic (ISO/IEC 25010) | Test |
 |---|---|
-| Performance | Load time of a generated project with 5,000 records, logged by each test run so trends show. No pass/fail limit until one is decided. |
+| Performance | Load time of a generated project with 5,000 records, printed by each test run so trends show, with the time to show it. No pass/fail limit until one is decided. |
 | Responsiveness (`Responsive_While_Loading`) | During that load, measure the longest gap between Tk timer ticks on the main thread, every 10 ms, until the project starts being shown. It must stay under 100 ms. Showing it, `swap_in()` filling the list on the main thread, is printed with the load time, not held to the limit. |
 | Robustness (`Read_Only`) | Every integration test project is checksummed before and after the test, including mtimes. Nothing may change. |
 | Usability (`Keyboard_Navigation`) | Manual checklist: do every use case with the keyboard only. |

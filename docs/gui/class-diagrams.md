@@ -526,7 +526,9 @@ classDiagram
     in after the latest one is dropped by the next `poll()`.
   - **No Tkinter.** Latest-wins can be tested without a display. `Project` is
     immutable, so handing it from the load thread to the main thread needs no
-    locking. A dropped result is freed as soon as `poll()` lets go of it.
+    locking. A dropped result is freed once `poll()` takes it from the
+    queue; one that comes in after the latest, when polling has stopped,
+    waits there until the next load's first `poll()`.
 
 **Watching files**
 - **The watcher compares the disk with the project on screen.** "Stale"
@@ -743,8 +745,9 @@ classDiagram
     `Default_To_Current_Directory`); a relative `DIR` is made absolute
     against the current directory before `Tk()`;
   - creates the `Tk` root, a `BackgroundLoader` and a `FileWatcher`, and
-    passes all three to `App`. UI tests pass fakes for the loader and the
-    watcher instead (see the [test plan](../test-plan.md)). If `Tk()` raises
+    passes all three to `App`. UI tests pass a scripted `ProjectLoader`
+    inside a real `BackgroundLoader`, and a fake watcher (see the
+    [test plan](../test-plan.md)). If `Tk()` raises
     `TclError`, for example when there's no display, it prints only the
     message and returns 1. Until prompt-reload-on-change, it passes no
     watcher.
@@ -783,7 +786,10 @@ classDiagram
   keyboard-navigation checks them.
 - **`App.reload()`** loads `project.directory`, the directory on
   screen, or `requested` before the first project arrives, so F5 retries
-  a first load that failed; with neither, it does nothing (`Reload`). F5
+  a first load that failed; with neither, it does nothing (`Reload`).
+  While a load runs (`loader.busy()`), it restarts that load,
+  `requested`, instead: F5 during an Open must not drop the Open. After a
+  failed load, nothing runs, so it reloads the directory on screen. F5
   and File › Reload call it, and later the `StaleBanner`'s button. It
   goes through `load()`, so a reload asked for during a load starts at
   once, as a second Ctrl+O does, and the older result is dropped
@@ -813,7 +819,9 @@ classDiagram
        its details stay with no row selected (`Keep_State_On_Reload`).
      - It calls `watcher.watch(project.directory, project.stamps)`. The
        next `poll_files()` that gets an answer updates `stale`.
-     - Then `StatusBar.clear()`.
+     - Then `StatusBar.clear()`. If `swap_in()` raises, a bug, the status
+       bar says the load failed instead, and the exception goes on to
+       Tkinter, which prints it (`Errors_To_Stderr`).
   4. When the result has an `error` instead, `App` keeps the old project and
      calls `StatusBar.show_error()`, which says "Loading failed, see the
      terminal" with the error's one line. The watcher keeps watching the shown

@@ -4,6 +4,7 @@
 import os
 import shutil
 import threading
+import time
 import tkinter
 import tkinter.ttk as ttk
 from pathlib import Path
@@ -306,39 +307,52 @@ class ScriptedLoader:
     project, or raises error. With hold, a load waits until its directory
     is released, so a test can look at the window while it runs, and
     choose which load ends first. It runs on the load thread, so it never
-    touches Tk."""
+    touches Tk; lock keeps hold and the events consistent between the
+    threads."""
 
     def __init__(self, project=None, error=None, hold=False, projects=None):
         self.project, self.error = project, error
         self.projects = projects or {}
         self.hold = hold
+        self.lock = threading.Lock()
         self.calls = []
-        self.released = {}  # directory -> Event
+        self.released = {}  # directory -> Event, set when it may finish
+        self.started = {}  # directory -> Event, set once its load began
         self.done = {}  # directory -> Event, set once its load returned
 
-    def gate(self, table, directory):
-        return table.setdefault(directory, threading.Event())
+    def event(self, table, directory):
+        with self.lock:
+            if directory not in table:
+                table[directory] = threading.Event()
+                if table is self.released and not self.hold:
+                    table[directory].set()
+            return table[directory]
 
     def release(self, directory=None):
-        """Let directory's load, or every load, finish."""
-        if directory is None:
+        """Let directory's load, or every load from now on, finish."""
+        if directory is not None:
+            self.event(self.released, directory).set()
+            return
+        with self.lock:
             self.hold = False
-            for event in self.released.values():
-                event.set()
-        else:
-            self.gate(self.released, directory).set()
+            events = list(self.released.values())
+        for event in events:
+            event.set()
+
+    def wait(self, table, directory):
+        assert self.event(table, directory).wait(30), \
+            f"{directory} never got there"
 
     def load(self, directory):
         self.calls.append(directory)
+        self.event(self.started, directory).set()
         try:
-            if self.hold:
-                assert self.gate(self.released, directory).wait(30), \
-                    "never released"
+            self.wait(self.released, directory)
             if self.error:
                 raise self.error
             return self.projects.get(directory, self.project)
         finally:
-            self.gate(self.done, directory).set()
+            self.event(self.done, directory).set()
 
 
 SCRIPTED = []  # every ScriptedLoader the running test made
@@ -559,7 +573,7 @@ def test_another_directory_can_be_chosen_while_loading(opened, dialog,
     wait_for_load(opened)
     assert opened.project is chosen
     loader.release(first)
-    assert loader.gate(loader.done, first).wait(30)
+    loader.wait(loader.done, first)
     settle(opened.root)
     assert opened.loader.poll() is None and opened.project is chosen
     assert loader.calls == [first, sections]
@@ -687,15 +701,57 @@ def test_with_nothing_asked_for_reload_does_nothing(tk_root):
 def test_a_reload_while_loading_starts_at_once(opened):
     # lobster-trace: TRLC_GUI.Reload
     # lobster-trace: TRLC_GUI.Latest_Load_Wins
+    # The second runs while the first is still held: it didn't wait.
+    shown = opened.project.directory
     loader = scripted(opened, project=opened.project, hold=True)
     opened.reload()
-    settle(opened.root)
+    loader.wait(loader.started, shown)
     opened.reload()
-    settle(opened.root)
-    # Both loads run: the second didn't wait for the first.
-    assert len(loader.calls) == 2
+    deadline = time.monotonic() + 30
+    while len(loader.calls) < 2:
+        assert time.monotonic() < deadline, "the second load never began"
+        time.sleep(0.005)
+    assert loader.calls == [shown, shown]
     loader.release()
     wait_for_load(opened)
+
+
+def test_f5_during_an_open_restarts_the_open(opened, dialog, project):
+    # lobster-trace: TRLC_GUI.Reload
+    # lobster-trace: TRLC_GUI.Latest_Load_Wins
+    # Not the directory on screen, which would drop the Open.
+    sections = project("sections")
+    chosen = ProjectLoader().load(sections)
+    loader = scripted(opened, projects={sections: chosen}, hold=True)
+    dialog.answer = str(sections)
+    opened.choose_directory()
+    opened.reload()
+    loader.release()
+    wait_for_load(opened)
+    assert loader.calls == [sections, sections]
+    assert opened.project is chosen
+
+
+def test_an_error_showing_a_project_says_the_load_failed(opened,
+                                                         monkeypatch):
+    # lobster-trace: TRLC_GUI.Errors_To_Stderr
+    # lobster-trace: TRLC_GUI.Responsive_While_Loading
+    # A bug: Tkinter reports it, and the status bar doesn't say
+    # "Loading…" for ever.
+    reported = []
+    monkeypatch.setattr(opened.root, "report_callback_exception",
+                        lambda *exc: reported.append(exc[1]))
+
+    def broken(project):
+        raise RuntimeError("cannot show")
+
+    monkeypatch.setattr(opened, "swap_in", broken)
+    scripted(opened, project=opened.project)
+    opened.reload()
+    wait_for_load(opened)
+    assert [str(error) for error in reported] == ["cannot show"]
+    assert opened.status.text() == (
+        "Loading failed, see the terminal: RuntimeError: cannot show")
 
 
 def type_search(app, text):

@@ -211,8 +211,10 @@ class App:
     def poll_load(self):
         """Every POLL_MS while a load runs: show its result once it is in.
 
-        Reschedules first, so an error showing the result, which Tkinter
-        prints (Errors_To_Stderr), doesn't stop the polling.
+        Reschedules first, so that if poll() raises, polling goes on. If
+        showing the project raises, a bug, the status bar says the load
+        failed rather than "Loading…" for ever, and the exception goes on
+        to Tkinter, which prints it (Errors_To_Stderr).
         """
         self.poll_job = None
         if not self.loader.busy():
@@ -225,7 +227,11 @@ class App:
             # The project on screen stays; the stack trace is on stderr.
             self.status.show_error(result.error)
         else:
-            self.swap_in(result.project)
+            try:
+                self.swap_in(result.project)
+            except BaseException as error:
+                self.status.show_error(f"{type(error).__name__}: {error}")
+                raise
             self.status.clear()
 
     def reload(self):
@@ -234,9 +240,16 @@ class App:
         for before the first project arrived, such as after a failed
         first load. Does nothing before anything was asked for.
 
+        While a load runs, it restarts that load instead, the directory
+        last asked for: F5 during an Open must not drop the Open, which
+        the newer load would otherwise do (Latest_Load_Wins).
+
         Until keep-state-on-reload, nothing is selected after a reload.
         """
-        directory = self.project.directory if self.project else self.requested
+        if self.loader.busy() or self.project is None:
+            directory = self.requested
+        else:
+            directory = self.project.directory
         if directory is not None:
             self.load(directory)
 

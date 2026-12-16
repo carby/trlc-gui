@@ -4,8 +4,10 @@ a large project loads, the Tk main thread keeps handling events within
 
 Measured until the loaded project starts being shown. Showing it,
 swap_in(), runs on the main thread and fills the record list in one go:
-for 5,000 records that took 80 to 110 ms on the machine this was written
-on, so it is printed, not held to the limit.
+for 5,000 records that took 40 to 50 ms on the machine this was written
+on, and about 110 ms under coverage, so it is printed, not held to the
+limit. The times are printed past pytest's capture, so every run shows
+them (the performance row of test plan 4.6).
 """
 
 import time
@@ -48,7 +50,8 @@ def generate(directory):
 
 
 def test_the_window_handles_events_within_100_ms_while_loading(tk_root,
-                                                              tmp_path):
+                                                              tmp_path,
+                                                              capsys):
     # lobster-trace: TRLC_GUI.Responsive_While_Loading
     # A timer ticks every 10 ms on the main thread during the load; the
     # longest gap between ticks is how long an event could wait.
@@ -81,7 +84,8 @@ def test_the_window_handles_events_within_100_ms_while_loading(tk_root,
     gaps = [b - a for a, b in zip(ticks, ticks[1:]) if began < b <= shown]
     # The load must have been long enough to say anything.
     assert shown - began > 10 * TICK_MS / 1000 and len(gaps) > 10
-    print(f"\nloaded {RECORDS} records in {shown - began:.2f} s, longest gap"
-          f" between ticks {max(gaps) * 1000:.0f} ms; showing them took"
-          f" {(done - shown) * 1000:.0f} ms")
+    with capsys.disabled():
+        print(f"\nloaded {RECORDS} records in {shown - began:.2f} s,"
+              f" longest gap between ticks {max(gaps) * 1000:.0f} ms;"
+              f" showing them took {(done - shown) * 1000:.0f} ms")
     assert max(gaps) < LIMIT
