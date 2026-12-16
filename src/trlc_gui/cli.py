@@ -19,22 +19,29 @@ def main(argv=None):
     """Run trlc-gui with argv, or the command line's arguments; return the
     exit status."""
     try:
-        parse_args(sys.argv[1:] if argv is None else argv)
+        args = parse_args(sys.argv[1:] if argv is None else argv)
     except SystemExit as stop:
         # argparse's --help and --version (0) and bad arguments (2):
         # returned, as activity diagram 1 has it, so main() always returns
         # the status.
         return stop.code
 
-    # Default_To_Current_Directory: no dialog. Directory_Argument adds DIR.
-    try:
-        directory = Path.cwd()
-    except FileNotFoundError:
-        # Started from a directory that was deleted since: nothing to load
-        # or to show, and not a bug.
-        print("trlc-gui: the current directory no longer exists",
-              file=sys.stderr)
-        return 1
+    # Directory_Argument: DIR, or Default_To_Current_Directory: the current
+    # directory. No dialog either way. DIR is only made absolute here: a
+    # missing or unreadable DIR still opens the window, and the load shows
+    # it as an error diagnostic (activity diagram 2).
+    directory = Path(args.directory)
+    if not directory.is_absolute():
+        # Read the current directory here, so that a deleted one is
+        # reported before any window opens; an absolute DIR needs none.
+        try:
+            directory = Path.cwd() / directory
+        except FileNotFoundError:
+            # Started from a directory that was deleted since: nothing to
+            # load or to show, and not a bug.
+            print("trlc-gui: the current directory no longer exists",
+                  file=sys.stderr)
+            return 1
 
     import tkinter
     try:
@@ -64,10 +71,19 @@ def parse_args(argv):
         # which would stop wrapping option help too.
         formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument(
+        "directory", nargs="?", default=".", metavar="DIR",
+        help="the project directory to load (default: the current"
+             " directory)")
+    parser.add_argument(
         "--version", action="version", version=versions(),
         help="show the versions of trlc-gui and trlc, for bug reports,"
              " and exit")
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if args.directory == "":
+        # Path("") is the current directory, so trlc-gui "$UNSET" in a
+        # script would load it without a word: an error instead (status 2).
+        parser.error("DIR must not be empty")
+    return args
 
 
 def versions():

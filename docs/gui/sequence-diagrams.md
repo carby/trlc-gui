@@ -27,7 +27,7 @@ sequenceDiagram
 
     alt Started with a directory argument
         User->>GUI: trlc-gui DIR
-        Note right of GUI: Directory_Argument
+        Note right of GUI: Directory_Argument: a relative DIR<br/>is taken from the current directory
     else Started without an argument
         User->>GUI: trlc-gui
         GUI->>GUI: use the current working directory
