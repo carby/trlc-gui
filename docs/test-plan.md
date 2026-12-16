@@ -181,8 +181,16 @@ events that must change nothing:
   in the tab order.
 - **Open:** the first load from an argument and from the current directory.
   Ctrl+O with the dialog faked.
-- **Reload:** keeps the search and selection. A deleted record clears the
-  details. A record the search hides stays in the details.
+- **Reload:** after the files are edited, F5 and File › Reload show
+  them as they are now: records added and removed, and new diagnostics.
+  It loads the directory on screen, not one whose load failed since;
+  before the first project, it retries the directory asked for; with
+  nothing asked for, it does nothing; and during a load it is ignored
+  until responsive-while-loading. The project is edited in a copy the
+  test makes itself, not the `project` fixture, which fails a test that
+  changes its copy. It keeps the search and selection
+  (`Keep_State_On_Reload`). A deleted record clears the details. A record
+  the search hides stays in the details.
 - **Follow a link:** by click and by Tab, Shift+Tab and Enter. A target the
   search hides clears the search. An unresolved reference isn't a link.
 - **Jump to a diagnostic:** clears the search if needed. An unattached

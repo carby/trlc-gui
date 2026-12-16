@@ -53,7 +53,8 @@ stateDiagram-v2
     Running --> [*] : Ctrl+Q, or the window is closed
 ```
 
-- **`load(dir)`** is startup, Ctrl+O, F5 or the Reload button.
+- **`load(dir)`** is startup, Ctrl+O, F5, File › Reload or the Reload
+  button.
 - **The two regions are linked through `swap_in()`.** The project arrives in
   *Load*, and is shown in *Content*. They aren't otherwise tied: a project
   stays shown during *Loading* and *Load failed* (`Responsive_While_Loading`).

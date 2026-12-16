@@ -44,7 +44,8 @@ flowchart LR
 ```
 
 *See that files changed on disk* is the Reload button that stays visible
-while the view is stale. The user starts *Reload project* from it, or with F5.
+while the view is stale. The user starts *Reload project* from it, with
+F5, or from File › Reload.
 
 *Browse records*, *View record details* and *Review diagnostics* happen in
 one window, all on screen at once (`One_Window`), so the user can do them

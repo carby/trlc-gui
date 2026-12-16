@@ -208,7 +208,7 @@ sequenceDiagram
         Note over User,GUI: the button stays visible,<br/>with no way to dismiss it
     end
 
-    User->>GUI: Reload button, or F5
+    User->>GUI: Reload button, F5 or File › Reload
     Note right of GUI: Reload
     GUI->>GUI: load in the background(dir) [diagram 8]
     Note over User,GUI: the old project stays usable,<br/>the user can keep browsing
