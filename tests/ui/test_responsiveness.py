@@ -25,7 +25,7 @@ LOAD_TIMEOUT.
 
 import time
 
-from conftest import wait_for_load
+from conftest import FakeWatcher, wait_for_load
 
 from trlc_gui.model.background import BackgroundLoader
 from trlc_gui.ui.app import App
@@ -37,10 +37,6 @@ LIMIT = 0.100
 ATTEMPTS = 3  # the first load, then reloads
 LOAD_TIMEOUT = 120
 AFTER = 1.0  # seconds watched after showing, printed but not held
-
-
-class FakeWatcher:
-    """Stands in for FileWatcher (test plan, decision 6)."""
 
 
 def generate(directory):

@@ -294,7 +294,8 @@ flowchart TD
         c0((" ")):::initial --> c1("schedule the next<br/>poll_files() first")
         c1 --> c2{"watcher.changed()?"}
         c2 -->|"[True]"| c3("stale = True,<br/>StaleBanner.show()")
-        c2 -->|"[False]"| c6("stale = False,<br/>StaleBanner.hide()")
+        c2 -->|"[False, first answer<br/>since swap_in]"| c6("stale = False,<br/>StaleBanner.hide()")
+        c2 -->|"[False, later]"| c4
         c2 -->|"[None: not compared yet]"| c4{" "}
         c3 --> c4
         c6 --> c4

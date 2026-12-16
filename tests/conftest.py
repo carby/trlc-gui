@@ -7,6 +7,7 @@ reported: the same view of a loaded Project, to compare with it.
 tk_root: a real Tk root window for a UI test, which needs a display.
 wait_for_load(app): run Tk until app's load is in and shown.
 collection_resumed: after the whole run, gc is on and nothing frozen.
+FakeWatcher: stands in for FileWatcher in UI tests.
 """
 
 import gc
@@ -146,3 +147,24 @@ def wait_for_load(app, timeout=30):
         assert time.monotonic() < deadline, "the load didn't finish"
         time.sleep(0.005)
         app.root.update()
+
+
+class FakeWatcher:
+    """Stands in for FileWatcher (test plan, decision 6): notes what it is
+    told to watch, and answers changed() with answer, which watch() sets
+    back to None ("not compared yet"), as FileWatcher does."""
+
+    def __init__(self):
+        self.started = False
+        self.watched = []
+        self.answer = None
+
+    def start(self):
+        self.started = True
+
+    def watch(self, directory, stamps):
+        self.watched.append((directory, dict(stamps)))
+        self.answer = None
+
+    def changed(self):
+        return self.answer

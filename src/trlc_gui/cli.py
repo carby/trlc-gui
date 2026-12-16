@@ -53,11 +53,12 @@ def main(argv=None):
         return 1
 
     from trlc_gui.model.background import BackgroundLoader
+    from trlc_gui.model.watcher import FileWatcher
     from trlc_gui.ui.app import App
 
-    # Loads run on the BackgroundLoader's threads. No watcher until
-    # prompt-reload-on-change.
-    app = App(root, loader=BackgroundLoader(), watcher=None)
+    # Loads run on the BackgroundLoader's threads, and the FileWatcher
+    # scans on its own; App.run() starts it.
+    app = App(root, loader=BackgroundLoader(), watcher=FileWatcher())
     app.run(directory)
     return 0
 

@@ -10,7 +10,7 @@ import tkinter.ttk as ttk
 from pathlib import Path
 
 import pytest
-from conftest import PROJECTS, snapshot, wait_for_load
+from conftest import PROJECTS, FakeWatcher, snapshot, wait_for_load
 
 from trlc_gui.model.background import BackgroundLoader
 from trlc_gui.model.loader import ProjectLoader
@@ -22,10 +22,6 @@ from trlc_gui.ui.app import (MIN_DETAILS_WIDTH, MIN_DIAGNOSTICS_HEIGHT,
 
 class FakeLoader:
     """Stands in for BackgroundLoader (test plan, decision 6)."""
-
-
-class FakeWatcher:
-    """Stands in for FileWatcher (test plan, decision 6)."""
 
 
 def settle(root):
@@ -121,13 +117,13 @@ def test_the_window_cannot_get_smaller_than_its_minimum(app):
 
 def test_all_three_fit_at_the_smallest_size_with_both_banners(app):
     # lobster-trace: TRLC_GUI.One_Window
-    # Stand-ins for StaleBanner and ChecksBanner, built the way their items
-    # will: both in the banners frame, hidden until needed, then
-    # update_minsize() called. The minimum counts them hidden too.
-    banners = [ttk.Frame(app.banners, height=40) for _ in range(2)]
-    app.update_minsize()
-    for banner in banners:
-        banner.pack(fill="x")
+    # The minimum counts both banners while hidden, so showing them needs
+    # no new minimum.
+    minimum = app.root.minsize()
+    app.stale_banner.show()
+    app.checks_banner.show(ChecksStatus.NOT_RUN, None, Path("/p"))
+    settle(app.root)
+    assert app.root.minsize() == minimum
     shrink_to_minimum(app)
     assert_all_three_visible(app)
 
@@ -752,6 +748,206 @@ def test_an_error_showing_a_project_says_the_load_failed(opened,
     assert [str(error) for error in reported] == ["cannot show"]
     assert opened.status.text() == (
         "Loading failed, see the terminal: RuntimeError: cannot show")
+
+
+def stale_app(tk_root, directory=Path("/p")):
+    """An App showing an empty project of directory, its watcher a fake."""
+    app = App(tk_root, FakeLoader(), FakeWatcher())
+    app.swap_in(empty_project(directory))
+    return app
+
+
+def empty_project(directory, stamps=None):
+    return Project(directory, {}, (), stamps or {}, ChecksStatus.COMPLETE,
+                   None)
+
+
+def answer(app, changed):
+    """The watcher answers changed, and App polls it, as each second."""
+    app.watcher.answer = changed
+    app.poll_files()
+    settle(app.root)
+
+
+def banner_shown(app):
+    return app.stale_banner.frame.winfo_ismapped() == 1
+
+
+def test_swap_in_has_the_watcher_compare_the_shown_project(tk_root):
+    # lobster-trace: TRLC_GUI.Prompt_Reload_On_Change
+    stamps = {Path("/p/a.trlc"): (1, 2)}
+    app = App(tk_root, FakeLoader(), FakeWatcher())
+    app.swap_in(empty_project(Path("/p"), stamps))
+    assert app.watcher.watched == [(Path("/p"), stamps)]
+
+
+def test_run_starts_the_watcher_and_polls_it_every_second(tk_root,
+                                                          monkeypatch):
+    # lobster-trace: TRLC_GUI.Prompt_Reload_On_Change
+    app = stale_app(tk_root)
+    scheduled = []
+    real_after = tk_root.after
+    monkeypatch.setattr(tk_root, "after", lambda ms, *args: (
+        scheduled.append((ms, *args)), real_after(ms, *args))[1])
+    tk_root.mainloop = lambda n=0: None
+    scripted(app, project=app.project)
+    app.run(Path("/p"))
+    assert app.watcher.started
+    assert (1000, app.poll_files) in scheduled
+    # Polling goes on, rescheduled first.
+    scheduled.clear()
+    app.poll_files()
+    assert scheduled == [(1000, app.poll_files)]
+
+
+@pytest.mark.parametrize("answers, shown", [
+    # State diagram 2, from Checking after the first swap_in.
+    ([None], False),
+    ([False], False),  # CheckingFresh -> Fresh
+    ([True], True),  # CheckingFresh -> Stale
+    ([False, True], True),  # Fresh -> Stale
+    ([True, None], True),  # Stale stays: the watcher never goes back
+    # Changes nothing: a False while stale can't happen, but mustn't hide.
+    ([True, False], True),
+])
+def test_the_banner_follows_the_watcher(tk_root, answers, shown):
+    # lobster-trace: TRLC_GUI.Prompt_Reload_On_Change
+    app = stale_app(tk_root)
+    for changed in answers:
+        answer(app, changed)
+    assert banner_shown(app) == shown and app.stale == shown
+
+
+def test_a_reload_of_the_same_directory_keeps_the_banner_until_checked(
+        tk_root):
+    # lobster-trace: TRLC_GUI.Prompt_Reload_On_Change
+    # Stale -> CheckingStale -> Fresh, or -> Stale again: no flicker while
+    # the watcher compares the new project.
+    app = stale_app(tk_root)
+    answer(app, True)
+    app.swap_in(empty_project(Path("/p")))
+    answer(app, None)
+    assert banner_shown(app) and app.stale
+    answer(app, True)
+    assert banner_shown(app)
+    app.swap_in(empty_project(Path("/p")))
+    answer(app, False)
+    assert not banner_shown(app) and not app.stale
+
+
+def test_another_directory_hides_the_banner_at_once(tk_root):
+    # lobster-trace: TRLC_GUI.Prompt_Reload_On_Change
+    # Stale -> CheckingFresh: the banner was about the old directory.
+    app = stale_app(tk_root)
+    answer(app, True)
+    app.swap_in(empty_project(Path("/elsewhere")))
+    settle(app.root)
+    assert not banner_shown(app) and not app.stale
+    # Fresh -> CheckingFresh, and Checking -> Fresh.
+    answer(app, False)
+    app.swap_in(empty_project(Path("/elsewhere")))
+    answer(app, False)
+    assert not banner_shown(app)
+
+
+def test_a_failed_load_leaves_the_banner_as_it_was(tk_root):
+    # lobster-trace: TRLC_GUI.Prompt_Reload_On_Change
+    app = stale_app(tk_root)
+    answer(app, True)
+    scripted(app, error=RuntimeError("no"))
+    app.reload()
+    wait_for_load(app)
+    assert banner_shown(app) and len(app.watcher.watched) == 1
+
+
+def test_the_banner_never_reloads_by_itself_nor_can_be_dismissed(tk_root):
+    # lobster-trace: TRLC_GUI.Prompt_Reload_On_Change
+    # Its only button reloads; clicking the text or Escape leaves it.
+    app = stale_app(tk_root)
+    loader = scripted(app, project=app.project)
+    for _ in range(3):
+        answer(app, True)
+    assert loader.calls == []
+    banner = app.stale_banner
+    assert [w for w in walk(banner.frame) if isinstance(w, ttk.Button)] == [
+        banner.button]
+    banner.label.event_generate("<Button-1>", x=2, y=2)
+    app.search.entry.focus_force()
+    settle(app.root)
+    app.search.entry.event_generate("<Escape>")
+    settle(app.root)
+    assert banner_shown(app) and loader.calls == []
+
+
+def test_the_reload_button_reloads_and_a_match_hides_it(tk_root):
+    # lobster-trace: TRLC_GUI.Prompt_Reload_On_Change
+    app = stale_app(tk_root)
+    answer(app, True)
+    reloaded = empty_project(Path("/p"))
+    loader = scripted(app, project=reloaded)
+    app.stale_banner.button.invoke()
+    wait_for_load(app)
+    assert loader.calls == [Path("/p")] and app.project is reloaded
+    assert banner_shown(app)
+    answer(app, False)
+    assert not banner_shown(app)
+
+
+@pytest.mark.parametrize("first", ["stale", "checks"])
+def test_the_stale_banner_is_always_above_the_checks_banner(tk_root, first):
+    # lobster-trace: TRLC_GUI.Prompt_Reload_On_Change
+    app = stale_app(tk_root)
+    show = {"stale": app.stale_banner.show,
+            "checks": lambda: app.checks_banner.show(
+                ChecksStatus.NOT_RUN, None, Path("/p"))}
+    show[first]()
+    show["checks" if first == "stale" else "stale"]()
+    assert app.banners.pack_slaves() == [app.stale_banner.frame,
+                                         app.checks_banner.frame]
+    # And again after hiding and showing one.
+    app.stale_banner.hide()
+    app.stale_banner.show()
+    assert app.banners.pack_slaves()[0] is app.stale_banner.frame
+
+
+def test_the_reload_button_comes_after_the_diagnostics_in_tab_order(
+        tk_root):
+    # lobster-trace: TRLC_GUI.Prompt_Reload_On_Change
+    # Tab is a cycle: what matters is where it starts. The search field
+    # stays first though the banner is shown above it.
+    app = stale_app(tk_root)
+    answer(app, True)
+    assert tk_root.tk_focusNext() is app.search.entry
+    assert app.diagnostics.tree.tk_focusNext() is app.stale_banner.button
+
+
+def test_a_real_watcher_shows_the_banner_and_a_reload_clears_it(edited):
+    # lobster-trace: TRLC_GUI.Prompt_Reload_On_Change
+    # With the real FileWatcher and loader: an edit shows the banner
+    # within a few seconds, and reloading hides it once the files match.
+    from trlc_gui.model.watcher import FileWatcher
+
+    app = edited
+    app.watcher = FileWatcher()
+    app.watcher.start()
+    app.swap_in(app.project)
+    app.poll_files()
+    requirements = app.project.directory / "requirements.trlc"
+
+    def wait_until(condition):
+        deadline = time.monotonic() + 15
+        while not condition():
+            assert time.monotonic() < deadline, "the banner never changed"
+            time.sleep(0.02)
+            app.root.update()
+
+    wait_until(lambda: app.checking is False)
+    assert not banner_shown(app)
+    requirements.write_text(requirements.read_text() + "\n")
+    wait_until(lambda: banner_shown(app))
+    app.reload()
+    wait_for_load(app)
+    wait_until(lambda: not banner_shown(app))
 
 
 def type_search(app, text):
