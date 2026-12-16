@@ -1,12 +1,14 @@
 """ChecksBanner: says when the checks didn't run or didn't finish, and why
-(Checks_Not_Run; test plan, section 4.3). Needs a display: see tk_root."""
+(Checks_Not_Run); StatusBar: says while a load runs and when one failed
+(Responsive_While_Loading). Test plan, section 4.3. Needs a display: see
+tk_root."""
 
 from pathlib import Path
 
 import pytest
 
 from trlc_gui.model.project import ChecksStatus, Diagnostic, DiagnosticKind
-from trlc_gui.ui.banners import BACKGROUND, ChecksBanner, text
+from trlc_gui.ui.banners import BACKGROUND, ChecksBanner, StatusBar, text
 
 MODEL_ERROR = Diagnostic("/p/model.rsl", 4, DiagnosticKind.ERROR,
                          "unknown symbol Integr")
@@ -73,3 +75,26 @@ def test_a_long_message_does_not_widen_the_window(tk_root):
     banner.show(ChecksStatus.NOT_RUN, long, Path("/p"))
     tk_root.update()
     assert banner.frame.winfo_reqwidth() < 200
+
+
+def test_the_status_bar_says_what_is_loading_and_what_failed(tk_root):
+    # lobster-trace: TRLC_GUI.Responsive_While_Loading
+    bar = StatusBar(tk_root)
+    bar.frame.pack()
+    tk_root.update()
+    height = bar.frame.winfo_height()
+    assert bar.text() == "" and height > 1
+    bar.show_loading(Path("/p"))
+    assert bar.text() == "Loading /p…"
+    # On one line: the stack trace is on stderr.
+    bar.show_error("RuntimeError: it broke\nbadly")
+    assert bar.text() == (
+        "Loading failed, see the terminal: RuntimeError: it broke badly")
+    bar.show_loading(Path("/a/very/long/path/" * 40))
+    tk_root.update()
+    # The same height whatever it says, and a long path doesn't make the
+    # window ask to be wider.
+    assert bar.frame.winfo_height() == height
+    assert bar.frame.winfo_reqwidth() < 100
+    bar.clear()
+    assert bar.text() == ""

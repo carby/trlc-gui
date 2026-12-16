@@ -115,7 +115,6 @@ flowchart TB
     cli -. late .-> app
     cli -. late .-> background
     cli -. late .-> watcher
-    cli -. "late, until responsive-while-loading" .-> loader
     app -.-> views
     app -.-> background
     app -.-> watcher
@@ -134,9 +133,9 @@ flowchart TB
 - **`cli` creates the loader and the watcher it passes to `App`** (class
   diagrams, `cli.main()`), so it imports them as well as `app`, all inside
   `main()` after the arguments are parsed, so `--help` and `--version`
-  load neither Tkinter nor trlc. Until responsive-while-loading builds
-  `background`, `cli` imports `loader` instead and passes a
-  `ProjectLoader`. Found in default-to-current-directory: this diagram
+  load neither Tkinter nor trlc. The `BackgroundLoader` makes its own
+  `ProjectLoader`, so `cli` doesn't import `loader`. Found in
+  default-to-current-directory: this diagram
   showed only `cli` to `app`, which left no way to create the loader that
   the class diagrams have `cli` create.
 - **`project` and `discovery` import nothing from trlc-gui.** They are the

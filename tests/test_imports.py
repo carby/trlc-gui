@@ -49,12 +49,10 @@ VIEWS = {"trlc_gui.ui.record_tree", "trlc_gui.ui.details_pane",
 # What each module may import, besides its own package's __init__.
 RULES = {
     "trlc_gui": {STDLIB},
-    # cli creates the loader and the watcher it passes to App. Until
-    # responsive-while-loading builds BackgroundLoader, the loader is a
-    # ProjectLoader.
+    # cli creates the BackgroundLoader and the watcher it passes to App;
+    # the BackgroundLoader makes its own ProjectLoader.
     "trlc_gui.cli": {STDLIB, "tkinter", "trlc_gui.ui.app",
-                     "trlc_gui.model.loader", "trlc_gui.model.background",
-                     "trlc_gui.model.watcher"},
+                     "trlc_gui.model.background", "trlc_gui.model.watcher"},
     "trlc_gui.ui": {STDLIB},
     "trlc_gui.ui.app": {STDLIB, "tkinter", "trlc_gui.model.project",
                         "trlc_gui.model.background",
@@ -74,7 +72,7 @@ RULES = {
 # cli imports the UI and the model only inside a function, after --help
 # and --version, which must not load Tkinter or trlc.
 LATE = {("trlc_gui.cli", module) for module in (
-    "trlc_gui.ui.app", "trlc_gui.model.loader", "trlc_gui.model.background",
+    "trlc_gui.ui.app", "trlc_gui.model.background",
     "trlc_gui.model.watcher")}
 
 

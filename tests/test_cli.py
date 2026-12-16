@@ -10,6 +10,8 @@ import tkinter.ttk as ttk
 
 import pytest
 
+from conftest import wait_for_load
+
 from trlc_gui import cli
 from trlc_gui.model.loader import ProjectLoader
 from trlc_gui.ui.app import App
@@ -35,8 +37,7 @@ def run_main(monkeypatch, argv):
     seen = {}
 
     def mainloop(root, n=0):
-        for _ in range(5):
-            root.update()
+        wait_for_load(seen["app"])
         record_tree, *_, diagnostics_tree = [
             w for w in walk(root) if isinstance(w, ttk.Treeview)]
         assert "message" in diagnostics_tree["columns"]
@@ -58,7 +59,7 @@ def run_main(monkeypatch, argv):
     real_run = App.run
 
     def run(app, directory):
-        seen["directory"] = directory
+        seen.update(app=app, directory=directory)
         real_run(app, directory)
 
     for name in ("askdirectory", "askopenfilename", "askopenfilenames"):
@@ -142,14 +143,17 @@ def test_an_absolute_directory_needs_no_current_directory(
     directory = project("minimal")
     gone = tmp_path / "gone"
     check = (
-        "import os, sys, tkinter\n"
+        "import os, sys, time, tkinter\n"
         "from trlc_gui import cli\n"
         "from trlc_gui.ui.app import App\n"
         "def mainloop(root, n=0):\n"
-        "    for _ in range(5):\n"
+        "    while not shown:\n"
         "        root.update()\n"
+        "        time.sleep(0.005)\n"
         "    root.destroy()\n"
+        "shown = []\n"
         "def swap_in(app, project, swap_in=App.swap_in):\n"
+        "    shown.append(project)\n"
         "    print(sorted(project.records), file=sys.stderr)\n"
         "    swap_in(app, project)\n"
         "tkinter.Tk.mainloop = mainloop\n"

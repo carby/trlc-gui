@@ -3,13 +3,15 @@
 
 import os
 import shutil
+import threading
 import tkinter
 import tkinter.ttk as ttk
 from pathlib import Path
 
 import pytest
-from conftest import PROJECTS, snapshot
+from conftest import PROJECTS, snapshot, wait_for_load
 
+from trlc_gui.model.background import BackgroundLoader
 from trlc_gui.model.loader import ProjectLoader
 from trlc_gui.model.project import ChecksStatus, Project
 from trlc_gui.ui.app import (MIN_DETAILS_WIDTH, MIN_DIAGNOSTICS_HEIGHT,
@@ -298,74 +300,163 @@ def test_the_views_do_not_change_how_the_panes_share_the_window(app,
     assert app.diagnostics_area.winfo_reqheight() == MIN_DIAGNOSTICS_HEIGHT
 
 
-def busy(root):
-    return bool(int(root.tk.call("tk", "busy", "status", root)))
+class ScriptedLoader:
+    """Stands in for ProjectLoader inside a real BackgroundLoader: notes
+    each directory asked for, then returns its project from projects, or
+    project, or raises error. With hold, a load waits until its directory
+    is released, so a test can look at the window while it runs, and
+    choose which load ends first. It runs on the load thread, so it never
+    touches Tk."""
 
-
-class RecordingLoader:
-    """A ProjectLoader that notes what the window was like when asked."""
-
-    def __init__(self, root, project=None, error=None):
-        self.root, self.project, self.error = root, project, error
+    def __init__(self, project=None, error=None, hold=False, projects=None):
+        self.project, self.error = project, error
+        self.projects = projects or {}
+        self.hold = hold
         self.calls = []
-        self.in_mainloop = False
-        self.then = lambda: None
-        # Every widget's events also reach the root's bindings.
-        self.exposed = 0
-        root.bind("<Expose>", self.count, add="+")
+        self.released = {}  # directory -> Event
+        self.done = {}  # directory -> Event, set once its load returned
 
-    def count(self, event):
-        self.exposed += 1
+    def gate(self, table, directory):
+        return table.setdefault(directory, threading.Event())
+
+    def release(self, directory=None):
+        """Let directory's load, or every load, finish."""
+        if directory is None:
+            self.hold = False
+            for event in self.released.values():
+                event.set()
+        else:
+            self.gate(self.released, directory).set()
 
     def load(self, directory):
-        self.calls.append((directory, self.exposed > 0, busy(self.root),
-                           self.in_mainloop))
-        self.then()
-        if self.error:
-            raise self.error
-        return self.project
+        self.calls.append(directory)
+        try:
+            if self.hold:
+                assert self.gate(self.released, directory).wait(30), \
+                    "never released"
+            if self.error:
+                raise self.error
+            return self.projects.get(directory, self.project)
+        finally:
+            self.gate(self.done, directory).set()
 
 
-def test_run_loads_the_directory_once_the_window_is_shown(tk_root,
-                                                          project):
+SCRIPTED = []  # every ScriptedLoader the running test made
+
+
+@pytest.fixture(autouse=True)
+def release_scripted_loads():
+    """Release every held load when the test ends, even a failed test's,
+    so no load thread outlives its test to fail later, printing its trace
+    into another test's stderr."""
+    yield
+    while SCRIPTED:
+        SCRIPTED.pop().release()
+
+
+def scripted(app, **kwargs):
+    """Give app a BackgroundLoader around a new ScriptedLoader; return the
+    ScriptedLoader."""
+    loader = ScriptedLoader(**kwargs)
+    SCRIPTED.append(loader)
+    app.loader = BackgroundLoader(loader)
+    return loader
+
+
+def test_run_loads_the_directory_from_the_main_loop(tk_root, project):
     # lobster-trace: TRLC_GUI.Default_To_Current_Directory
     # lobster-trace: TRLC_GUI.Directory_Argument
     loaded = ProjectLoader().load(project("minimal"))
-    loader = RecordingLoader(tk_root, project=loaded)
-    app = App(tk_root, loader, FakeWatcher())
-    # Tk's own main loop, as the user gets it: it may run the load before
-    # the window system's request to draw the window has been handled.
-    # A timer ends it once the load is done, or the test gives up.
-    real_mainloop = tk_root.mainloop
+    app = App(tk_root, FakeLoader(), FakeWatcher())
+    loader = scripted(app, project=loaded)
+    started = []
 
     def mainloop(n=0):
-        loader.in_mainloop = True
-        tk_root.after(3000, tk_root.quit)
-        real_mainloop()
+        started.append(list(loader.calls))
+        wait_for_load(app)
 
-    loader.then = lambda: tk_root.after(100, tk_root.quit)
     tk_root.mainloop = mainloop
     app.run(loaded.directory)
-    settle(tk_root)
-    # From the main loop, once the window has been drawn; busy, with a
-    # watch cursor over it, while loading, and not after; no dialog.
-    assert loader.calls == [(loaded.directory, True, True, True)]
-    assert not busy(tk_root)
+    # Not before the main loop runs; then shown, with no dialog.
+    assert started == [[]] and loader.calls == [loaded.directory]
     assert app.project is loaded and app.requested == loaded.directory
     assert sorted(record_rows(app.record_tree.tree)) == sorted(
         loaded.records)
     assert not [child for child in tk_root.winfo_children()
                 if isinstance(child, tkinter.Toplevel)]
+    assert app.status.text() == ""
 
 
-def test_a_failed_load_leaves_the_window_usable(tk_root):
-    # lobster-trace: TRLC_GUI.Default_To_Current_Directory
-    # The error itself is Tkinter's to print, as for any event handler.
-    loader = RecordingLoader(tk_root, error=RuntimeError("load failed"))
-    app = App(tk_root, loader, FakeWatcher())
-    with pytest.raises(RuntimeError, match="load failed"):
-        app.load("anywhere")
-    assert not busy(tk_root) and app.project is None
+def test_while_loading_the_shown_project_stays_usable(opened, project,
+                                                      capsys):
+    # lobster-trace: TRLC_GUI.Responsive_While_Loading
+    # The status bar says what is loading; meanwhile the old project
+    # stays listed, and the user can search and select in it. Then the
+    # new one replaces it, and the status bar is cleared.
+    shown = opened.project
+    sections = project("sections")
+    loaded = ProjectLoader().load(sections)
+    loader = scripted(opened, project=loaded, hold=True)
+    opened.load(sections)
+    settle(opened.root)
+    assert opened.status.text() == f"Loading {sections}…"
+    assert opened.project is shown
+    type_search(opened, "child")
+    assert listed(opened) == ["Minimal.Child"]
+    opened.record_tree.tree.selection_set("Minimal.Child")
+    settle(opened.root)
+    assert details_title(opened) == "Minimal.Child"
+    loader.release()
+    wait_for_load(opened)
+    assert opened.project is loaded and opened.status.text() == ""
+    assert capsys.readouterr().err == ""
+
+
+def test_a_failed_load_keeps_the_shown_project_and_says_so(opened,
+                                                           capsys):
+    # lobster-trace: TRLC_GUI.Responsive_While_Loading
+    # lobster-trace: TRLC_GUI.Errors_To_Stderr
+    shown = opened.project
+    scripted(opened, error=RuntimeError("it broke"))
+    opened.load(Path("/failed"))
+    wait_for_load(opened)
+    assert opened.project is shown
+    assert sorted(listed(opened)) == sorted(shown.records)
+    assert opened.status.text() == (
+        "Loading failed, see the terminal: RuntimeError: it broke")
+    assert "Traceback" in capsys.readouterr().err
+    # The next load clears it.
+    scripted(opened, project=shown)
+    opened.reload()
+    assert opened.status.text() == f"Loading {shown.directory}…"
+    wait_for_load(opened)
+    assert opened.status.text() == ""
+
+
+def test_before_the_first_project_the_window_says_it_is_loading(tk_root):
+    # lobster-trace: TRLC_GUI.Responsive_While_Loading
+    app = App(tk_root, FakeLoader(), FakeWatcher())
+    loader = scripted(app, hold=True)
+    app.load(Path("/somewhere"))
+    settle(tk_root)
+    assert app.project is None and listed(app) == []
+    assert app.status.text() == "Loading /somewhere…"
+    loader.release()
+    wait_for_load(app)
+
+
+def test_polling_stops_once_the_result_is_in(opened):
+    # lobster-trace: TRLC_GUI.Responsive_While_Loading
+    # And starts again with the next load, once.
+    assert opened.poll_job is None
+    loader = scripted(opened, project=opened.project, hold=True)
+    opened.reload()
+    job = opened.poll_job
+    opened.reload()
+    assert opened.poll_job == job is not None
+    loader.release()
+    wait_for_load(opened)
+    assert opened.poll_job is None
 
 
 @pytest.fixture
@@ -391,8 +482,9 @@ def dialog(monkeypatch):
 @pytest.fixture
 def opened(tk_root, project):
     """An App showing the minimal project, with a real ProjectLoader."""
-    app = App(tk_root, ProjectLoader(), FakeWatcher())
+    app = App(tk_root, BackgroundLoader(), FakeWatcher())
     app.load(project("minimal"))
+    wait_for_load(app)
     settle(tk_root)
     return app
 
@@ -403,6 +495,7 @@ def test_choosing_a_directory_loads_it(opened, dialog, project):
     sections = project("sections")
     dialog.answer = str(sections)
     opened.choose_directory()
+    wait_for_load(opened)
     assert opened.project.directory == sections.resolve()
     assert sorted(record_rows(opened.record_tree.tree)) == sorted(
         opened.project.records)
@@ -416,10 +509,11 @@ def test_choosing_a_directory_loads_it(opened, dialog, project):
 def test_cancelling_the_dialog_changes_nothing(opened, dialog, cancelled):
     # lobster-trace: TRLC_GUI.Select_Directory
     shown = opened.project
-    opened.loader = RecordingLoader(opened.root)
+    loader = scripted(opened)
     dialog.answer = cancelled
     opened.choose_directory()
-    assert opened.project is shown and opened.loader.calls == []
+    wait_for_load(opened)
+    assert opened.project is shown and loader.calls == []
 
 
 @pytest.mark.parametrize("key", ["<Control-o>", "<Control-O>"])
@@ -439,24 +533,36 @@ def test_ctrl_o_and_file_open_ask_for_a_directory(opened, dialog, key):
 
 def test_before_any_project_the_dialog_starts_where_asked(tk_root, dialog):
     # lobster-trace: TRLC_GUI.Select_Directory
-    app = App(tk_root, RecordingLoader(tk_root), FakeWatcher())
+    app = App(tk_root, BackgroundLoader(ScriptedLoader()), FakeWatcher())
     app.requested = Path("/somewhere")
     app.choose_directory()
     assert dialog.asked[0]["initialdir"] == Path("/somewhere")
 
 
-def test_no_second_load_or_dialog_while_loading(opened, dialog):
+def test_another_directory_can_be_chosen_while_loading(opened, dialog,
+                                                       project):
     # lobster-trace: TRLC_GUI.Select_Directory
-    # load() handles pending events first, which may hold another Ctrl+O.
-    loader = RecordingLoader(opened.root, project=opened.project)
-    opened.loader = loader
-    nested = []
-    loader.then = lambda: nested.append((opened.load("elsewhere"),
-                                         opened.choose_directory()))
-    opened.load(opened.project.directory)
-    assert len(loader.calls) == 1 and len(nested) == 1
-    assert dialog.asked == []
-    assert not opened.loading
+    # lobster-trace: TRLC_GUI.Latest_Load_Wins
+    # The dialog opens during a load, and the directory chosen is the one
+    # shown in the end, even when the older load ends last.
+    first = opened.project.directory
+    sections = project("sections")
+    chosen = ProjectLoader().load(sections)
+    stale = ProjectLoader().load(first)
+    loader = scripted(opened, hold=True,
+                      projects={first: stale, sections: chosen})
+    opened.reload()
+    dialog.answer = str(sections)
+    opened.choose_directory()
+    assert len(dialog.asked) == 1
+    loader.release(sections)
+    wait_for_load(opened)
+    assert opened.project is chosen
+    loader.release(first)
+    assert loader.gate(loader.done, first).wait(30)
+    settle(opened.root)
+    assert opened.loader.poll() is None and opened.project is chosen
+    assert loader.calls == [first, sections]
 
 
 def test_the_window_has_a_file_menu_with_open(opened):
@@ -471,9 +577,9 @@ def test_after_a_failed_load_the_dialog_starts_at_the_shown_project(
         opened, dialog):
     # lobster-trace: TRLC_GUI.Select_Directory
     # The failed load set requested; the project on screen is still the old.
-    opened.loader = RecordingLoader(opened.root, error=RuntimeError("no"))
-    with pytest.raises(RuntimeError):
-        opened.load(Path("/failed"))
+    scripted(opened, error=RuntimeError("no"))
+    opened.load(Path("/failed"))
+    wait_for_load(opened)
     opened.choose_directory()
     assert dialog.asked[0]["initialdir"] == opened.project.directory
 
@@ -486,8 +592,9 @@ def edited(tk_root, tmp_path):
     checks Read_Only itself, from after its edit."""
     directory = tmp_path / "edited"
     shutil.copytree(PROJECTS / "minimal", directory, symlinks=True)
-    app = App(tk_root, ProjectLoader(), FakeWatcher())
+    app = App(tk_root, BackgroundLoader(), FakeWatcher())
     app.load(directory)
+    wait_for_load(app)
     settle(tk_root)
     return app
 
@@ -508,6 +615,7 @@ def test_reloading_picks_up_changes_to_the_files(edited):
     os.utime(requirements, ns=(10**18, 10**18))
     before = snapshot(shown.directory)
     edited.reload()
+    wait_for_load(edited)
     assert snapshot(shown.directory) == before
     assert edited.project is not shown
     assert edited.project.directory == shown.directory
@@ -522,8 +630,7 @@ def test_reloading_picks_up_changes_to_the_files(edited):
 def test_f5_and_file_reload_load_the_shown_directory(opened, how):
     # lobster-trace: TRLC_GUI.Reload
     # F5 from anywhere in the window, and the menu, which shows F5.
-    loader = RecordingLoader(opened.root, project=opened.project)
-    opened.loader = loader
+    loader = scripted(opened, project=opened.project)
     if how == "F5":
         opened.details.text.focus_force()
         settle(opened.root)
@@ -533,33 +640,36 @@ def test_f5_and_file_reload_load_the_shown_directory(opened, how):
     else:
         opened.file_menu.invoke("Reload")
         assert opened.file_menu.entrycget("Reload", "accelerator") == "F5"
-    assert [call[0] for call in loader.calls] == [opened.project.directory]
+    wait_for_load(opened)
+    assert loader.calls == [opened.project.directory]
 
 
 def test_after_a_failed_load_reload_loads_the_shown_project(opened):
     # lobster-trace: TRLC_GUI.Reload
     # Not the directory that failed: the view on screen is the old one.
     shown = opened.project
-    opened.loader = RecordingLoader(opened.root, error=RuntimeError("no"))
-    with pytest.raises(RuntimeError):
-        opened.load(Path("/failed"))
-    loader = RecordingLoader(opened.root, project=shown)
-    opened.loader = loader
+    scripted(opened, error=RuntimeError("no"))
+    opened.load(Path("/failed"))
+    wait_for_load(opened)
+    loader = scripted(opened, project=shown)
     opened.reload()
-    assert [call[0] for call in loader.calls] == [shown.directory]
+    wait_for_load(opened)
+    assert loader.calls == [shown.directory]
 
 
 def test_before_any_project_reload_retries_the_directory_asked_for(
         tk_root, project):
     # lobster-trace: TRLC_GUI.Reload
     # Such as a first load that failed: reloading tries it again.
-    app = App(tk_root, RecordingLoader(tk_root, error=RuntimeError("no")),
-              FakeWatcher())
+    app = App(tk_root, FakeLoader(), FakeWatcher())
+    scripted(app, error=RuntimeError("no"))
     directory = project("minimal")
-    with pytest.raises(RuntimeError):
-        app.load(directory)
-    app.loader = ProjectLoader()
+    app.load(directory)
+    wait_for_load(app)
+    assert app.project is None
+    app.loader = BackgroundLoader()
     app.reload()
+    wait_for_load(app)
     assert app.project.directory == directory.resolve()
     assert sorted(record_rows(app.record_tree.tree)) == sorted(
         app.project.records)
@@ -567,20 +677,25 @@ def test_before_any_project_reload_retries_the_directory_asked_for(
 
 def test_with_nothing_asked_for_reload_does_nothing(tk_root):
     # lobster-trace: TRLC_GUI.Reload
-    loader = RecordingLoader(tk_root)
-    app = App(tk_root, loader, FakeWatcher())
+    app = App(tk_root, FakeLoader(), FakeWatcher())
+    loader = scripted(app)
     app.reload()
+    wait_for_load(app)
     assert loader.calls == [] and app.project is None
 
 
-def test_no_reload_while_loading(opened):
+def test_a_reload_while_loading_starts_at_once(opened):
     # lobster-trace: TRLC_GUI.Reload
-    # load() handles pending events first, which may hold an F5.
-    loader = RecordingLoader(opened.root, project=opened.project)
-    opened.loader = loader
-    loader.then = opened.reload
+    # lobster-trace: TRLC_GUI.Latest_Load_Wins
+    loader = scripted(opened, project=opened.project, hold=True)
     opened.reload()
-    assert len(loader.calls) == 1 and not opened.loading
+    settle(opened.root)
+    opened.reload()
+    settle(opened.root)
+    # Both loads run: the second didn't wait for the first.
+    assert len(loader.calls) == 2
+    loader.release()
+    wait_for_load(opened)
 
 
 def type_search(app, text):

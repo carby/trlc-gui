@@ -118,6 +118,11 @@ What to test, per part. Each line becomes one or more test cases.
 - Three loads started in a row: `poll()` returns only the third result,
   whatever order they finish in (`Latest_Load_Wins`).
 - `busy()` turns false only after the latest result was returned.
+- A load runs on a daemon thread, `start()` returns while it runs, and a
+  second `start()` runs its load at once, beside the first
+  (`Latest_Load_Wins`). `poll()` never blocks.
+- A `BaseException` in the load still gives a result, with the stack
+  trace on stderr.
 
 ### 4.2 Loader: integration tests with trlc
 
@@ -163,6 +168,12 @@ the brace matching gives.
 
 ### 4.3 UI: tests with fake loader and watcher
 
+The loader is a real `BackgroundLoader` around a scripted stand-in for
+`ProjectLoader`, which can hold each load until the test releases it, so
+a test sees the window mid-load and picks which load ends first. Tests
+wait for a load with `wait_for_load()`, which runs Tk until the result
+is shown.
+
 **State transitions**: every transition in state diagrams 1–3, plus these
 events that must change nothing:
 - `changed()` returns `False` while stale. This can't happen, but the UI
@@ -179,14 +190,22 @@ events that must change nothing:
   selected record, once hidden, stays in the details with no row selected,
   and is selected again when the search lists it. The search bar is first
   in the tab order.
+- **Loading** (`Responsive_While_Loading`): while a load runs, the status
+  bar says what is loading and the shown project stays listed, with
+  search and selection working; then the new project replaces it and the
+  status bar is cleared. A failed load keeps the shown project and says
+  "Loading failed, see the terminal". Before the first project, the
+  window is empty and says it is loading. Ctrl+O during a load opens the
+  dialog, and the directory chosen is shown even when the older load ends
+  last (`Latest_Load_Wins`).
 - **Open:** the first load from an argument and from the current directory.
   Ctrl+O with the dialog faked.
 - **Reload:** after the files are edited, F5 and File › Reload show
   them as they are now: records added and removed, and new diagnostics.
   It loads the directory on screen, not one whose load failed since;
   before the first project, it retries the directory asked for; with
-  nothing asked for, it does nothing; and during a load it is ignored
-  until responsive-while-loading. The project is edited in a copy the
+  nothing asked for, it does nothing; and during a load it starts at
+  once (`Latest_Load_Wins`). The project is edited in a copy the
   test makes itself, not the `project` fixture, which fails a test that
   changes its copy; the copy is checked for `Read_Only` from after the
   edit to the end of the test.
@@ -269,7 +288,7 @@ doesn't stop reading.
 | Characteristic (ISO/IEC 25010) | Test |
 |---|---|
 | Performance | Load time of a generated project with 5,000 records, logged by each test run so trends show. No pass/fail limit until one is decided. |
-| Responsiveness (`Responsive_While_Loading`) | During that load, measure the longest gap between Tk timer ticks on the main thread. It must stay under 100 ms. |
+| Responsiveness (`Responsive_While_Loading`) | During that load, measure the longest gap between Tk timer ticks on the main thread, every 10 ms, until the project starts being shown. It must stay under 100 ms. Showing it, `swap_in()` filling the list on the main thread, is printed with the load time, not held to the limit. |
 | Robustness (`Read_Only`) | Every integration test project is checksummed before and after the test, including mtimes. Nothing may change. |
 | Usability (`Keyboard_Navigation`) | Manual checklist: do every use case with the keyboard only. |
 | Installability | The system test above. |
