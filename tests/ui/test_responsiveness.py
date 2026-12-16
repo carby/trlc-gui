@@ -9,8 +9,8 @@ on, and about 110 ms under coverage, so it is printed, not held to the
 limit. The times are printed past pytest's capture, so every run shows
 them (the performance row of test plan 4.6).
 
-The first load is followed by at least one reload, the common case since
-prompt-reload-on-change: a reload's garbage collections walked the old
+The first load is followed by at least one reload, the common case once
+changed files prompt a reload (prompt-reload-on-change): a reload's garbage collections walked the old
 project too, which is why loads pause the collector (CollectorPause,
 tested on its own in tests/model/test_background.py). The end-of-load
 collection is part of the load, so it is held to the limit.
@@ -36,6 +36,7 @@ TICK_MS = 10
 LIMIT = 0.100
 ATTEMPTS = 3  # the first load, then reloads
 LOAD_TIMEOUT = 120
+AFTER = 1.0  # seconds watched after showing, printed but not held
 
 
 class FakeWatcher:
@@ -104,11 +105,19 @@ def test_the_window_handles_events_within_100_ms_while_loading(tk_root,
         # The load must have been long enough to say anything.
         assert shown - began > 10 * TICK_MS / 1000 and len(gaps) > 10
         longest.append(max(gaps))
+        # After the pause, the old heap is collectable again: the next
+        # automatic full collection may walk it on the main thread.
+        while time.monotonic() < done + AFTER:
+            tk_root.update()
+            time.sleep(0.005)
+        after = [b - a for a, b in zip(ticks, ticks[1:])
+                 if done <= a and b <= done + AFTER]
         with capsys.disabled():
             print(f"\nload {attempt}: {RECORDS} records in"
                   f" {shown - began:.2f} s, longest gap between ticks"
                   f" {max(gaps) * 1000:.0f} ms; showing them took"
-                  f" {(done - shown) * 1000:.0f} ms")
+                  f" {(done - shown) * 1000:.0f} ms; longest gap in the"
+                  f" {AFTER:.0f} s after {max(after) * 1000:.0f} ms")
         if attempt >= 2 and min(longest) < LIMIT:
             break
     assert min(longest) < LIMIT, \

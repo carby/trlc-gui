@@ -63,7 +63,12 @@ class CollectorPause:
             if self.count == 0:
                 self.was_enabled = self.gc.isenabled()
                 self.gc.freeze()
-                self.gc.disable()
+                try:
+                    self.gc.disable()
+                except BaseException:
+                    # Not paused after all: leave nothing frozen.
+                    self.gc.unfreeze()
+                    raise
             self.count += 1
 
     def exit(self):

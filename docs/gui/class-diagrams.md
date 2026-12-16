@@ -522,8 +522,9 @@ classDiagram
   - **`BackgroundLoader(loader, pause)`** takes a `ProjectLoader` and a
     `CollectorPause`, or fakes in tests. It makes its own `ProjectLoader`
     when given none, so `cli` needn't import `loader`, and uses the
-    process's one `CollectorPause`, `PAUSE`, when given none. `ProjectLoader` keeps no state between loads,
-    and trlc none at module level, so two loads can run at once.
+    process's one `CollectorPause`, `PAUSE`, when given none.
+    `ProjectLoader` keeps no state between loads, and trlc none at module
+    level, so two loads can run at once.
   - **`start()`** increments `generation`, starts the thread and returns the
     new generation. Only the main thread calls `start()`, `poll()` and
     `busy()`, so `generation` and `latest` need no lock.
@@ -535,6 +536,16 @@ classDiagram
     `pause.exit()` if `enter()` finished, printing anything that raises:
     the end-of-load collection falls within the load, and collection is
     back on by the time `poll()` returns the result.
+  - **`poll()`** never blocks. It drops results from older generations and
+    returns only the latest one (`Latest_Load_Wins`). `busy()` is true until
+    that result has been returned: `latest`, the generation `poll()`
+    returned last, differs from `generation`. A dropped result that comes
+    in after the latest one is dropped by the next `poll()`.
+  - **No Tkinter.** Latest-wins can be tested without a display. `Project` is
+    immutable, so handing it from the load thread to the main thread needs no
+    locking. A dropped result is freed once `poll()` takes it from the
+    queue; one that comes in after the latest, when polling has stopped,
+    waits there until the next load's first `poll()`.
 - **`CollectorPause`** pauses Python's cyclic garbage collector while any
   load runs (`Responsive_While_Loading`). trlc leaves its whole parse tree
   as cyclic garbage, about 125,000 objects for 5,000 records, and each
@@ -547,7 +558,8 @@ classDiagram
     `exit()`: the main thread doesn't see a superseded load end.
   - **`enter()`**, by the first load: note `gc.isenabled()` in
     `was_enabled`, `gc.freeze()` everything already in memory, and
-    `gc.disable()`. Later loads only count.
+    `gc.disable()`, unfreezing again should that raise. Later loads only
+    count.
   - **`exit()`**, by the last load: `gc.collect()`, which walks only what
     the loads made since the freeze, then, even if that raised,
     `gc.unfreeze()` and `gc.enable()` if `was_enabled`. Never a collection
@@ -563,21 +575,17 @@ classDiagram
     object the main thread dropped during the load is finalized there.
     Automatic collections already ran on whichever thread allocated, so
     this isn't new.
-  - **What's left** is that one collection, about 40 to 80 ms, during
-    which the window waits. Breaking trlc's cycles after each load would
-    remove it, but would tie the loader to trlc's internals: it is on the
-    [trlc wish list](../trlc-upstream-wishlist.md). Python 3.14's
-    incremental collector is no fix, since the GUI supports 3.11.
-  - **`poll()`** never blocks. It drops results from older generations and
-    returns only the latest one (`Latest_Load_Wins`). `busy()` is true until
-    that result has been returned: `latest`, the generation `poll()`
-    returned last, differs from `generation`. A dropped result that comes
-    in after the latest one is dropped by the next `poll()`.
-  - **No Tkinter.** Latest-wins can be tested without a display. `Project` is
-    immutable, so handing it from the load thread to the main thread needs no
-    locking. A dropped result is freed once `poll()` takes it from the
-    queue; one that comes in after the latest, when polling has stopped,
-    waits there until the next load's first `poll()`.
+  - **What's left** is that one collection, measured at 54 to 83 ms on
+    2026-12-16 (a first load's longest gap was 36 to 47 ms), during which
+    the window waits. Breaking trlc's cycles after each load would remove
+    it, but would tie the loader to trlc's internals: it is on the
+    [trlc wish list](../trlc-upstream-wishlist.md). A newer Python's
+    collector is no fix while the GUI supports 3.11.
+  - **A later full collection.** After `unfreeze()` the old heap is
+    collectable again, so the next automatic full collection walks all of
+    it, on whichever thread allocates, usually the main one. None was seen
+    in the second after a project was shown (gaps of 11 to 15 ms); one may
+    come later, when the user's actions allocate enough.
 
 **Watching files**
 - **The watcher compares the disk with the project on screen.** "Stale"
