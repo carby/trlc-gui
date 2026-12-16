@@ -252,7 +252,7 @@ started by events and `root.after()` timers.
 
 ```mermaid
 flowchart TD
-    subgraph load ["load(directory): startup, Ctrl+O, F5, Reload button"]
+    subgraph load ["load(directory): startup, Ctrl+O, F5, File › Reload, Reload button"]
         a0((" ")):::initial --> a1("requested = directory")
         a1 --> a2("loader.start(directory):<br/>start the load thread [diagram 2]")
         a2 --> a3("StatusBar: Loading…")
@@ -303,7 +303,7 @@ flowchart TD
     classDef final fill:#000,stroke:#000
 ```
 
-- **What reload loads.** F5 and the Reload button call
+- **What reload loads.** F5, File › Reload and the Reload button call
   `load(project.directory)`, the directory on screen. Before the first project
   arrives, they call `load(requested)` instead.
 - **Only `swap_in()` tells the watcher what to compare against.** Starting,

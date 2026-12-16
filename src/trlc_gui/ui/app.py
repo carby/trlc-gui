@@ -64,17 +64,20 @@ class App:
         root.geometry(DEFAULT_SIZE)
 
         # Select_Directory: File › Open…, and Ctrl+O in either case, so
-        # Caps Lock doesn't stop it. The other shortcuts come with
-        # Standard_Shortcuts.
+        # Caps Lock doesn't stop it. Reload: File › Reload, and F5. The
+        # other shortcuts come with Standard_Shortcuts.
         menubar = tk.Menu(root)
         self.file_menu = tk.Menu(menubar, tearoff=False)
         self.file_menu.add_command(label="Open…", underline=0,
                                    accelerator="Ctrl+O",
                                    command=self.choose_directory)
+        self.file_menu.add_command(label="Reload", underline=0,
+                                   accelerator="F5", command=self.reload)
         menubar.add_cascade(label="File", underline=0, menu=self.file_menu)
         root.configure(menu=menubar)
         for key in ("<Control-o>", "<Control-O>"):
             root.bind(key, lambda event: self.choose_directory())
+        root.bind("<F5>", lambda event: self.reload())
 
         # Top and bottom first, so a shrinking window takes its space
         # from the panes, which clamp_panes() then keeps usable.
@@ -209,6 +212,18 @@ class App:
             self.swap_in(project)
         finally:
             self.loading = False
+
+    def reload(self):
+        """Load the directory on screen again, to pick up changes made to
+        its files (Reload): the shown project's directory, or the one asked
+        for before the first project arrived, such as after a failed
+        first load. Does nothing before anything was asked for.
+
+        Until keep-state-on-reload, nothing is selected after a reload.
+        """
+        directory = self.project.directory if self.project else self.requested
+        if directory is not None:
+            self.load(directory)
 
     def choose_directory(self):
         """Ask the user for a project directory and load it

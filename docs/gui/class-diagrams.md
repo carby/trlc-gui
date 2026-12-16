@@ -781,14 +781,22 @@ classDiagram
   nothing (`Select_Directory`). The dialog is the one window besides the
   main one (`One_Window`).
 - **The File menu** in the window's menu bar has Open…, which shows Ctrl+O
-  as its accelerator, so the user can find how to choose a directory.
+  as its accelerator, so the user can find how to choose a directory, and
+  Reload, which shows F5 (`Reload`).
   Tk's standard menu keys, `Alt+F` and F10, reach it from the keyboard;
   keyboard-navigation checks them.
+- **`App.reload()`** loads `project.directory`, the directory on
+  screen, or `requested` before the first project arrives, so F5 retries
+  a first load that failed; with neither, it does nothing (`Reload`). F5
+  and File › Reload call it, and later the `StaleBanner`'s button. It
+  goes through `load()`, so until responsive-while-loading a reload asked
+  for during a load is ignored, as a second Ctrl+O is. Until
+  keep-state-on-reload, nothing is selected after a reload.
 - **`App.load()` and `App.reload()`** never block:
   1. They set `requested`, call `loader.start(directory)` and show
      `StatusBar.show_loading()`. They don't touch the watcher or `stale`:
-     the old view is still on screen, so the banner stays as it is. F5 loads
-     `project.directory`, or `requested` before the first project arrives.
+     the old view is still on screen, so the banner stays as it is.
+     `reload()` picks its directory as above.
   2. `App.poll_load()` runs every 50 ms while `loader.busy()` is true. The
      old project stays on screen and usable until then
      (`Responsive_While_Loading`).
@@ -917,7 +925,8 @@ classDiagram
 **Shortcuts and errors**
 - **`App` binds the shortcuts on `root`** (`Standard_Shortcuts`): `<F5>`,
   `<Control-o>`, `<Control-f>`, `<Escape>` and `<Control-q>`. Ctrl+O comes
-  with `Select_Directory`, the rest with `Standard_Shortcuts`. The letter
+  with `Select_Directory`, F5 with `Reload`, the rest with
+  `Standard_Shortcuts`. The letter
   shortcuts are also bound in upper case (`<Control-O>`, `<Control-F>`,
   `<Control-Q>`), so they work with Caps Lock on.
 - **No exception hook is installed.** By default, Tkinter's

@@ -1,11 +1,14 @@
 """App: the one main window (One_Window), and the record list in it
 (Record_List). Test plan, section 4.3. Needs a display: see tk_root."""
 
+import os
+import shutil
 import tkinter
 import tkinter.ttk as ttk
 from pathlib import Path
 
 import pytest
+from conftest import PROJECTS, snapshot
 
 from trlc_gui.model.loader import ProjectLoader
 from trlc_gui.model.project import ChecksStatus, Project
@@ -473,6 +476,111 @@ def test_after_a_failed_load_the_dialog_starts_at_the_shown_project(
         opened.load(Path("/failed"))
     opened.choose_directory()
     assert dialog.asked[0]["initialdir"] == opened.project.directory
+
+
+@pytest.fixture
+def edited(tk_root, tmp_path):
+    """An App showing a copy of the minimal project that the test edits,
+    as the user would in a text editor while the GUI is open. Not the
+    project fixture, which fails a test that changes the copy: the test
+    checks Read_Only itself, from after its edit."""
+    directory = tmp_path / "edited"
+    shutil.copytree(PROJECTS / "minimal", directory, symlinks=True)
+    app = App(tk_root, ProjectLoader(), FakeWatcher())
+    app.load(directory)
+    settle(tk_root)
+    return app
+
+
+def test_reloading_picks_up_changes_to_the_files(edited):
+    # lobster-trace: TRLC_GUI.Reload
+    # A record added, one removed, and an error made: the list and the
+    # diagnostics show the files as they are now.
+    shown = edited.project
+    assert "Minimal.Child" in shown.records and not shown.diagnostics
+    requirements = shown.directory / "requirements.trlc"
+    text = requirements.read_text()
+    text = text.replace("Requirement Child {", "Requirement Sibling {")
+    text = text.replace("parent      = Parent", "parent      = Nowhere")
+    requirements.write_text(text)
+    # Back in time, so a write by the app shows even within the clock tick
+    # of this edit: file times here are coarser than nanoseconds.
+    os.utime(requirements, ns=(10**18, 10**18))
+    before = snapshot(shown.directory)
+    edited.reload()
+    assert snapshot(shown.directory) == before
+    assert edited.project is not shown
+    assert edited.project.directory == shown.directory
+    assert sorted(record_rows(edited.record_tree.tree)) == [
+        "Minimal.Parent", "Minimal.Sibling"]
+    messages = [edited.diagnostics.tree.set(row, "message")
+                for row in edited.diagnostics.tree.get_children()]
+    assert any("Nowhere" in message for message in messages)
+
+
+@pytest.mark.parametrize("how", ["F5", "menu"])
+def test_f5_and_file_reload_load_the_shown_directory(opened, how):
+    # lobster-trace: TRLC_GUI.Reload
+    # F5 from anywhere in the window, and the menu, which shows F5.
+    loader = RecordingLoader(opened.root, project=opened.project)
+    opened.loader = loader
+    if how == "F5":
+        opened.details.text.focus_force()
+        settle(opened.root)
+        # Tk drops a generated key event when the window hasn't the focus.
+        assert opened.root.focus_get() is opened.details.text
+        opened.details.text.event_generate("<F5>")
+    else:
+        opened.file_menu.invoke("Reload")
+        assert opened.file_menu.entrycget("Reload", "accelerator") == "F5"
+    assert [call[0] for call in loader.calls] == [opened.project.directory]
+
+
+def test_after_a_failed_load_reload_loads_the_shown_project(opened):
+    # lobster-trace: TRLC_GUI.Reload
+    # Not the directory that failed: the view on screen is the old one.
+    shown = opened.project
+    opened.loader = RecordingLoader(opened.root, error=RuntimeError("no"))
+    with pytest.raises(RuntimeError):
+        opened.load(Path("/failed"))
+    loader = RecordingLoader(opened.root, project=shown)
+    opened.loader = loader
+    opened.reload()
+    assert [call[0] for call in loader.calls] == [shown.directory]
+
+
+def test_before_any_project_reload_retries_the_directory_asked_for(
+        tk_root, project):
+    # lobster-trace: TRLC_GUI.Reload
+    # Such as a first load that failed: reloading tries it again.
+    app = App(tk_root, RecordingLoader(tk_root, error=RuntimeError("no")),
+              FakeWatcher())
+    directory = project("minimal")
+    with pytest.raises(RuntimeError):
+        app.load(directory)
+    app.loader = ProjectLoader()
+    app.reload()
+    assert app.project.directory == directory.resolve()
+    assert sorted(record_rows(app.record_tree.tree)) == sorted(
+        app.project.records)
+
+
+def test_with_nothing_asked_for_reload_does_nothing(tk_root):
+    # lobster-trace: TRLC_GUI.Reload
+    loader = RecordingLoader(tk_root)
+    app = App(tk_root, loader, FakeWatcher())
+    app.reload()
+    assert loader.calls == [] and app.project is None
+
+
+def test_no_reload_while_loading(opened):
+    # lobster-trace: TRLC_GUI.Reload
+    # load() handles pending events first, which may hold an F5.
+    loader = RecordingLoader(opened.root, project=opened.project)
+    opened.loader = loader
+    loader.then = opened.reload
+    opened.reload()
+    assert len(loader.calls) == 1 and not opened.loading
 
 
 def type_search(app, text):
