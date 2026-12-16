@@ -230,6 +230,12 @@ doesn't stop reading.
   check for that requirement, until a test runs the installed command
   against a display. A deleted current directory exits with status 1
   before any window opens.
+- `cli.main()` with `DIR`, run the same way from another project, lists
+  exactly `DIR`'s records and asks for no directory, and a relative `DIR` is
+  taken from the current directory (`Directory_Argument`). A missing `DIR`
+  opens the window with no records and one error diagnostic naming it. An
+  absolute `DIR` loads even from a deleted current directory; a relative
+  one exits with status 1 there. Two directories are an invalid argument.
 - `--debug` logs the files, records, load time and each diagnostic
   (`Debug_Option`).
 - **Installability** (`Command_Line_Launch`): build the wheel, install it

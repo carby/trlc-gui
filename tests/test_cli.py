@@ -36,10 +36,15 @@ def run_main(monkeypatch, argv):
     def mainloop(root, n=0):
         for _ in range(5):
             root.update()
-        record_tree, *_ = [w for w in walk(root)
-                           if isinstance(w, ttk.Treeview)]
+        record_tree, *_, diagnostics_tree = [
+            w for w in walk(root) if isinstance(w, ttk.Treeview)]
+        assert "message" in diagnostics_tree["columns"]
         seen.update(title=root.title(),
                     records=sorted(record_rows(record_tree)),
+                    diagnostics=[
+                        (diagnostics_tree.set(row, "kind"),
+                         diagnostics_tree.set(row, "message"))
+                        for row in diagnostics_tree.get_children()],
                     toplevels=[w for w in walk(root)
                                if isinstance(w, tkinter.Toplevel)])
         root.destroy()
@@ -77,6 +82,101 @@ def test_without_an_argument_loads_the_current_directory(
     assert status == 0 and len(expected) > 1
     assert seen["records"] == expected
     assert seen["toplevels"] == []
+
+
+def test_loads_the_directory_given_as_an_argument(
+        tk_root, monkeypatch, project):
+    # lobster-trace: TRLC_GUI.Directory_Argument
+    # Standing in another project: DIR's records are listed, all of them
+    # at every depth and none of the current directory's, and no dialog
+    # asked for a directory.
+    monkeypatch.chdir(project("minimal"))
+    directory = project("layout")
+    status, seen = run_main(monkeypatch, [str(directory)])
+    expected = sorted(ProjectLoader().load(directory).records)
+    assert status == 0 and len(expected) > 1
+    assert seen["records"] == expected
+    assert seen["toplevels"] == []
+
+
+def test_a_relative_directory_is_taken_from_the_current_one(
+        tk_root, monkeypatch, project):
+    # lobster-trace: TRLC_GUI.Directory_Argument
+    directory = project("layout")
+    monkeypatch.chdir(directory.parent)
+    status, seen = run_main(monkeypatch, [directory.name])
+    assert status == 0
+    assert seen["records"] == sorted(ProjectLoader().load(directory).records)
+
+
+def test_a_missing_directory_opens_the_window_with_an_error(
+        tk_root, tmp_path, monkeypatch):
+    # lobster-trace: TRLC_GUI.Directory_Argument
+    # Activity diagram 1: no dialog and no early exit; the load reports
+    # the directory as an error diagnostic, and the window stays usable.
+    monkeypatch.chdir(tmp_path)
+    missing = tmp_path / "missing"
+    status, seen = run_main(monkeypatch, [str(missing)])
+    assert (status, seen["records"], seen["toplevels"]) == (0, [], [])
+    assert seen["diagnostics"] == [
+        ("error", f"cannot read {missing}: No such file or directory")]
+
+
+def test_an_absolute_directory_needs_no_current_directory(
+        tmp_path, tk_root, project):
+    # lobster-trace: TRLC_GUI.Directory_Argument
+    # Started from a directory deleted since: an absolute DIR still loads.
+    # In a fresh process, as a user would start it, and because Tcl 9.0.3
+    # crashes this process's next Tk() if a second interpreter is created
+    # beside tk_root while the current directory is deleted.
+    directory = project("minimal")
+    gone = tmp_path / "gone"
+    check = (
+        "import os, sys, tkinter\n"
+        "from trlc_gui import cli\n"
+        "from trlc_gui.ui.app import App\n"
+        "def mainloop(root, n=0):\n"
+        "    for _ in range(5):\n"
+        "        root.update()\n"
+        "    root.destroy()\n"
+        "def swap_in(app, project, swap_in=App.swap_in):\n"
+        "    print(sorted(project.records), file=sys.stderr)\n"
+        "    swap_in(app, project)\n"
+        "tkinter.Tk.mainloop = mainloop\n"
+        "App.swap_in = swap_in\n"
+        f"os.mkdir({str(gone)!r})\n"
+        f"os.chdir({str(gone)!r})\n"
+        f"os.rmdir({str(gone)!r})\n"
+        f"sys.exit(cli.main([{str(directory)!r}]))\n")
+    result = subprocess.run([sys.executable, "-c", check],
+                            capture_output=True, text=True, timeout=60)
+    expected = sorted(ProjectLoader().load(directory).records)
+    assert expected
+    assert (result.returncode, result.stderr) == (0, f"{expected}\n")
+
+
+def test_a_relative_directory_needs_the_current_directory(
+        tmp_path, monkeypatch, capsys):
+    # lobster-trace: TRLC_GUI.Directory_Argument
+    # Checked before any window opens, as without an argument.
+    gone = tmp_path / "gone"
+    gone.mkdir()
+    monkeypatch.chdir(gone)
+    gone.rmdir()
+
+    def no_window(*args, **kwargs):
+        raise AssertionError("opened a window")
+
+    monkeypatch.setattr(tkinter, "Tk", no_window)
+    assert cli.main(["requirements"]) == 1
+    assert capsys.readouterr() == (
+        "", "trlc-gui: the current directory no longer exists\n")
+
+
+def test_more_than_one_directory_is_a_bad_argument(capsys):
+    # lobster-trace: TRLC_GUI.Directory_Argument
+    assert cli.main(["a", "b"]) == 2
+    assert "unrecognized arguments: b" in capsys.readouterr().err
 
 
 def test_without_a_display_says_so_and_returns_1(monkeypatch, capsys):
@@ -140,7 +240,7 @@ def test_help_names_the_options(capsys):
     assert cli.main(["--help"]) == 0
     out, err = capsys.readouterr()
     assert out.startswith("usage: trlc-gui") and err == ""
-    assert "--help" in out and "--version" in out
+    assert "--help" in out and "--version" in out and "[DIR]" in out
 
 
 @pytest.mark.parametrize("option", ["--help", "--version"])
