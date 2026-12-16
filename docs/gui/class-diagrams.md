@@ -791,13 +791,12 @@ classDiagram
   and File › Reload call it, and later the `StaleBanner`'s button. It
   goes through `load()`, so until responsive-while-loading a reload asked
   for during a load is ignored, as a second Ctrl+O is. Until
-  keep-state-on-reload, the reloaded project is shown like any other: the
-  search text stays and nothing is selected.
+  keep-state-on-reload, nothing is selected after a reload.
 - **`App.load()` and `App.reload()`** never block:
   1. They set `requested`, call `loader.start(directory)` and show
      `StatusBar.show_loading()`. They don't touch the watcher or `stale`:
-     the old view is still on screen, so the banner stays as it is. F5 loads
-     `project.directory`, or `requested` before the first project arrives.
+     the old view is still on screen, so the banner stays as it is.
+     `reload()` picks its directory as above.
   2. `App.poll_load()` runs every 50 ms while `loader.busy()` is true. The
      old project stays on screen and usable until then
      (`Responsive_While_Loading`).

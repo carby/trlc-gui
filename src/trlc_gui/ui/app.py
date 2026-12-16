@@ -219,8 +219,7 @@ class App:
         for before the first project arrived, such as after a failed
         first load. Does nothing before anything was asked for.
 
-        Until keep-state-on-reload, the reloaded project is shown as any
-        other: the search text stays, and nothing is selected.
+        Until keep-state-on-reload, nothing is selected after a reload.
         """
         directory = self.project.directory if self.project else self.requested
         if directory is not None:

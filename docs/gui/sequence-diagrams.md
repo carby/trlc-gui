@@ -385,7 +385,7 @@ sequenceDiagram
     participant BL as BackgroundLoader
     participant T as Load thread
 
-    User->>App: startup, Ctrl+O, F5 or Reload button
+    User->>App: startup, Ctrl+O, F5, File › Reload or Reload button
     App->>BL: start(dir)
     BL->>T: start daemon thread(dir, generation + 1)
     BL-->>App: generation
@@ -393,7 +393,7 @@ sequenceDiagram
     Note right of App: Responsive_While_Loading
 
     opt the user asks again before the load finishes
-        User->>App: F5 or Ctrl+O
+        User->>App: F5, File › Reload or Ctrl+O
         App->>BL: start(dir)
         BL->>T: start another thread(dir, generation + 1)
         BL-->>App: generation

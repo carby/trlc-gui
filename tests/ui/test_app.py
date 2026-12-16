@@ -1,13 +1,14 @@
 """App: the one main window (One_Window), and the record list in it
 (Record_List). Test plan, section 4.3. Needs a display: see tk_root."""
 
+import os
 import shutil
 import tkinter
 import tkinter.ttk as ttk
 from pathlib import Path
 
 import pytest
-from conftest import PROJECTS
+from conftest import PROJECTS, snapshot
 
 from trlc_gui.model.loader import ProjectLoader
 from trlc_gui.model.project import ChecksStatus, Project
@@ -481,9 +482,10 @@ def test_after_a_failed_load_the_dialog_starts_at_the_shown_project(
 def edited(tk_root, tmp_path):
     """An App showing a copy of the minimal project that the test edits,
     as the user would in a text editor while the GUI is open. Not the
-    project fixture, which fails a test that changes the copy."""
+    project fixture, which fails a test that changes the copy: the test
+    checks Read_Only itself, from after its edit."""
     directory = tmp_path / "edited"
-    shutil.copytree(PROJECTS / "minimal", directory)
+    shutil.copytree(PROJECTS / "minimal", directory, symlinks=True)
     app = App(tk_root, ProjectLoader(), FakeWatcher())
     app.load(directory)
     settle(tk_root)
@@ -501,7 +503,12 @@ def test_reloading_picks_up_changes_to_the_files(edited):
     text = text.replace("Requirement Child {", "Requirement Sibling {")
     text = text.replace("parent      = Parent", "parent      = Nowhere")
     requirements.write_text(text)
+    # Back in time, so a write by the app shows even within the clock tick
+    # of this edit: file times here are coarser than nanoseconds.
+    os.utime(requirements, ns=(10**18, 10**18))
+    before = snapshot(shown.directory)
     edited.reload()
+    assert snapshot(shown.directory) == before
     assert edited.project is not shown
     assert edited.project.directory == shown.directory
     assert sorted(record_rows(edited.record_tree.tree)) == [
@@ -525,8 +532,8 @@ def test_f5_and_file_reload_load_the_shown_directory(opened, how):
         opened.details.text.event_generate("<F5>")
     else:
         opened.file_menu.invoke("Reload")
+        assert opened.file_menu.entrycget("Reload", "accelerator") == "F5"
     assert [call[0] for call in loader.calls] == [opened.project.directory]
-    assert opened.file_menu.entrycget("Reload", "accelerator") == "F5"
 
 
 def test_after_a_failed_load_reload_loads_the_shown_project(opened):

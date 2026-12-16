@@ -188,8 +188,10 @@ events that must change nothing:
   nothing asked for, it does nothing; and during a load it is ignored
   until responsive-while-loading. The project is edited in a copy the
   test makes itself, not the `project` fixture, which fails a test that
-  changes its copy. It keeps the search and selection
-  (`Keep_State_On_Reload`). A deleted record clears the details. A record
+  changes its copy; the copy is checked for `Read_Only` from after the
+  edit to the end of the test.
+- **Keep state on reload** (`Keep_State_On_Reload`): a reload keeps the
+  search and selection. A deleted record clears the details. A record
   the search hides stays in the details.
 - **Follow a link:** by click and by Tab, Shift+Tab and Enter. A target the
   search hides clears the search. An unresolved reference isn't a link.
