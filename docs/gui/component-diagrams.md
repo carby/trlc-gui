@@ -152,7 +152,7 @@ flowchart LR
 
 | Component | Module | Contains | May import |
 |---|---|---|---|
-| `cli` | `src/trlc_gui/cli.py` | `main()`, `parse_args()` | standard library; `ui` only after `--help` and `--version` are handled |
+| `cli` | `src/trlc_gui/cli.py` | `main()`, `parse_args()` | standard library; `ui`, `background` and `watcher` (and `loader`, until responsive-while-loading) only after `--help` and `--version` are handled |
 | `ui` | `src/trlc_gui/ui/app.py`, `record_tree.py`, `details_pane.py`, `diagnostics_pane.py`, `search_bar.py`, `banners.py` | `App`; `RecordTree`; `DetailsPane`; `DiagnosticsPane`; `SearchBar`; `StaleBanner`, `ChecksBanner`, `StatusBar` | `tkinter`, `model.project`, `model.background`, `model.watcher` |
 | `background` | `src/trlc_gui/model/background.py` | `BackgroundLoader`, `LoadResult` | standard library, `model.loader`, `model.project` |
 | `loader` | `src/trlc_gui/model/loader.py` | `ProjectLoader`, `TrackingSourceManager`, `CollectingMessageHandler`, `TrlcInternalError` | standard library, **`trlc`**, `model.discovery`, `model.project` |

@@ -326,6 +326,7 @@ class RecordingLoader:
 def test_run_loads_the_directory_once_the_window_is_shown(tk_root,
                                                           project):
     # lobster-trace: TRLC_GUI.Default_To_Current_Directory
+    # lobster-trace: TRLC_GUI.Directory_Argument
     loaded = ProjectLoader().load(project("minimal"))
     loader = RecordingLoader(tk_root, project=loaded)
     app = App(tk_root, loader, FakeWatcher())

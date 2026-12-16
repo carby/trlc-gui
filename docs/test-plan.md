@@ -232,10 +232,13 @@ doesn't stop reading.
   before any window opens.
 - `cli.main()` with `DIR`, run the same way from another project, lists
   exactly `DIR`'s records and asks for no directory, and a relative `DIR` is
-  taken from the current directory (`Directory_Argument`). A missing `DIR`
+  taken from the current directory, made absolute before the window
+  opens (`Directory_Argument`). These drive the real `App`, so they
+  cover the UI level too, as does `App.run()`'s own test. A missing `DIR`
   opens the window with no records and one error diagnostic naming it. An
   absolute `DIR` loads even from a deleted current directory; a relative
-  one exits with status 1 there. Two directories are an invalid argument.
+  one exits with status 1 there. Two directories, or an empty one, are
+  an invalid argument.
 - `--debug` logs the files, records, load time and each diagnostic
   (`Debug_Option`).
 - **Installability** (`Command_Line_Launch`): build the wheel, install it

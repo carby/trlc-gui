@@ -78,7 +78,12 @@ def parse_args(argv):
         "--version", action="version", version=versions(),
         help="show the versions of trlc-gui and trlc, for bug reports,"
              " and exit")
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if args.directory == "":
+        # Path("") is the current directory, so trlc-gui "$UNSET" in a
+        # script would load it without a word: an error instead (status 2).
+        parser.error("DIR must not be empty")
+    return args
 
 
 def versions():

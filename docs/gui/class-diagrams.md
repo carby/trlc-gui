@@ -727,7 +727,8 @@ classDiagram
   - turns on `faulthandler` (`Fatal_Crash_Trace`) and configures `logging`
     for `--debug` (`Debug_Option`);
   - starts `App` with `DIR` or the current directory (`Directory_Argument`,
-    `Default_To_Current_Directory`);
+    `Default_To_Current_Directory`); a relative `DIR` is made absolute
+    against the current directory before `Tk()`;
   - creates the `Tk` root, a `BackgroundLoader` and a `FileWatcher`, and
     passes all three to `App`. UI tests pass fakes for the loader and the
     watcher instead (see the [test plan](../test-plan.md)). If `Tk()` raises

@@ -12,6 +12,7 @@ import pytest
 
 from trlc_gui import cli
 from trlc_gui.model.loader import ProjectLoader
+from trlc_gui.ui.app import App
 
 
 def walk(widget):
@@ -54,8 +55,15 @@ def run_main(monkeypatch, argv):
     def no_dialog(*args, **kwargs):
         raise AssertionError("asked the user for a directory")
 
+    real_run = App.run
+
+    def run(app, directory):
+        seen["directory"] = directory
+        real_run(app, directory)
+
     for name in ("askdirectory", "askopenfilename", "askopenfilenames"):
         monkeypatch.setattr(tkinter.filedialog, name, no_dialog)
+    monkeypatch.setattr(App, "run", run)
     monkeypatch.setattr(tkinter.Tk, "mainloop", mainloop)
     return cli.main(argv), seen
 
@@ -102,10 +110,11 @@ def test_loads_the_directory_given_as_an_argument(
 def test_a_relative_directory_is_taken_from_the_current_one(
         tk_root, monkeypatch, project):
     # lobster-trace: TRLC_GUI.Directory_Argument
+    # Made absolute before any window opens, not left for the load.
     directory = project("layout")
     monkeypatch.chdir(directory.parent)
     status, seen = run_main(monkeypatch, [directory.name])
-    assert status == 0
+    assert (status, seen["directory"]) == (0, directory)
     assert seen["records"] == sorted(ProjectLoader().load(directory).records)
 
 
@@ -128,7 +137,8 @@ def test_an_absolute_directory_needs_no_current_directory(
     # Started from a directory deleted since: an absolute DIR still loads.
     # In a fresh process, as a user would start it, and because Tcl 9.0.3
     # crashes this process's next Tk() if a second interpreter is created
-    # beside tk_root while the current directory is deleted.
+    # beside tk_root while the current directory is deleted. tk_root is
+    # here only to make the test need a display, like the in-process ones.
     directory = project("minimal")
     gone = tmp_path / "gone"
     check = (
@@ -177,6 +187,17 @@ def test_more_than_one_directory_is_a_bad_argument(capsys):
     # lobster-trace: TRLC_GUI.Directory_Argument
     assert cli.main(["a", "b"]) == 2
     assert "unrecognized arguments: b" in capsys.readouterr().err
+
+
+def test_an_empty_directory_is_a_bad_argument(monkeypatch, capsys):
+    # lobster-trace: TRLC_GUI.Directory_Argument
+    # Such as trlc-gui "$UNSET" in a script: not the current directory.
+    def no_window(*args, **kwargs):
+        raise AssertionError("opened a window")
+
+    monkeypatch.setattr(tkinter, "Tk", no_window)
+    assert cli.main([""]) == 2
+    assert "DIR must not be empty" in capsys.readouterr().err
 
 
 def test_without_a_display_says_so_and_returns_1(monkeypatch, capsys):

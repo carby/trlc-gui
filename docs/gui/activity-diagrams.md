@@ -43,7 +43,7 @@ flowchart TD
     debug -->|"[no]"| m1{" "}
     log --> m1
     m1 --> arg{"DIR given?"}
-    arg -->|"[yes]"| fromArg("directory = DIR")
+    arg -->|"[yes]"| fromArg("directory = DIR, a relative one<br/>taken from the current directory")
     arg -->|"[no]"| fromCwd("directory = current directory")
     fromArg --> m2{" "}
     fromCwd --> m2
@@ -67,11 +67,13 @@ flowchart TD
 
 - `--help` and `--version` return before Tkinter is imported, so they work
   without a display (`Command_Line_Options`).
-- **The current directory** is read before `Tk()`, when there's no `DIR`
-  or `DIR` is relative, which is taken from it (`Directory_Argument`). If
-  it was deleted since the user changed into it, `main()` prints that it no
-  longer exists and returns 1, before any window opens
-  (`Default_To_Current_Directory`). An absolute `DIR` doesn't need it.
+- **The current directory** is read before `Tk()` when there's no `DIR`
+  or `DIR` is relative; a relative `DIR` is taken from it
+  (`Directory_Argument`). If it was deleted since the user changed into
+  it, `main()` prints that it no longer exists and returns 1, before any
+  window opens (`Default_To_Current_Directory`). An absolute `DIR` doesn't
+  need it. An empty `DIR` is an invalid argument, not the current
+  directory.
 - **The load starts from the main loop**, once it is idle, so the window
   is on screen first.
 - **No display.** `Tk()` raises `TclError` when there's no display to open,
