@@ -2,8 +2,13 @@
 (Record_List; test plan, section 4.3). Needs a display: see tk_root."""
 
 import tkinter.ttk as ttk
+from pathlib import Path
+
+import pytest
 
 from trlc_gui.model.loader import ProjectLoader
+from trlc_gui.model.project import (ChecksStatus, Diagnostic, DiagnosticKind,
+                                    Project, Record)
 from trlc_gui.ui.record_tree import NAME_MIN_WIDTH, RecordTree
 
 
@@ -157,9 +162,11 @@ def test_a_record_whose_checks_stopped_says_so(tk_root, project):
     view = shown(tk_root, loaded)
     problems = {fqn: view.tree.set(fqn, "problems")
                 for fqn in loaded.records}
-    stopped = "checks stopped"
+    # Each stopped record has an error, the one that stopped it.
+    stopped = "1 error, checks stopped"
     assert problems == {
-        "Checked.Fine": "", "Checked.Negative": "", "Checked.Large": "",
+        "Checked.Fine": "", "Checked.Negative": "1 warning",
+        "Checked.Large": "1 error",
         "Checked.Unlucky": stopped, "Checked.Unbounded": stopped,
         "Checked.Unflagged": stopped, "Checked.Within": ""}
     assert view.tree.heading("problems", "text") == "Problems"
@@ -172,7 +179,8 @@ def test_a_filtered_list_still_says_so(tk_root, project):
     loaded = ProjectLoader().load(project("check_results"))
     view = shown(tk_root, loaded)
     view.show(loaded, {"Checked.Unlucky"})
-    assert view.tree.set("Checked.Unlucky", "problems") == "checks stopped"
+    assert view.tree.set("Checked.Unlucky", "problems") == \
+        "1 error, checks stopped"
     # The column stays while the search hides every stopped record.
     view.show(loaded, {"Checked.Fine"})
     assert view.tree["displaycolumns"] == ("type", "problems")
@@ -192,3 +200,42 @@ def test_the_names_keep_some_width_in_a_narrow_list(tk_root, project):
     # lobster-trace: TRLC_GUI.One_Window
     view = shown(tk_root, ProjectLoader().load(project("check_results")))
     assert view.tree.column("#0", "minwidth") == NAME_MIN_WIDTH > 0
+
+
+def made_up(*diagnostics):
+    """A project of one record, P.A, with diagnostics on it."""
+    record = Record("P.A", "A", "T", "P", (), "/p/a.trlc", 1)
+    return Project(Path("/p"), {"P.A": record},
+                   [Diagnostic("/p/a.trlc", 1, kind, "m", record="P.A")
+                    for kind in diagnostics],
+                   {}, ChecksStatus.COMPLETE, None)
+
+
+@pytest.mark.parametrize("kinds, text", [
+    ((), ""),
+    ((DiagnosticKind.ERROR,), "1 error"),
+    ((DiagnosticKind.CHECK_WARNING,), "1 warning"),
+    ((DiagnosticKind.ERROR, DiagnosticKind.CHECK_ERROR,
+      DiagnosticKind.ISSUE), "2 errors, 1 warning"),
+    ((DiagnosticKind.WARNING, DiagnosticKind.ISSUE), "2 warnings"),
+])
+def test_a_record_shows_its_errors_and_warnings(tk_root, kinds, text):
+    # lobster-trace: TRLC_GUI.Diagnostic_Counts_In_List
+    # In words, a count left out when it is none, and nothing at all for
+    # a record with no diagnostics.
+    view = shown(tk_root, made_up(*kinds))
+    assert view.tree.set("P.A", "problems") == text
+    assert view.tree["displaycolumns"] == (
+        ("type", "problems") if text else ("type",))
+
+
+def test_the_problems_column_fits_its_longest_text(tk_root, project):
+    # lobster-trace: TRLC_GUI.Diagnostic_Counts_In_List
+    view = shown(tk_root, made_up(*[DiagnosticKind.ERROR] * 12,
+                                  *[DiagnosticKind.WARNING] * 3))
+    text = view.tree.set("P.A", "problems")
+    assert text == "12 errors, 3 warnings"
+    assert view.tree.column("problems", "width") >= view.font.measure(text)
+    # And narrows again for a project with shorter texts.
+    view.show(made_up(DiagnosticKind.ERROR))
+    assert view.tree.column("problems", "width") < view.font.measure(text)

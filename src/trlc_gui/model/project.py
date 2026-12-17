@@ -25,6 +25,15 @@ class DiagnosticKind(enum.Enum):
     INTERNAL_ERROR = "internal error"
 
 
+# How the record list counts each kind (Diagnostic_Counts_In_List). An
+# issue, from trlc's linter, counts as a warning.
+ERROR_KINDS = frozenset({DiagnosticKind.ERROR, DiagnosticKind.CHECK_ERROR,
+                         DiagnosticKind.INTERNAL_ERROR})
+WARNING_KINDS = frozenset({DiagnosticKind.WARNING,
+                           DiagnosticKind.CHECK_WARNING,
+                           DiagnosticKind.ISSUE})
+
+
 class ChecksStatus(enum.Enum):
     """Whether trlc ran the user-defined checks (Checks_Not_Run)."""
     COMPLETE = "complete"  # every record was checked
@@ -174,6 +183,26 @@ class Project:
                            MappingProxyType(dict(self.records)))
         object.__setattr__(self, "diagnostics", tuple(self.diagnostics))
         object.__setattr__(self, "stamps", MappingProxyType(dict(self.stamps)))
+        # Once, from the diagnostics, so the counts can't disagree with
+        # them. Not a field: it is derived, and isn't compared or shown.
+        counts = {}
+        for diagnostic in self.diagnostics:
+            if diagnostic.record is None:
+                continue
+            errors, warnings = counts.get(diagnostic.record, (0, 0))
+            if diagnostic.kind in ERROR_KINDS:
+                errors += 1
+            elif diagnostic.kind in WARNING_KINDS:
+                warnings += 1
+            counts[diagnostic.record] = (errors, warnings)
+        object.__setattr__(self, "_counts", MappingProxyType(counts))
+
+    def counts(self, fqn):
+        """(errors, warnings): how many of the diagnostics belong to the
+        record named fqn (Diagnostic_Counts_In_List); (0, 0) for one with
+        none. Errors are ERROR, CHECK_ERROR and INTERNAL_ERROR; warnings
+        are WARNING, CHECK_WARNING and ISSUE."""
+        return self._counts.get(fqn, (0, 0))
 
     def unattached(self):
         """The diagnostics that belong to no record, in trlc's order
