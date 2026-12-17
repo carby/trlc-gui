@@ -13,13 +13,13 @@ files = ["requirements/process.trlc", ".githooks/ci-gate", ".githooks/reference-
 
 Implement and verify `TRLC_GUI.Rebase_Before_Merge` (Must), from `requirements/process.trlc`:
 
-> When the branch being merged into master is not based on the current master, the merge gate shall first rebase the branch onto master, so that the branch points at the rebased commits, and shall then run the CI run on every rebased commit before the merge completes. If the rebase stops on a conflict, the merge shall not complete and the branch shall be left as it was.
+> When the commit at the tip of master is not an ancestor of the tip of the branch being merged into master, the merge gate shall first rebase the branch onto master, so that the branch points at the rebased commits, and shall then run the CI run on every rebased commit before the merge completes. If the rebase stops on a conflict, the merge shall not complete and the branch shall be left as it was.
 
 Why: a branch based on an older master was checked against code master no longer has. Its rebased commits have different trees, so their earlier runs say nothing about them. Today `ci-gate` checks the merge result of an out-of-date branch, but the commits it brings in keep their old notes, which were made against the old master.
 
 Done looks like:
 
-- A merge into master of a branch that master isn't an ancestor of rebases the branch onto master, moves the branch to the rebased commits, and merges the rebased tip with `--no-ff`. Every rebased commit gets a CI run and a note. The merge result then falls under the fast-forward skip from `merge-gate-skip-ff-run`, so it gets no run of its own.
+- When the commit at the tip of master isn't an ancestor of the tip of the branch being merged, the merge rebases the branch onto master, moves the branch to the rebased commits, and merges the rebased tip with `--no-ff`. Every rebased commit gets a CI run and a note. The merge result then falls under the fast-forward skip from `merge-gate-skip-ff-run`, so it gets no run of its own.
 - A conflict in the rebase stops the merge, leaves master and the branch as they were, and says how to rebase by hand.
 - `docs/test-plan.md` and diagram 1 in `docs/process/activity-diagrams.md` describe the rebase.
 
