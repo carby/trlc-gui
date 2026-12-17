@@ -45,7 +45,7 @@ def test_checks_that_ran_are_complete(project):
     # Each check diagnostic is tagged with its record by trlc's loop.
     assert [d.record for d in loaded.diagnostics] == [
         "Checked.Large", "Checked.Negative", "Checked.Unbounded",
-        "Checked.Unlucky"]
+        "Checked.Unflagged", "Checked.Unlucky"]
 
 
 @pytest.mark.parametrize("name, file, line, message", [

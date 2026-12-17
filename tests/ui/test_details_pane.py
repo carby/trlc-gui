@@ -174,7 +174,7 @@ def test_a_record_whose_checks_stopped_says_so(pane, project):
         "Type: Bounded",
         "Name: Unbounded",
         "File: items.trlc, line 19",
-        "Checks: stopped; the remaining checks were not run",
+        "Checks: stopped at a fatal error; any later checks were not run",
         "",
     ]
     pane.show(loaded.records["Checked.Large"], loaded.directory)

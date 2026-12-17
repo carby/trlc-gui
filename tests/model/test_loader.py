@@ -50,7 +50,9 @@ EXPECTED = {
     "check_results": [
         (DiagnosticKind.CHECK_ERROR, None, None, False),
         (DiagnosticKind.CHECK_WARNING, None, None, False),
-        # A check that evaluates to null, and a failed fatal check.
+        # A null operand in a check, a check that evaluates to null, and
+        # a failed fatal check.
+        (DiagnosticKind.ERROR, None, None, True),
         (DiagnosticKind.ERROR, None, None, True),
         (DiagnosticKind.CHECK_ERROR, None, None, True),
     ],

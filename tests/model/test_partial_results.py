@@ -16,7 +16,7 @@ PROJECTS_WITH_ERRORS = {
                      "Broken.Last"},
     "check_results": {"Checked.Fine", "Checked.Negative", "Checked.Large",
                       "Checked.Unlucky", "Checked.Unbounded",
-                      "Checked.Within"},
+                      "Checked.Unflagged", "Checked.Within"},
 }
 
 
@@ -53,7 +53,7 @@ def test_a_record_that_cannot_be_copied_is_left_out(
 
     assert set(loaded.records) == {"Checked.Fine", "Checked.Large",
                                    "Checked.Unlucky", "Checked.Unbounded",
-                                   "Checked.Within"}
+                                   "Checked.Unflagged", "Checked.Within"}
     # trlc's own diagnostics are all still there, the internal error last.
     *trlc_reported, internal = loaded.diagnostics
     assert reported(loaded)[:-1] == trlc_command_line(directory)

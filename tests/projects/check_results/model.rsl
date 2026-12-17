@@ -18,8 +18,22 @@ type Bounded {
 }
 
 checks Bounded {
-  // Evaluates to null when limit isn't set, which stops the checks.
+  // A null operand when limit isn't set: a fatal error, which stops the
+  // checks.
   limit > 0, error "limit is not positive", limit
   // Never reported for Unbounded, for the same reason.
   value >= 0, warning "bounded value is negative", value
+}
+
+type Flagged {
+  value Integer
+  ok    optional Boolean
+}
+
+checks Flagged {
+  // The check itself evaluates to null when ok isn't set, which stops
+  // the checks.
+  ok, warning "not ok"
+  // Never reported for Unflagged, for the same reason.
+  value >= 0, warning "flagged value is negative", value
 }

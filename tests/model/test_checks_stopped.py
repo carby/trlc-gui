@@ -1,13 +1,16 @@
 """Records whose checks stopped early (Record_Checks_Stopped; activity
 diagram 3; test plan, section 4.2: the attaching decision table's fatal
-column). The check_results project has a failed fatal check (Unlucky) and
-a check that evaluates to null (Unbounded), each with a later check that
-would fail if it ran."""
+column). The check_results project has a failed fatal check (Unlucky), a
+check that evaluates to null (Unflagged) and a check with a null operand
+(Unbounded), each with a later check that would fail if it ran."""
+
+from dataclasses import replace
 
 import pytest
 
-from trlc_gui.model.loader import ProjectLoader, stop_checks
-from trlc_gui.model.project import Diagnostic, DiagnosticKind, Record
+from trlc_gui.model.loader import ProjectLoader, mark_checks_stopped
+from trlc_gui.model.project import (Diagnostic, DiagnosticKind, Field,
+                                    Record, TextValue)
 
 
 def test_a_fatal_or_null_check_stops_that_records_checks(project):
@@ -15,14 +18,18 @@ def test_a_fatal_or_null_check_stops_that_records_checks(project):
     loaded = ProjectLoader().load(project("check_results"))
     stopped = {fqn for fqn, record in loaded.records.items()
                if record.checks_stopped}
-    assert stopped == {"Checked.Unlucky", "Checked.Unbounded"}
+    assert stopped == {"Checked.Unlucky", "Checked.Unflagged",
+                       "Checked.Unbounded"}
     # Why it matters: the checks after that point really weren't run, so
     # their failures were never reported.
-    messages = {d.message for d in loaded.diagnostics}
-    assert "value is unlucky" in messages
-    assert any("must not be null" in message for message in messages)
-    assert "value is thirteen" not in messages
-    assert "bounded value is negative" not in messages
+    messages = {d.record: d.message for d in loaded.diagnostics}
+    assert messages["Checked.Unlucky"] == "value is unlucky"
+    assert messages["Checked.Unflagged"].startswith("check ok ")
+    assert messages["Checked.Unflagged"].endswith(" evaluates to null")
+    assert "must not be null" in messages["Checked.Unbounded"]
+    for never in ("value is thirteen", "flagged value is negative",
+                  "bounded value is negative"):
+        assert never not in messages.values()
 
 
 def test_failed_checks_that_are_not_fatal_stop_nothing(project):
@@ -45,7 +52,8 @@ def test_fatal_parse_errors_stop_no_record(project):
 
 
 def record(fqn):
-    return Record(fqn, fqn.split(".")[-1], "T", "P", (), "/p/a.trlc", 1)
+    return Record(fqn, fqn.split(".")[-1], "T", "P", ("S",), "/p/a.trlc", 7,
+                  (Field("value", TextValue("1")),))
 
 
 def diagnostic(record=None, fatal=True, kind=DiagnosticKind.CHECK_ERROR):
@@ -72,13 +80,14 @@ RECORDS = {"P.A": record("P.A"), "P.B": record("P.B")}
 def test_only_a_fatal_diagnostic_from_a_records_checks_stops_them(
         given, stopped):
     # lobster-trace: TRLC_GUI.Record_Checks_Stopped
-    records = stop_checks([given], RECORDS)
+    records = mark_checks_stopped([given], RECORDS)
     assert {fqn for fqn, r in records.items() if r.checks_stopped} == stopped
     assert set(records) == set(RECORDS)
 
 
 def test_stopping_keeps_everything_else_of_the_record():
     # lobster-trace: TRLC_GUI.Record_Checks_Stopped
-    records = stop_checks([diagnostic("P.A"), diagnostic("P.A")], RECORDS)
-    assert records["P.A"].fqn == "P.A" and records["P.A"].checks_stopped
+    records = mark_checks_stopped([diagnostic("P.A"), diagnostic("P.A")],
+                                  RECORDS)
+    assert records["P.A"] == replace(RECORDS["P.A"], checks_stopped=True)
     assert records["P.B"] is RECORDS["P.B"]

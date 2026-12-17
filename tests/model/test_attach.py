@@ -52,6 +52,7 @@ def test_check_results_belong_to_their_record_and_lint_in_rsl_to_none(
     assert attached(checks) == [(12, "Checked.Large"),
                                 (8, "Checked.Negative"),
                                 (19, "Checked.Unbounded"),
+                                (28, "Checked.Unflagged"),
                                 (16, "Checked.Unlucky")]
     lint = ProjectLoader().load(project("lint_issues"))
     assert lint.unattached() == lint.diagnostics
@@ -191,13 +192,13 @@ def test_a_record_whose_lines_cannot_be_found_is_reported(project,
     loaded = ProjectLoader().load(project("check_results"))
     internal = [d for d in loaded.diagnostics
                 if d.kind is DiagnosticKind.INTERNAL_ERROR]
-    assert len(internal) == len(loaded.records) == 6
+    assert len(internal) == len(loaded.records) == 7
     assert internal[0].message.startswith("cannot find the lines of record")
     assert all(d.record is None for d in internal)
     assert [d.record for d in loaded.diagnostics
             if d.kind is not DiagnosticKind.INTERNAL_ERROR] == [
         "Checked.Large", "Checked.Negative", "Checked.Unbounded",
-        "Checked.Unlucky"]
+        "Checked.Unflagged", "Checked.Unlucky"]
 
 
 def test_a_record_named_like_its_type_runs_to_its_brace(ranges):

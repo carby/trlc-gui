@@ -24,3 +24,7 @@ Bounded Within {
   value = 1
   limit = 2
 }
+
+Flagged Unflagged {
+  value = -1
+}

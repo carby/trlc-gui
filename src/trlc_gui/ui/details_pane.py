@@ -96,7 +96,8 @@ def details(record, directory):
     if record.checks_stopped:
         # Record_Checks_Stopped: trlc reports nothing after that point.
         chunks += [("Checks: ", ("label",)),
-                   ("stopped; the remaining checks were not run\n", ())]
+                   ("stopped at a fatal error; any later checks were "
+                    "not run\n", ())]
     chunks.append(("\n", ()))
     for field in record.fields:
         chunks += field_chunks(field, "")

@@ -203,7 +203,7 @@ class ProjectLoader:
         # Before building the Project: the snapshot adds to the diagnostics.
         records = self.snapshot(sm.stab, mh)
         ranges = self.record_ranges(sm.stab, records, mh)
-        records = stop_checks(mh.diagnostics, records)
+        records = mark_checks_stopped(mh.diagnostics, records)
         diagnostics = attach(mh.diagnostics, records, ranges)
         checks, cause = checks_status(sm, diagnostics)
         return Project(
@@ -512,16 +512,19 @@ def expressions(value):
             yield from expressions(item)
 
 
-def stop_checks(diagnostics, records):
+def mark_checks_stopped(diagnostics, records):
     """records, with checks_stopped set on each record whose checks a
-    fatal diagnostic ended (Record_Checks_Stopped, activity diagram 3).
+    fatal error ended (Record_Checks_Stopped, activity diagram 3).
 
-    Only a diagnostic trlc tagged with a record while checking counts: a
-    failed fatal check, or a check that evaluated to null, raises inside
-    that record's checks, and trlc's loop moves on to the next record. A
-    fatal parse error is never tagged; it stops every record's checks,
-    which Project.checks says. An internal error is tagged but not fatal:
-    it ends the whole loop, which Project.checks says too.
+    Only a diagnostic trlc tagged with a record while checking counts.
+    Every fatal error trlc raises there ends that record's checks, and
+    trlc's loop moves on to the next record: a failed fatal check, a check
+    that evaluates to null or has a null operand, a division by zero, a
+    bad index, and so on. A fatal parse error is never tagged; it stops
+    every record's checks, which Project.checks says. trlc's ice_loc() is
+    tagged but not fatal: it ends the whole loop, which Project.checks
+    says too, and any other exception is reported once the loop has
+    cleared current_record, so it isn't tagged.
     """
     stopped = {diagnostic.record for diagnostic in diagnostics
                if diagnostic.fatal and diagnostic.record in records}
