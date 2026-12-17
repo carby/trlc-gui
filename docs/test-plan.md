@@ -514,8 +514,9 @@ run happens there, as a merge gate (`Merge_Gate`):
   commit at the tip of master is an ancestor of the one commit merged, the
   merge result has that commit's tree, and that commit's CI note says pass,
   the merge result isn't run again. The merge commit takes over that note,
-  with a `taken from:` line naming the commit. A note made with an older
-  master's check command is trusted, as the notes of brought-in commits are.
+  with a `taken from:` line naming the commit. The note must have been made
+  with the current master's check command, so a note written by hand or by
+  a branch's own check command doesn't skip the run.
 - The `prepare-commit-msg` hook does this, through `.githooks/ci-gate`. A
   `reference-transaction` hook also refuses any other forward move of
   master, such as a fast-forward, `git reset` or `git update-ref`.
@@ -562,7 +563,9 @@ hand before merging (`Run_CI_Locally`), so the two can't drift apart.
 A local gate catches mistakes, but can be got round: `--no-verify` skips
 neither hook, but a clone without `scripts/setup-hooks` has no hooks,
 `git -c core.hooksPath= ...` turns them off for one command, and a note
-written by hand with `git notes --ref=ci add` counts as a pass. Process
+written by hand with `git notes --ref=ci add` counts as a pass, and on the
+head of a merge that could have been a fast-forward it can even skip the
+run of the merge result. Process
 diagram 1 lists them all. Closing those gaps is the job of the later hosted
 merge gate.
 
