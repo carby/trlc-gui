@@ -1134,6 +1134,39 @@ def test_a_failed_load_of_another_directory_keeps_both(opened):
     assert opened.record_tree.selected() == "Minimal.Child"
 
 
+def test_a_record_of_the_same_name_elsewhere_is_not_selected(
+        app, project, tmp_path):
+    # lobster-trace: TRLC_GUI.Fresh_State_On_Open
+    # Another copy of the project has the same full names, but is another
+    # directory: its Minimal.Child isn't the one that was selected.
+    directory = project("minimal")
+    other = tmp_path / "other"
+    shutil.copytree(directory, other)
+    app.swap_in(ProjectLoader().load(directory))
+    search_and_select(app, "child", "Minimal.Child")
+    app.swap_in(ProjectLoader().load(other))
+    settle(app.root)
+    assert_fresh(app)
+
+
+def test_a_list_failing_to_show_for_another_directory_still_raises(
+        app, project, monkeypatch):
+    # lobster-trace: TRLC_GUI.Fresh_State_On_Open
+    # lobster-trace: TRLC_GUI.Errors_To_Stderr
+    # Clearing the search lists the new project inside the field's trace,
+    # where Tk only prints an error. swap_in() must still raise, so the
+    # status bar says the load failed.
+    app.swap_in(ProjectLoader().load(project("minimal")))
+    type_search(app, "child")
+
+    def broken(*args):
+        raise RuntimeError("list broke")
+
+    monkeypatch.setattr(app.record_tree, "show", broken)
+    with pytest.raises(RuntimeError, match="list broke"):
+        app.swap_in(ProjectLoader().load(project("sections")))
+
+
 def test_another_directory_lists_the_new_project_only_once(
         app, project, monkeypatch):
     # lobster-trace: TRLC_GUI.Fresh_State_On_Open

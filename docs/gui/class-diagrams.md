@@ -892,7 +892,13 @@ classDiagram
        whatever the user did during the load is kept. Otherwise it clears
        both (`Fresh_State_On_Open`), and also clears `stale` and hides the
        `StaleBanner`, because that was about the old directory.
-     - It swaps in the project and applies the search text again.
+     - It swaps in the project and applies the search text again. For
+       another directory it clears the search field only now, once
+       `project` is the new one and `current` is `None`, so the list is
+       rebuilt once, for the new project, with nothing selected.
+       `on_search()` notes what it listed only once `RecordTree.show()`
+       returns, so a list that fails to show inside the field's trace,
+       where Tk only prints the error, is shown again and raises.
      - It calls `show_record(current, clear_search=False)`, which clears the
        details when the record is gone. If the search now hides the record,
        its details stay with no row selected (`Keep_State_On_Reload`).
@@ -1063,7 +1069,7 @@ classDiagram
 | `Latest_Load_Wins` | `BackgroundLoader.start`, `BackgroundLoader.poll` |
 | `Prompt_Reload_On_Change` | `FileWatcher`, `discovery.stamp_files`, `Project.stamps`, `App.poll_files`, `StaleBanner` |
 | `Keep_State_On_Reload` | `App.swap_in`, `App.show_record`, `RecordTree.select` |
-| `Fresh_State_On_Open` | `App.swap_in`, `App.requested` |
+| `Fresh_State_On_Open` | `App.swap_in`, `ProjectLoader.load` |
 | `Record_List` | `Project.tree`, `RecordTree` |
 | `Record_Details` | `Record`, `Field`, `FieldValue`, `DetailsPane` |
 | `One_Window` | `App.panes`, the layout in `App.__init__`, `App.clamp_panes`, `root.minsize` |

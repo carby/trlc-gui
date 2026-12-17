@@ -328,7 +328,8 @@ class App:
         self.watcher.watch(project.directory, project.stamps)
         self.checking = True
         # Until keep-state-on-reload: a new project starts with nothing
-        # selected.
+        # selected. Before search.clear(): its on_search() selects current
+        # again, and a record of that name in another directory isn't it.
         self.current = None
         self.details.clear()
         if another:
@@ -367,8 +368,11 @@ class App:
         if (self.listed is not None and self.listed[0] is self.project
                 and self.listed[1] == matches):
             return
-        self.listed = (self.project, matches)
+        # Noted only once shown: should show() raise inside the search
+        # field's trace, where Tk only prints the error, swap_in()'s own
+        # call tries again and raises to poll_load().
         self.record_tree.show(self.project, matches)
+        self.listed = (self.project, matches)
         if self.current is not None:
             self.record_tree.select(self.current)
 

@@ -274,7 +274,7 @@ flowchart TD
         b5 --> bend
         b4 -->|"[project]"| same{"same directory as<br/>the shown project?"}
         same -->|"[yes]"| keepstate("read now: fqn = current record,<br/>text = SearchBar.text()")
-        same -->|"[no, or nothing shown]"| fresh("fqn = None, text = empty,<br/>stale = False, StaleBanner.hide()")
+        same -->|"[no, or nothing shown]"| fresh("fqn = None,<br/>stale = False, StaleBanner.hide()")
         keepstate --> m1{" "}
         fresh --> m1
         m1 --> setp("project = the new project;<br/>watcher.watch(project.directory,<br/>project.stamps), checking = True [diagram 6]")
