@@ -1151,10 +1151,10 @@ classDiagram
 ## Decided
 
 - **Counts in words, a count of none left out** (`Diagnostic_Counts_In_List`):
-  "2 errors, 1 warning", "1 warning". The requirement asks for both
-  numbers; leaving out a zero still says it, since a count that isn't
-  there is none, and keeps the column narrow in a list that is
-  200 pixels at its smallest. Rejected: "1 error, 0 warnings", twice as
+  "2 errors, 1 warning", "1 warning". A count that isn't there is none,
+  and leaving it out keeps the column narrow in a list that is
+  200 pixels at its smallest. The requirement says so since 2026-12-17,
+  amended after the architecture review of diagnostic-counts-in-list. Rejected: "1 error, 0 warnings", twice as
   wide for no more information; letters such as "2 E 1 W", which need a
   legend; and colour or icons, which rely on colour or on the font.
 - **The list's columns fit their text, up to a cap**

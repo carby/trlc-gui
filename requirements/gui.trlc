@@ -146,7 +146,7 @@ section "Diagnostics" {
   }
 
   Requirement Diagnostic_Counts_In_List {
-    description = "The record list shall show, next to each record, the number of errors and the number of warnings that belong to that record, and shall show nothing for a record that has none."
+    description = "The record list shall show, next to each record, the number of errors and the number of warnings that belong to that record, leaving out a count that is zero, and shall show nothing for a record that has none."
     kind        = Kind.Functional
     priority    = Priority.Should
     rationale   = "Lets the user see which records need attention while browsing, without reading through the diagnostics."
