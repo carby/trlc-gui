@@ -284,7 +284,8 @@ class App:
         last asked for: F5 during an Open must not drop the Open, which
         the newer load would otherwise do (Latest_Load_Wins).
 
-        Until keep-state-on-reload, nothing is selected after a reload.
+        swap_in() keeps the search and the record shown
+        (Keep_State_On_Reload).
         """
         if self.loader.busy() or self.project is None:
             directory = self.requested
@@ -308,6 +309,13 @@ class App:
         """Show a newly loaded project (Record_List), and have the watcher
         compare the disk with it from now on.
 
+        A reload of the directory shown keeps the search text and the
+        record in the details, read now rather than when the load started,
+        so browsing during the load is kept (Keep_State_On_Reload,
+        activity diagram 4). The record is shown again from the new
+        project if it still has one of that name, its row selected unless
+        the search now hides it; otherwise the details are cleared.
+
         Another directory than the one shown, or the first project,
         starts fresh: no search text and nothing selected
         (Fresh_State_On_Open). That is decided here, when the project
@@ -316,6 +324,7 @@ class App:
         """
         another = (self.project is None
                    or project.directory != self.project.directory)
+        fqn = None if another else self.current
         if another:
             # The StaleBanner was about the old directory's files, and
             # nothing in the new one has been compared yet. Reloading the
@@ -327,9 +336,13 @@ class App:
         # compares the disk with the project now in self.project.
         self.watcher.watch(project.directory, project.stamps)
         self.checking = True
-        # Until keep-state-on-reload: a new project starts with nothing
-        # selected. Before search.clear(): its on_search() selects current
-        # again, and a record of that name in another directory isn't it.
+        # Nothing of the old project's stays shown, even if a view below
+        # raises; and show_record() at the end shows the new project's
+        # record, rather than returning at its first check as for the
+        # record already shown. Tk redraws only when idle, so the details
+        # don't flicker. Before search.clear(): its on_search() selects
+        # current again, and a record of that name in another directory
+        # isn't it.
         self.current = None
         self.details.clear()
         if another:
@@ -341,6 +354,8 @@ class App:
         self.diagnostics.show(project.diagnostics, project.directory)
         self.checks_banner.show(project.checks, project.checks_skipped_by,
                                 project.directory)
+        if fqn is not None:
+            self.show_record(fqn)
 
     def show_checks_cause(self):
         """Select the error the ChecksBanner names in the diagnostics,
@@ -390,13 +405,19 @@ class App:
 
         Activity diagram 5: its row is selected if the search lists it.
         If the search hides it, clear_search clears the search first, as
-        jumping to a diagnostic does; otherwise no row is selected.
-        Reloading adds its steps with keep-state-on-reload.
+        jumping to a diagnostic does; otherwise no row is selected. A
+        name the project no longer has, the record shown before a reload
+        that deleted it, clears the details (Keep_State_On_Reload).
         """
         # Nothing to do for the record shown, unless a jump to it must
         # clear the search that hides it.
         if fqn == self.current and not (
                 clear_search and self.record_tree.selected() is None):
+            return
+        if fqn not in self.project.records:
+            # Its row is gone with it: the list shows only this project.
+            self.details.clear()
+            self.current = None
             return
         # Fires <<TreeviewSelect>>, which calls this again: the check
         # above ends that call, as fqn is current by then and selected.

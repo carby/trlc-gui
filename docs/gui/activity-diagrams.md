@@ -278,12 +278,12 @@ flowchart TD
         keepstate --> m1{" "}
         fresh --> m1
         m1 --> setp("project = the new project;<br/>watcher.watch(project.directory,<br/>project.stamps), checking = True [diagram 6]")
-        setp --> swap("SearchBar.clear() if another directory;<br/>show its tree filtered by text,<br/>its diagnostics and the ChecksBanner")
+        setp --> reset("current = None,<br/>DetailsPane.clear()")
+        reset --> swap("SearchBar.clear() if another directory;<br/>show its tree filtered by text,<br/>its diagnostics and the ChecksBanner")
         swap --> hasfqn{"fqn set?"}
         hasfqn -->|"[yes]"| restore("show_record(fqn,<br/>clear_search=False) [diagram 5]")
-        hasfqn -->|"[no]"| clear("DetailsPane.clear(),<br/>current = None")
-        restore --> m2{" "}
-        clear --> m2
+        hasfqn -->|"[no]"| m2{" "}
+        restore --> m2
         m2 --> sclear("StatusBar.clear()")
         sclear --> bend
         swap -->|"[raises: a bug]"| bug("StatusBar: Loading failed;<br/>Tkinter prints the exception")
@@ -325,6 +325,10 @@ flowchart TD
   browsing during the load is kept (`Keep_State_On_Reload`). `current` is the
   record in the DetailsPane. That can differ from the tree's selection when
   the search hides it (diagram 5).
+- **`current` is reset before the views,** with the details cleared. So
+  `show_record(fqn)` shows the new project's `Record` rather than returning
+  at its first check, and a view that raises leaves no old record shown
+  that `current` doesn't name (state diagram 3).
 - **Another directory starts fresh** (`Fresh_State_On_Open`). The first load
   counts as another directory. The Reload banner is hidden too, because it
   was about the old directory's files (state diagram 2). The search field

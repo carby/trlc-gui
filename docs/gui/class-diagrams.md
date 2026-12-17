@@ -872,8 +872,8 @@ classDiagram
   and File › Reload call it, and so does the `StaleBanner`'s button. It
   goes through `load()`, so a reload asked for during a load starts at
   once, as a second Ctrl+O does, and the older result is dropped
-  (`Latest_Load_Wins`). Until keep-state-on-reload, nothing is selected
-  after a reload.
+  (`Latest_Load_Wins`). `swap_in()` keeps the search and the record shown
+  (`Keep_State_On_Reload`).
 - **`App.load()` and `App.reload()`** never block:
   1. They set `requested`, call `loader.start(directory)` and show
      `StatusBar.show_loading()`, then schedule `poll_load()` in 50 ms
@@ -892,21 +892,26 @@ classDiagram
        whatever the user did during the load is kept. Otherwise it clears
        both (`Fresh_State_On_Open`), and also clears `stale` and hides the
        `StaleBanner`, because that was about the old directory.
-     - It swaps in the project and applies the search text again. For
-       another directory it clears the search field only now, once
-       `project` is the new one and `current` is `None`, so the list is
-       rebuilt once, for the new project, with nothing selected.
+     - It swaps in the project. Right after setting `project`, before any
+       view, it calls `watcher.watch(project.directory, project.stamps)`
+       and sets `checking`, so a view that raises can't leave the watcher
+       on the old project. The next `poll_files()` that gets an answer
+       updates `stale`.
+     - It sets `current = None` and clears the details, so nothing of the
+       old project stays shown even if a view raises. For another
+       directory it clears the search field only now, once `project` is
+       the new one and `current` is `None`, so the list is rebuilt once,
+       for the new project, with nothing selected. Then it applies the
+       search text again and shows the diagnostics and `ChecksBanner`.
        `on_search()` notes what it listed only once `RecordTree.show()`
        returns, so a list that fails to show inside the field's trace,
        where Tk only prints the error, is shown again and raises.
-     - It calls `show_record(current, clear_search=False)`, which clears the
-       details when the record is gone. If the search now hides the record,
-       its details stay with no row selected (`Keep_State_On_Reload`).
-     - Right after setting `project`, before any view, it calls
-       `watcher.watch(project.directory, project.stamps)` and sets
-       `checking`, so a view that raises can't leave the watcher on the
-       old project. The next `poll_files()` that gets an answer updates
-       `stale`.
+     - Last, for the same directory, it calls `show_record(fqn,
+       clear_search=False)` with the `current` it read first. Since
+       `current` is now `None`, that shows the new project's record rather
+       than returning at once; it clears the details when the record is
+       gone. If the search now hides the record, its details stay with no
+       row selected (`Keep_State_On_Reload`).
      - Then `StatusBar.clear()`. If `swap_in()` raises, a bug, the status
        bar says the load failed instead, and the exception goes on to
        Tkinter, which prints it (`Errors_To_Stderr`).
@@ -956,7 +961,9 @@ classDiagram
   record (`Follow_References`, `Jump_To_Diagnostic`). See activity diagram 5.
   It selects the row when the search lists it. A hidden record with
   `clear_search` clears the search, whose trace lists every record again,
-  and then selects it; without, no row is selected.
+  and then selects it; without, no row is selected. A name the project no
+  longer has, the record shown before a reload that deleted it, clears the
+  details and `current` (diagram 5).
 - **`ChecksBanner`**, in `ui/banners.py`, is a `ttk.Label` in a frame
   packed into `banners` only while the checks didn't complete
   (`Checks_Not_Run`). It says "Checks were not run" or "Not all checks
@@ -1068,7 +1075,7 @@ classDiagram
 | `Responsive_While_Loading` | `BackgroundLoader`, `CollectorPause`, `FileWatcher.run`, `App.poll_load`, `StatusBar` |
 | `Latest_Load_Wins` | `BackgroundLoader.start`, `BackgroundLoader.poll` |
 | `Prompt_Reload_On_Change` | `FileWatcher`, `discovery.stamp_files`, `Project.stamps`, `App.poll_files`, `StaleBanner` |
-| `Keep_State_On_Reload` | `App.swap_in`, `App.show_record`, `RecordTree.select` |
+| `Keep_State_On_Reload` | `App.swap_in`, `App.show_record`, `App.on_search`, `RecordTree.select` |
 | `Fresh_State_On_Open` | `App.swap_in`, `ProjectLoader.load` |
 | `Record_List` | `Project.tree`, `RecordTree` |
 | `Record_Details` | `Record`, `Field`, `FieldValue`, `DetailsPane` |
