@@ -200,8 +200,10 @@ flowchart TD
 ## 3. Attach a diagnostic
 
 Covers `Unattached_Diagnostics`, `Diagnostic_Counts_In_List`,
-`Record_Checks_Stopped` and `Jump_To_Diagnostic`. This is `attach()` in
-the loader module. It runs once for each diagnostic, after the snapshot.
+`Record_Checks_Stopped` and `Jump_To_Diagnostic`. This is
+`mark_checks_stopped()`, the fatal branch, then `attach()`, the rest, in
+the loader module. Each runs once for each diagnostic, after the
+snapshot.
 
 ```mermaid
 flowchart TD
@@ -209,7 +211,7 @@ flowchart TD
     next --> tagged{"tagged with a record<br/>while the checks ran?"}
     tagged -->|"[yes]"| exists{"that record is<br/>in the project?"}
     exists -->|"[yes]"| fatal{"fatal?"}
-    fatal -->|"[yes]"| stop("record.checks_stopped = True")
+    fatal -->|"[yes]"| stop("record.checks_stopped = True<br/>(mark_checks_stopped(), before attach())")
     fatal -->|"[no]"| m1{" "}
     stop --> m1
     exists -->|"[no: its snapshot failed]"| unattached("unattached:<br/>listed as no record")
@@ -239,8 +241,11 @@ flowchart TD
   shown. A check diagnostic whose record failed to snapshot is listed as
   "no record". Its message and location still show where it came from.
 - Only check-phase diagnostics are tagged, so only they can set
-  `checks_stopped`. A fatal parse error doesn't stop any record's checks. It
-  stops all of them, and that shows up as `NOT_RUN`.
+  `checks_stopped`. `mark_checks_stopped()` does that step for every
+  diagnostic before `attach()` runs, from the diagnostics as trlc tagged
+  them: after `attach()`, a parse diagnostic has a record too, by its
+  line. A fatal parse error doesn't stop any record's checks. It stops
+  all of them, and that shows up as `NOT_RUN`.
 
 ## 4. Load, swap and poll on the main thread
 

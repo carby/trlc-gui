@@ -160,11 +160,24 @@ inside markup, lists and tuples are kept and resolved.
 
 | Tagged | Record in project | Has line | In a range | Expected |
 |---|---|---|---|---|
-| yes | yes | – | – | belongs to the record; fatal sets `checks_stopped` (record-checks-stopped) |
+| yes | yes | – | – | belongs to the record; fatal sets `checks_stopped` (`Record_Checks_Stopped`) |
 | yes | no | – | – | unattached |
 | no | – | no | – | unattached |
 | no | – | yes | yes | belongs to the record |
 | no | – | yes | no | unattached |
+
+**Checks stopped** (`Record_Checks_Stopped`, `mark_checks_stopped()`):
+from `check_results`, the failed fatal check, the check that evaluates to
+null and the check with a null operand mark their records, and the later
+failing checks on those records are not reported; failed checks that
+aren't fatal mark nothing. From `parse_errors`, fatal parse errors
+attached by line mark nothing. A decision table of made-up diagnostics:
+tagged and fatal (a check error or a null), tagged and not fatal, a tagged
+internal error, untagged, and tagged with a record that isn't in the
+project; a marked record keeps everything else. The record list's
+Problems column says "checks stopped" for exactly those records, filtered
+or not, and shows only for a project with such a record; the names keep a
+minimum width; the details say it too.
 
 **Record ranges** (boundary values): a parse diagnostic on the record's
 first line, a line after its last kept value, the closing brace, the blank
@@ -434,7 +447,7 @@ how `Read_Only` is checked.
 | `unresolved` | A reference to a record that doesn't exist |
 | `sections` | Two packages, records inside and outside sections, a nested section, and a section that two files add to |
 | `model_error` | An error in the `.rsl`, so the checks don't run |
-| `check_results` | A failing warning, error and fatal check, and a check that evaluates to null |
+| `check_results` | A failing warning, error and fatal check, a check that evaluates to null and one with a null operand, each of the last three followed by a check that would fail if it ran |
 | `lint_issues` | `.rsl` problems that trlc's linter reports as issues |
 | `empty` | No requirement files at all: only a `notes.md`, which git needs to keep the directory, and which also shows that other files are ignored |
 

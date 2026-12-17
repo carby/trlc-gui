@@ -14,10 +14,11 @@ append-only. See [`README.md`](README.md).
 
 - **Minimal release: every Must requirement implemented and tested** — 2026-12-16: 26 shipped, 1 declined
 
-### 2026-12 (38)
+### 2026-12 (39)
 
 - **shipped** [Implement and test Fresh_State_On_Open](archive/fresh-state-on-open.md) — closed 2026-12-17 as `branch fresh-state-on-open`
 - **shipped** [Implement and test Keep_State_On_Reload](archive/keep-state-on-reload.md) — closed 2026-12-17 as `branch keep-state-on-reload`
+- **shipped** [Implement and test Record_Checks_Stopped](archive/record-checks-stopped.md) — closed 2026-12-17 as `branch record-checks-stopped`
 - **shipped** [Implement and test Directory_Argument](archive/directory-argument.md) — closed 2026-12-16 as `branch directory-argument`
 - **shipped** [Implement and test Latest_Load_Wins](archive/latest-load-wins.md) — closed 2026-12-16 as `branch responsive-while-loading`
 - **shipped** [Implement and test Prompt_Reload_On_Change](archive/prompt-reload-on-change.md) — closed 2026-12-16 as `branch prompt-reload-on-change`

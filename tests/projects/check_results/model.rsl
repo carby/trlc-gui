@@ -7,4 +7,33 @@ type Item {
 checks Item {
   value >= 0, warning "value is negative", value
   value < 100, error "value is too large", value
+  value != 13, fatal "value is unlucky", value
+  // Never reported: the fatal check above stops Unlucky's checks.
+  value != 13, warning "value is thirteen", value
+}
+
+type Bounded {
+  value Integer
+  limit optional Integer
+}
+
+checks Bounded {
+  // A null operand when limit isn't set: a fatal error, which stops the
+  // checks.
+  limit > 0, error "limit is not positive", limit
+  // Never reported for Unbounded, for the same reason.
+  value >= 0, warning "bounded value is negative", value
+}
+
+type Flagged {
+  value Integer
+  ok    optional Boolean
+}
+
+checks Flagged {
+  // The check itself evaluates to null when ok isn't set, which stops
+  // the checks.
+  ok, warning "not ok"
+  // Never reported for Unflagged, for the same reason.
+  value >= 0, warning "flagged value is negative", value
 }

@@ -11,3 +11,20 @@ Item Negative {
 Item Large {
   value = 200
 }
+
+Item Unlucky {
+  value = 13
+}
+
+Bounded Unbounded {
+  value = -1
+}
+
+Bounded Within {
+  value = 1
+  limit = 2
+}
+
+Flagged Unflagged {
+  value = -1
+}

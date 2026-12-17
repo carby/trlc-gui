@@ -5,11 +5,20 @@ A ttk.Treeview. A record's row has the record's fully qualified name as its
 item id, so the rest of the UI can find it by name; package and section
 rows get Tk's own ids, which never contain a dot, so they can't clash with
 one.
+
+The Problems column says, in words so it doesn't rely on colour, that a
+record's checks stopped early (Record_Checks_Stopped); the record's
+error and warning counts join it with Diagnostic_Counts_In_List. It shows
+only while some record of the project has something to say there, so a
+clean project keeps its width for the names.
 """
 
 import tkinter.ttk as ttk
 
 from trlc_gui.model.project import Record
+
+# The least the record names get, in pixels, however narrow the list.
+NAME_MIN_WIDTH = 60
 
 
 class RecordTree:
@@ -20,12 +29,17 @@ class RecordTree:
         selecting a package or section row calls nothing."""
         self.on_select = on_select
         self.frame = ttk.Frame(parent)
-        self.tree = ttk.Treeview(self.frame, columns=("type",),
+        self.tree = ttk.Treeview(self.frame, columns=("type", "problems"),
+                                 displaycolumns=("type",),
                                  selectmode="browse")
         self.tree.heading("#0", text="Record")
         self.tree.heading("type", text="Type")
-        # The name column takes the extra width.
+        self.tree.heading("problems", text="Problems")
+        # The name column takes the extra width, and keeps some when the
+        # list is narrow; the details show what a cropped column says.
+        self.tree.column("#0", minwidth=NAME_MIN_WIDTH)
         self.tree.column("type", width=120, stretch=False)
+        self.tree.column("problems", width=100, stretch=False)
         scrollbar = ttk.Scrollbar(self.frame, orient="vertical",
                                   command=self.tree.yview)
         self.tree.configure(yscrollcommand=scrollbar.set)
@@ -43,6 +57,12 @@ class RecordTree:
         record.
         """
         self.tree.delete(*self.tree.get_children())
+        # By the whole project, not what the search lists, so the column
+        # doesn't come and go while typing.
+        problems = any(problems_text(record)
+                       for record in project.records.values())
+        self.tree.configure(displaycolumns=("type", "problems") if problems
+                            else ("type",))
         for package in project.tree():
             self._insert("", package, "package", records)
 
@@ -81,7 +101,8 @@ class RecordTree:
                 if records is None or child.fqn in records:
                     self.tree.insert(row, "end", iid=child.fqn,
                                      text=child.name,
-                                     values=(child.type_name,),
+                                     values=(child.type_name,
+                                             problems_text(child)),
                                      tags=("record",))
                     listed = True
             elif self._insert(row, child, "section", records):
@@ -89,3 +110,10 @@ class RecordTree:
         if not listed:
             self.tree.delete(row)
         return listed
+
+
+def problems_text(record):
+    """What the Problems column says for record: "checks stopped" when a
+    fatal error ended its checks, so later ones were not run
+    (Record_Checks_Stopped); otherwise nothing."""
+    return "checks stopped" if record.checks_stopped else ""

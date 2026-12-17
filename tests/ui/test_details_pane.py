@@ -163,3 +163,19 @@ def test_a_value_of_an_unknown_kind_is_a_bug(loaded):
         dataclasses.replace(record.fields[0], value=FieldValue()),))
     with pytest.raises(TypeError, match="unexpected field value FieldValue"):
         details(record=strange, directory=loaded.directory)
+
+
+def test_a_record_whose_checks_stopped_says_so(pane, project):
+    # lobster-trace: TRLC_GUI.Record_Checks_Stopped
+    loaded = ProjectLoader().load(project("check_results"))
+    pane.show(loaded.records["Checked.Unbounded"], loaded.directory)
+    assert shown(pane)[:6] == [
+        "Checked.Unbounded",
+        "Type: Bounded",
+        "Name: Unbounded",
+        "File: items.trlc, line 19",
+        "Checks: stopped at a fatal error; any later checks were not run",
+        "",
+    ]
+    pane.show(loaded.records["Checked.Large"], loaded.directory)
+    assert not any(line.startswith("Checks:") for line in shown(pane))

@@ -4,7 +4,7 @@
 import tkinter.ttk as ttk
 
 from trlc_gui.model.loader import ProjectLoader
-from trlc_gui.ui.record_tree import RecordTree
+from trlc_gui.ui.record_tree import NAME_MIN_WIDTH, RecordTree
 
 
 def rows(tree, parent=""):
@@ -147,3 +147,48 @@ def test_select_scrolls_to_a_listed_record_and_says_if_it_is(tk_root,
     # A group row selected is no record.
     view.tree.selection_set(view.tree.get_children("")[0])
     assert view.selected() is None
+
+
+def test_a_record_whose_checks_stopped_says_so(tk_root, project):
+    # lobster-trace: TRLC_GUI.Record_Checks_Stopped
+    # In words, in the Problems column, so it doesn't rely on colour;
+    # nothing for a record whose checks all ran, failed or not.
+    loaded = ProjectLoader().load(project("check_results"))
+    view = shown(tk_root, loaded)
+    problems = {fqn: view.tree.set(fqn, "problems")
+                for fqn in loaded.records}
+    stopped = "checks stopped"
+    assert problems == {
+        "Checked.Fine": "", "Checked.Negative": "", "Checked.Large": "",
+        "Checked.Unlucky": stopped, "Checked.Unbounded": stopped,
+        "Checked.Unflagged": stopped, "Checked.Within": ""}
+    assert view.tree.heading("problems", "text") == "Problems"
+    assert view.tree["displaycolumns"] == ("type", "problems")
+    assert view.tree.set("Checked.Unlucky", "type") == "Item"
+
+
+def test_a_filtered_list_still_says_so(tk_root, project):
+    # lobster-trace: TRLC_GUI.Record_Checks_Stopped
+    loaded = ProjectLoader().load(project("check_results"))
+    view = shown(tk_root, loaded)
+    view.show(loaded, {"Checked.Unlucky"})
+    assert view.tree.set("Checked.Unlucky", "problems") == "checks stopped"
+    # The column stays while the search hides every stopped record.
+    view.show(loaded, {"Checked.Fine"})
+    assert view.tree["displaycolumns"] == ("type", "problems")
+
+
+def test_a_project_with_no_problems_shows_no_problems_column(tk_root,
+                                                            project):
+    # lobster-trace: TRLC_GUI.Record_Checks_Stopped
+    # Its width goes to the names; and it goes again for the next project.
+    view = shown(tk_root, ProjectLoader().load(project("check_results")))
+    view.show(ProjectLoader().load(project("sections")))
+    assert view.tree["displaycolumns"] == ("type",)
+
+
+def test_the_names_keep_some_width_in_a_narrow_list(tk_root, project):
+    # lobster-trace: TRLC_GUI.Record_Checks_Stopped
+    # lobster-trace: TRLC_GUI.One_Window
+    view = shown(tk_root, ProjectLoader().load(project("check_results")))
+    assert view.tree.column("#0", "minwidth") == NAME_MIN_WIDTH > 0

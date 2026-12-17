@@ -92,8 +92,13 @@ def details(record, directory):
     chunks = [(record.fqn, ("title",)), ("\n", ()),
               ("Type: ", ("label",)), (record.type_name + "\n", ()),
               ("Name: ", ("label",)), (record.name + "\n", ()),
-              ("File: ", ("label",)), (f"{file}, line {record.line}\n", ()),
-              ("\n", ())]
+              ("File: ", ("label",)), (f"{file}, line {record.line}\n", ())]
+    if record.checks_stopped:
+        # Record_Checks_Stopped: trlc reports nothing after that point.
+        chunks += [("Checks: ", ("label",)),
+                   ("stopped at a fatal error; any later checks were "
+                    "not run\n", ())]
+    chunks.append(("\n", ()))
     for field in record.fields:
         chunks += field_chunks(field, "")
     return chunks

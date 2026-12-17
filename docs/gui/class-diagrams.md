@@ -107,7 +107,7 @@ classDiagram
         +load(directory) Project
         -register(sm, mh, paths)
         -run_trlc(sm, mh, directory)
-        -snapshot(stab, diagnostics) dict[str, Record]
+        -snapshot(stab, mh) dict[str, Record]
         -snapshot_record(obj) Record
         -snapshot_value(expression) FieldValue
         -record_ranges(stab, records, mh)
@@ -117,11 +117,16 @@ classDiagram
     ProjectLoader ..> CollectingMessageHandler : creates
     ProjectLoader ..> Project : builds
     ProjectLoader ..> ClosingBraces : creates
+    ProjectLoader ..> mark_checks_stopped : calls
     ProjectLoader ..> attach : calls
 
     class ClosingBraces {
         -files: dict[str, list[Token]]
         +closing_line(file, name, line, column) int | None
+    }
+    class mark_checks_stopped {
+        <<function>>
+        mark_checks_stopped(diagnostics, records) dict[str, Record]
     }
     class attach {
         <<function>>
@@ -407,9 +412,22 @@ classDiagram
     `null dereference`, division by zero, or a check anchored to a default
     value.
 
-  A fatal diagnostic tagged with a record sets `Record.checks_stopped`. That
-  covers a failed `fatal` check and a check that evaluates to null
-  (`Record_Checks_Stopped`).
+  A fatal diagnostic tagged with a record sets `Record.checks_stopped`
+  (`Record_Checks_Stopped`). Every fatal error trlc raises while checking
+  a record ends that record's checks, and the loop moves on to the next
+  record, so its later checks never run. The requirement names a failed
+  `fatal` check and a check that evaluates to null; a null operand,
+  division by zero, a bad index and a fatal check on a tuple's components
+  end them the same way, so they set it too.
+  - `mark_checks_stopped()`, in the loader module, sets it from
+    `mh.diagnostics` before `attach()`, while "tagged" still means "tagged
+    by the checks loop": `attach()` gives parse diagnostics a record too,
+    by line, and a fatal parse error must not mark one.
+  - trlc's `ice_loc()` is tagged but not fatal: it ends the whole loop,
+    which `Project.checks` reports as `STOPPED`. Any other exception
+    reaches `run_trlc()` after the loop has cleared `current_record`, so
+    it isn't tagged.
+  - `Record` is frozen, so a marked record is a `replace()`d copy.
 
   The loop is a small copy of trlc code. A unit test pins it to the trlc
   version, so a change in trlc shows up as a failing test.
@@ -516,6 +534,15 @@ classDiagram
   row has its `fqn` as item id, which `select(fqn)` uses; package and
   section rows get Tk's own ids, which never contain a dot, so they can't
   clash with one.
+- **The Problems column** says "checks stopped" for a record whose
+  `checks_stopped` is set, and nothing otherwise
+  (`Record_Checks_Stopped`). `Diagnostic_Counts_In_List` puts the record's
+  counts in the same column. `show()` displays the column, through
+  `displaycolumns`, only while some record of the project has something
+  to say there, judged by the whole project rather than the search, so it
+  doesn't come and go while typing. The name column keeps
+  `NAME_MIN_WIDTH`, and a column cropped by a narrow list is still said in
+  the `DetailsPane`.
 
 **Immutability**
 - **`Project` really is immutable.** Collections are tuples or
@@ -936,6 +963,10 @@ classDiagram
     and then each field, on lines of their own, indented under the field;
     a line that wraps keeps its indent (`lmargin2`). A null field reads
     `null`, in italics, so it doesn't rely on colour (`Record_Details`).
+    A record whose checks stopped has a "Checks: stopped at a fatal error;
+    any later checks were not run" line after the file
+    (`Record_Checks_Stopped`). "Any later", since the fatal check may have
+    been the record's last.
   - Each resolved `ReferenceValue`, including those inside `MarkupValue`,
     `ListValue` and `TupleValue`, becomes a text range with a link tag.
     `links` lists them in order.
@@ -1087,7 +1118,7 @@ classDiagram
 | `Diagnostic_Counts_In_List` | `Project.counts`, `RecordTree` |
 | `Unattached_Diagnostics` | `attach`, `ProjectLoader.record_ranges`, `ClosingBraces`, `Project.unattached`, `DiagnosticsPane` |
 | `Checks_Not_Run` | `TrackingSourceManager`, `Project.checks`, `ChecksStatus`, `ChecksBanner` |
-| `Record_Checks_Stopped` | `TrackingSourceManager`, `CollectingMessageHandler.current_record`, `Record.checks_stopped`, `RecordTree` |
+| `Record_Checks_Stopped` | `TrackingSourceManager`, `CollectingMessageHandler.current_record`, `mark_checks_stopped`, `Record.checks_stopped`, `RecordTree` (the Problems column), `DetailsPane` |
 | `Jump_To_Diagnostic` | `App.on_diagnostic_selected`, `App.show_record` |
 | `Partial_Results` | `ProjectLoader.snapshot`, `ProjectLoader.snapshot_record` |
 | `Keyboard_Navigation`, `Standard_Shortcuts` | Key bindings on `App.root` and `DetailsPane`. ttk widgets give Tab and arrow-key focus. |
@@ -1102,6 +1133,16 @@ classDiagram
 
 ## Decided
 
+- **A record whose checks stopped says so in words** (`Record_Checks_Stopped`):
+  "checks stopped" in the record list's Problems column, which
+  `Diagnostic_Counts_In_List` shares, and a line in the details. The
+  column shows only while some record has something to say in it.
+  Rejected: a Checks column of its own, which with the fixed Type column
+  left the names no room at the list's 200-pixel minimum, and would have
+  needed a fourth column for the counts; a colour or an icon, which rely
+  on colour or on the font; and a suffix on the record's name, which
+  would show a name that isn't in the files. Found in the architecture
+  review of record-checks-stopped.
 - **One window, with paned windows** (`One_Window`). The record list, the
   details and the diagnostics share the main window, all visible at once,
   in `ttk.PanedWindow`s the user can resize, each pane kept above a minimum

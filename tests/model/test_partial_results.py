@@ -14,7 +14,9 @@ PROJECTS_WITH_ERRORS = {
     "parse_errors": {"Broken.Good", "Broken.Bad", "Broken.Missing",
                      "Broken.Wide", "Broken.After", "Broken.Brace",
                      "Broken.Last"},
-    "check_results": {"Checked.Fine", "Checked.Negative", "Checked.Large"},
+    "check_results": {"Checked.Fine", "Checked.Negative", "Checked.Large",
+                      "Checked.Unlucky", "Checked.Unbounded",
+                      "Checked.Unflagged", "Checked.Within"},
 }
 
 
@@ -49,7 +51,9 @@ def test_a_record_that_cannot_be_copied_is_left_out(
                         staticmethod(failing))
     loaded = ProjectLoader().load(directory)
 
-    assert set(loaded.records) == {"Checked.Fine", "Checked.Large"}
+    assert set(loaded.records) == {"Checked.Fine", "Checked.Large",
+                                   "Checked.Unlucky", "Checked.Unbounded",
+                                   "Checked.Unflagged", "Checked.Within"}
     # trlc's own diagnostics are all still there, the internal error last.
     *trlc_reported, internal = loaded.diagnostics
     assert reported(loaded)[:-1] == trlc_command_line(directory)
