@@ -306,8 +306,17 @@ class App:
 
     def swap_in(self, project):
         """Show a newly loaded project (Record_List), and have the watcher
-        compare the disk with it from now on."""
-        if self.project is None or project.directory != self.project.directory:
+        compare the disk with it from now on.
+
+        Another directory than the one shown, or the first project,
+        starts fresh: no search text and nothing selected
+        (Fresh_State_On_Open). That is decided here, when the project
+        arrives, so text typed during the load is cleared too. The loader
+        resolves directories, so one directory however named is the same.
+        """
+        another = (self.project is None
+                   or project.directory != self.project.directory)
+        if another:
             # The StaleBanner was about the old directory's files, and
             # nothing in the new one has been compared yet. Reloading the
             # same directory keeps it until the files are seen to match.
@@ -322,8 +331,11 @@ class App:
         # selected.
         self.current = None
         self.details.clear()
-        # The search text stays; fresh-state-on-open clears it for
-        # another directory.
+        if another:
+            # After project is set, so the on_search("") this fires lists
+            # the new project rather than the old one once more. A reload
+            # keeps the text.
+            self.search.clear()
         self.on_search(self.search.text())
         self.diagnostics.show(project.diagnostics, project.directory)
         self.checks_banner.show(project.checks, project.checks_skipped_by,

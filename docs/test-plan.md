@@ -249,6 +249,13 @@ events that must change nothing:
 - **Keep state on reload** (`Keep_State_On_Reload`): a reload keeps the
   search and selection. A deleted record clears the details. A record
   the search hides stays in the details.
+- **Fresh state on open** (`Fresh_State_On_Open`): opening another
+  directory with Ctrl+O lists the new project whole, with no search text
+  and nothing selected. The old project keeps both while the new one
+  loads, and text typed meanwhile is cleared when it arrives. The first
+  project starts fresh too. The same directory under another name (`./`,
+  a symlink) keeps the text, and a failed load keeps both. Clearing lists
+  only the new project, never the old one again.
 - **Follow a link:** by click and by Tab, Shift+Tab and Enter. A target the
   search hides clears the search. An unresolved reference isn't a link.
 - **Jump to a diagnostic:** clears the search if needed. An unattached
