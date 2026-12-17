@@ -2,7 +2,7 @@
 id = "rebase-before-merge"
 title = "Implement and verify Rebase_Before_Merge"
 bucket = "now"
-rank = 2
+rank = 3
 filed = 2026-12-17
 gate = "a merge of a branch based on an older master was seen to rebase the branch, run the CI run on each rebased commit and complete, and a merge whose rebase conflicts was seen not to complete, with the branch unchanged"
 depends_on = ["merge-gate-skip-ff-run"]

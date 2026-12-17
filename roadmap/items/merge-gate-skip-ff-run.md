@@ -2,7 +2,7 @@
 id = "merge-gate-skip-ff-run"
 title = "Skip the merge result's run when the merge could fast-forward"
 bucket = "now"
-rank = 1
+rank = 2
 filed = 2026-12-17
 gate = "a merge that could have been a fast-forward, of a commit with a passing CI note, was seen to complete without a new run and with that note on its merge commit"
 depends_on = ["merge-gate"]
