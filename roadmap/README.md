@@ -41,7 +41,6 @@ work is done. **Close it in the same branch as the code**, so it moves to
 ```mermaid
 flowchart LR
   subgraph b_next ["Next"]
-    i_diagnostic_counts_in_list["12 · Implement and test…"]
     i_follow_references["13 · Implement and test Follow_References"]
     i_unresolved_references["14 · Implement and test Unresolved_References"]
     i_keyboard_navigation["16 · Implement and test Keyboard_Navigation"]
@@ -58,7 +57,7 @@ flowchart LR
   b_next ~~~ b_later
   i_follow_references --> i_standard_shortcuts
   classDef ready stroke-width: 3px
-  class i_diagnostic_counts_in_list,i_follow_references,i_unresolved_references,i_keyboard_navigation,i_fatal_crash_trace,i_debug_option ready
+  class i_follow_references,i_unresolved_references,i_keyboard_navigation,i_fatal_crash_trace,i_debug_option ready
   classDef later stroke-dasharray: 5 5
   class i_supported_platforms_plain_linux,i_python_3_15,i_installable_with_default_python,i_packaging_requirements later
 ```
@@ -67,9 +66,8 @@ flowchart LR
 
 *Empty.*
 
-### Next (7)
+### Next (6)
 
-12. [Implement and test Diagnostic_Counts_In_List](items/diagnostic-counts-in-list.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Diagnostic_Counts_In_List` passes in CI<br>  **Depends on:** [Implement and test Record_List](archive/record-list.md) (shipped), [Implement and test Show_Diagnostics](archive/show-diagnostics.md) (shipped)
 13. [Implement and test Follow_References](items/follow-references.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Follow_References` passes in CI<br>  **Depends on:** [Implement and test Record_Details](archive/record-details.md) (shipped), [Implement and test Search](archive/search.md) (shipped)
 14. [Implement and test Unresolved_References](items/unresolved-references.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Unresolved_References` passes in CI<br>  **Depends on:** [Implement and test Record_Details](archive/record-details.md) (shipped)
 16. [Implement and test Keyboard_Navigation](items/keyboard-navigation.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Keyboard_Navigation` passes in CI; the manual checklist step is written<br>  **Depends on:** [Implement and test Record_Details](archive/record-details.md) (shipped), [Implement and test Show_Diagnostics](archive/show-diagnostics.md) (shipped)

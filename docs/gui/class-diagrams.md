@@ -203,10 +203,9 @@ classDiagram
         +checks: ChecksStatus
         +checks_skipped_by: Diagnostic | None
         +stamps: Mapping[Path, tuple[int, int]]
-        -counts_by_record: Mapping[str, tuple[int, int]]
+        -_counts: Mapping[str, tuple[int, int]]
         +tree() tuple[PackageNode]
         +search(text) tuple[Record]
-        +diagnostics_for(fqn) tuple[Diagnostic]
         +unattached() tuple[Diagnostic]
         +counts(fqn) tuple[int, int]
     }
@@ -534,20 +533,38 @@ classDiagram
   row has its `fqn` as item id, which `select(fqn)` uses; package and
   section rows get Tk's own ids, which never contain a dot, so they can't
   clash with one.
-- **The Problems column** says "checks stopped" for a record whose
-  `checks_stopped` is set, and nothing otherwise
-  (`Record_Checks_Stopped`). `Diagnostic_Counts_In_List` puts the record's
-  counts in the same column. `show()` displays the column, through
-  `displaycolumns`, only while some record of the project has something
-  to say there, judged by the whole project rather than the search, so it
-  doesn't come and go while typing. The name column keeps
-  `NAME_MIN_WIDTH`, and a column cropped by a narrow list is still said in
-  the `DetailsPane`.
+- **The Problems column** says, in words, how many errors and warnings
+  belong to the record, from `Project.counts()`
+  (`Diagnostic_Counts_In_List`), then "checks stopped" if its
+  `checks_stopped` is set (`Record_Checks_Stopped`): "2 errors,
+  1 warning", "1 warning", "1 error, checks stopped". A count of none is
+  left out, and a record with no diagnostics shows nothing.
+  `problems_text()` builds it.
+  - `show()` works out every record's text for the whole project, not
+    just what the search lists, and displays the column, through
+    `displaycolumns`, only if one of them says something. So the column
+    doesn't come and go, or change width, while typing, and a clean
+    project keeps the width for the names.
+  - `fit()` makes it, and the Type column, as wide as its longest text
+    or its heading, plus `CELL_PADDING`, up to `PROBLEMS_MAX_WIDTH` and
+    `TYPE_MAX_WIDTH`. Each is measured in the font the theme gives it,
+    `style_font()`: the rows' for the texts, the headings' for the
+    heading. `CELL_PADDING` is an allowance, since no theme reports its
+    cell padding as one number; a test measures every installed theme
+    against it, as for `SASH`. The widths are worked out in `show()`, so
+    a later change of font is picked up at the next load.
+  - The caps keep the names more than `NAME_MIN_WIDTH` at the window's
+    first size, with the longest texts there are; the name column keeps
+    `NAME_MIN_WIDTH` in any list. What a capped cell crops is still said
+    in full: the `DetailsPane` says that the checks stopped, and the
+    `DiagnosticsPane` lists every diagnostic the counts come from.
 
 **Immutability**
 - **`Project` really is immutable.** Collections are tuples or
-  `MappingProxyType`, never `list` or `dict`. `counts_by_record` and
-  `stamps` are computed once by the loader. A reload builds a new `Project`
+  `MappingProxyType`, never `list` or `dict`. `stamps` is computed once by
+  the loader, and `_counts` once, by `__post_init__()`, from the
+  diagnostics, so the counts can't disagree with them. `_counts` isn't a
+  field, so it isn't compared or shown. A reload builds a new `Project`
   and never changes the old one. Records are keyed by fully qualified name, so the UI can find the
   previously selected record in the new project (`Keep_State_On_Reload`).
 
@@ -1115,7 +1132,7 @@ classDiagram
 | `Unresolved_References` | `ReferenceValue.resolved`, `DetailsPane` |
 | `Search` | `SearchBar`, `Project.search` (case-insensitive) |
 | `Show_Diagnostics` | `CollectingMessageHandler`, `Diagnostic`, `DiagnosticsPane` |
-| `Diagnostic_Counts_In_List` | `Project.counts`, `RecordTree` |
+| `Diagnostic_Counts_In_List` | `Project.counts`, `ERROR_KINDS`, `WARNING_KINDS`, `RecordTree` (the Problems column, `fit`), `problems_text`, `style_font` |
 | `Unattached_Diagnostics` | `attach`, `ProjectLoader.record_ranges`, `ClosingBraces`, `Project.unattached`, `DiagnosticsPane` |
 | `Checks_Not_Run` | `TrackingSourceManager`, `Project.checks`, `ChecksStatus`, `ChecksBanner` |
 | `Record_Checks_Stopped` | `TrackingSourceManager`, `CollectingMessageHandler.current_record`, `mark_checks_stopped`, `Record.checks_stopped`, `RecordTree` (the Problems column), `DetailsPane` |
@@ -1133,6 +1150,21 @@ classDiagram
 
 ## Decided
 
+- **Counts in words, a count of none left out** (`Diagnostic_Counts_In_List`):
+  "2 errors, 1 warning", "1 warning". The requirement asks for both
+  numbers; leaving out a zero still says it, since a count that isn't
+  there is none, and keeps the column narrow in a list that is
+  200 pixels at its smallest. Rejected: "1 error, 0 warnings", twice as
+  wide for no more information; letters such as "2 E 1 W", which need a
+  legend; and colour or icons, which rely on colour or on the font.
+- **The list's columns fit their text, up to a cap**
+  (`Diagnostic_Counts_In_List`): the Type column was a fixed 120 pixels
+  and the counts can run to "2 errors, 1 warning, checks stopped", about
+  210, which left the names nothing at the window's first size. Fitting
+  both to the project's texts, with caps, keeps the names more than
+  `NAME_MIN_WIDTH` there. Rejected: a shorter "stopped", which is less
+  clear and still leaves the counts unbounded. Found in the architecture
+  review of diagnostic-counts-in-list.
 - **A record whose checks stopped says so in words** (`Record_Checks_Stopped`):
   "checks stopped" in the record list's Problems column, which
   `Diagnostic_Counts_In_List` shares, and a line in the details. The

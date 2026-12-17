@@ -2,9 +2,16 @@
 (Record_List; test plan, section 4.3). Needs a display: see tk_root."""
 
 import tkinter.ttk as ttk
+from pathlib import Path
+
+import pytest
 
 from trlc_gui.model.loader import ProjectLoader
-from trlc_gui.ui.record_tree import NAME_MIN_WIDTH, RecordTree
+from trlc_gui.model.project import (ChecksStatus, Diagnostic, DiagnosticKind,
+                                    Project, Record)
+from trlc_gui.ui.record_tree import (CELL_PADDING, NAME_MIN_WIDTH,
+                                     PROBLEMS_MAX_WIDTH, TYPE_MAX_WIDTH,
+                                     RecordTree, style_font)
 
 
 def rows(tree, parent=""):
@@ -151,15 +158,18 @@ def test_select_scrolls_to_a_listed_record_and_says_if_it_is(tk_root,
 
 def test_a_record_whose_checks_stopped_says_so(tk_root, project):
     # lobster-trace: TRLC_GUI.Record_Checks_Stopped
+    # lobster-trace: TRLC_GUI.Diagnostic_Counts_In_List
     # In words, in the Problems column, so it doesn't rely on colour;
     # nothing for a record whose checks all ran, failed or not.
     loaded = ProjectLoader().load(project("check_results"))
     view = shown(tk_root, loaded)
     problems = {fqn: view.tree.set(fqn, "problems")
                 for fqn in loaded.records}
-    stopped = "checks stopped"
+    # Each stopped record has an error, the one that stopped it.
+    stopped = "1 error, checks stopped"
     assert problems == {
-        "Checked.Fine": "", "Checked.Negative": "", "Checked.Large": "",
+        "Checked.Fine": "", "Checked.Negative": "1 warning",
+        "Checked.Large": "1 error",
         "Checked.Unlucky": stopped, "Checked.Unbounded": stopped,
         "Checked.Unflagged": stopped, "Checked.Within": ""}
     assert view.tree.heading("problems", "text") == "Problems"
@@ -169,13 +179,18 @@ def test_a_record_whose_checks_stopped_says_so(tk_root, project):
 
 def test_a_filtered_list_still_says_so(tk_root, project):
     # lobster-trace: TRLC_GUI.Record_Checks_Stopped
+    # lobster-trace: TRLC_GUI.Diagnostic_Counts_In_List
     loaded = ProjectLoader().load(project("check_results"))
     view = shown(tk_root, loaded)
+    widths = width(view, "type"), width(view, "problems")
     view.show(loaded, {"Checked.Unlucky"})
-    assert view.tree.set("Checked.Unlucky", "problems") == "checks stopped"
+    assert view.tree.set("Checked.Unlucky", "problems") == \
+        "1 error, checks stopped"
     # The column stays while the search hides every stopped record.
     view.show(loaded, {"Checked.Fine"})
     assert view.tree["displaycolumns"] == ("type", "problems")
+    # Nor do the widths change while typing: they follow the project.
+    assert (width(view, "type"), width(view, "problems")) == widths
 
 
 def test_a_project_with_no_problems_shows_no_problems_column(tk_root,
@@ -192,3 +207,87 @@ def test_the_names_keep_some_width_in_a_narrow_list(tk_root, project):
     # lobster-trace: TRLC_GUI.One_Window
     view = shown(tk_root, ProjectLoader().load(project("check_results")))
     assert view.tree.column("#0", "minwidth") == NAME_MIN_WIDTH > 0
+
+
+def made_up(*diagnostics):
+    """A project of one record, P.A, with diagnostics on it."""
+    record = Record("P.A", "A", "T", "P", (), "/p/a.trlc", 1)
+    return Project(Path("/p"), {"P.A": record},
+                   [Diagnostic("/p/a.trlc", 1, kind, "m", record="P.A")
+                    for kind in diagnostics],
+                   {}, ChecksStatus.COMPLETE, None)
+
+
+@pytest.mark.parametrize("kinds, text", [
+    ((), ""),
+    ((DiagnosticKind.ERROR,), "1 error"),
+    ((DiagnosticKind.CHECK_WARNING,), "1 warning"),
+    ((DiagnosticKind.ERROR, DiagnosticKind.CHECK_ERROR,
+      DiagnosticKind.ISSUE), "2 errors, 1 warning"),
+    ((DiagnosticKind.WARNING, DiagnosticKind.ISSUE), "2 warnings"),
+])
+def test_a_record_shows_its_errors_and_warnings(tk_root, kinds, text):
+    # lobster-trace: TRLC_GUI.Diagnostic_Counts_In_List
+    # In words, a count left out when it is none, and nothing at all for
+    # a record with no diagnostics.
+    view = shown(tk_root, made_up(*kinds))
+    assert view.tree.set("P.A", "problems") == text
+    assert view.tree["displaycolumns"] == (
+        ("type", "problems") if text else ("type",))
+
+
+def width(view, column):
+    return view.tree.column(column, "width")
+
+
+def test_the_problems_column_fits_its_longest_text(tk_root):
+    # lobster-trace: TRLC_GUI.Diagnostic_Counts_In_List
+    view = shown(tk_root, made_up(*[DiagnosticKind.ERROR] * 12,
+                                  *[DiagnosticKind.WARNING] * 3))
+    text = view.tree.set("P.A", "problems")
+    assert text == "12 errors, 3 warnings"
+    rows = style_font(view.tree, "Treeview")
+    assert width(view, "problems") >= rows.measure(text) + CELL_PADDING
+    # A short text: the heading sets the width, in the headings' font.
+    view.show(made_up(DiagnosticKind.ERROR))
+    heads = style_font(view.tree, "Treeview.Heading")
+    assert width(view, "problems") >= heads.measure("Problems") + CELL_PADDING
+    assert width(view, "problems") < rows.measure(text)
+
+
+def test_a_long_text_is_capped(tk_root):
+    # lobster-trace: TRLC_GUI.Diagnostic_Counts_In_List
+    # The names keep room; the details and the diagnostics say the rest.
+    view = shown(tk_root, made_up(*[DiagnosticKind.ERROR] * 120,
+                                  *[DiagnosticKind.WARNING] * 300))
+    assert width(view, "problems") == PROBLEMS_MAX_WIDTH
+
+
+def test_the_type_column_fits_its_longest_type(tk_root, project):
+    # lobster-trace: TRLC_GUI.Diagnostic_Counts_In_List
+    # Narrower than its cap for short type names, which leaves the
+    # Problems column room.
+    view = shown(tk_root, ProjectLoader().load(project("check_results")))
+    rows = style_font(view.tree, "Treeview")
+    assert rows.measure("Flagged") + CELL_PADDING <= width(view, "type") \
+        < TYPE_MAX_WIDTH
+
+
+def test_every_theme_fits_the_columns_within_the_allowance(tk_root, project):
+    # lobster-trace: TRLC_GUI.Diagnostic_Counts_In_List
+    # Each theme's own cell padding fits in CELL_PADDING, measured in its
+    # own fonts.
+    style = ttk.Style(tk_root)
+    view = shown(tk_root, made_up(*[DiagnosticKind.ERROR] * 2,
+                                  DiagnosticKind.WARNING))
+    for theme in style.theme_names():
+        style.theme_use(theme)
+        view.show(made_up(*[DiagnosticKind.ERROR] * 2,
+                          DiagnosticKind.WARNING))
+        tk_root.update()
+        padding = style.lookup("Treeview", "padding") or 0
+        rows = style_font(view.tree, "Treeview")
+        needed = rows.measure("2 errors, 1 warning") + 2 * 4 + \
+            2 * tk_root.winfo_fpixels(padding)
+        assert needed <= width(view, "problems"), theme
+

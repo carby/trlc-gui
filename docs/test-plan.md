@@ -103,7 +103,11 @@ What to test, per part. Each line becomes one or more test cases.
 **`project`** (equivalence partitioning)
 - `tree()` groups by package and section. `search()` matches the name and
   every field value kind, ignoring case (`Search`).
-- `counts()` counts the right kinds as errors and as warnings.
+- `counts()` counts the right kinds as errors and as warnings, one test
+  per kind, adds them up per record, counts nothing for a record with
+  none, an unattached diagnostic or an unknown name, and is part of the
+  immutable `Project`. From `check_results` and `parse_errors`, the
+  counts follow the tagged and the attached-by-line diagnostics.
 - Everything is immutable: assigning to a field or changing a collection
   raises.
 
@@ -225,6 +229,18 @@ events that must change nothing:
 - **Checks not run:** the `ChecksBanner` shows above the panes for
   `model_error`, naming its error, and hides for a project whose checks
   ran. All three areas still fit at the smallest size while it shows.
+- **Counts in the list** (`Diagnostic_Counts_In_List`): the Problems
+  column says "1 error", "1 warning", "2 errors, 1 warning" and
+  "2 warnings", with "checks stopped" after the counts of a stopped
+  record, and nothing for a record with none. It shows only for a project
+  with something to say, and fits its longest text and its heading, in
+  the theme's fonts, narrowing again for the next project and keeping its
+  width while the search filters. Long texts are capped, and the Type
+  column fits its types. Every installed theme's padding fits in
+  `CELL_PADDING`. At `DEFAULT_SIZE`, with the longest texts in both
+  columns, the names keep more than `NAME_MIN_WIDTH`.
+- **Counts per kind** (`project`): every kind is an error or a warning,
+  never both, so none goes uncounted; `_counts` isn't a field.
 - **Search:** typing filters the list, and erasing shows it all. The
   selected record, once hidden, stays in the details with no row selected,
   and is selected again when the search lists it. The search bar is first
