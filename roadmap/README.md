@@ -41,7 +41,7 @@ work is done. **Close it in the same branch as the code**, so it moves to
 ```mermaid
 flowchart LR
   subgraph b_now ["Now"]
-    i_flaky_gui_tests["1 · Make the timing-dependent GUI tests…"]
+    i_flaky_gui_tests["1 · Run the CI run's GUI tests on a…"]
     i_merge_gate_skip_ff_run["2 · Skip the merge result's run when the…"]
     i_rebase_before_merge["3 · Implement and verify Rebase_Before_Merge"]
   end
@@ -70,7 +70,7 @@ flowchart LR
 
 ### Now (3)
 
-1. [Make the timing-dependent GUI tests stable](items/flaky-gui-tests.md) — filed 2026-12-17<br>  **Gate:** 20 runs of pytest tests/ui on a loaded machine pass with no failure
+1. [Run the CI run's GUI tests on a display of their own](items/flaky-gui-tests.md) — filed 2026-12-17<br>  **Gate:** scripts/check runs the UI and system tests under Xvfb even with DISPLAY set, and 20 runs of it in a row pass while the desktop is in use
 2. [Skip the merge result's run when the merge could fast-forward](items/merge-gate-skip-ff-run.md) — filed 2026-12-17<br>  **Gate:** a merge that could have been a fast-forward, of a commit with a passing CI note, was seen to complete without a new run and with that note on its merge commit<br>  **Depends on:** [Implement and verify Merge_Gate](archive/merge-gate.md) (shipped)
 3. [Implement and verify Rebase_Before_Merge](items/rebase-before-merge.md) — filed 2026-12-17<br>  **Gate:** a merge of a branch based on an older master was seen to rebase the branch, run the CI run on each rebased commit and complete, and a merge whose rebase conflicts was seen not to complete, with the branch unchanged<br>  **Depends on:** [Skip the merge result's run when the merge could fast-forward](items/merge-gate-skip-ff-run.md)
 

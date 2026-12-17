@@ -1,6 +1,7 @@
 """RecordTree: the record list on screen, grouped by package and section
 (Record_List; test plan, section 4.3). Needs a display: see tk_root."""
 
+import tkinter.font
 import tkinter.ttk as ttk
 from pathlib import Path
 
@@ -242,11 +243,17 @@ def width(view, column):
 
 def test_the_problems_column_fits_its_longest_text(tk_root):
     # lobster-trace: TRLC_GUI.Diagnostic_Counts_In_List
+    # Rows in a font set in pixels, small enough that the text fits under
+    # PROBLEMS_MAX_WIDTH whatever fonts the machine has: X core fonts vary
+    # with the packages installed, and a wide one passes the cap.
+    font = tkinter.font.Font(root=tk_root, size=-10)
+    ttk.Style(tk_root).configure("Treeview", font=font)
     view = shown(tk_root, made_up(*[DiagnosticKind.ERROR] * 12,
                                   *[DiagnosticKind.WARNING] * 3))
     text = view.tree.set("P.A", "problems")
     assert text == "12 errors, 3 warnings"
     rows = style_font(view.tree, "Treeview")
+    assert rows.measure(text) + CELL_PADDING < PROBLEMS_MAX_WIDTH
     assert width(view, "problems") >= rows.measure(text) + CELL_PADDING
     # A short text: the heading sets the width, in the headings' font.
     view.show(made_up(DiagnosticKind.ERROR))

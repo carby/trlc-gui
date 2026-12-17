@@ -63,9 +63,7 @@ roadmap_cli() {
 # missing tool isn't reported as a failure of the commit.
 missing=""
 command -v uv >/dev/null 2>&1 || missing="$missing uv"
-if [ -z "$DISPLAY" ] && ! command -v xvfb-run >/dev/null 2>&1; then
-    missing="$missing a-display-or-xvfb-run"
-fi
+command -v xvfb-run >/dev/null 2>&1 || missing="$missing xvfb-run"
 if [ -n "$pin" ] && ! roadmap_cli --version >/dev/null 2>&1; then
     missing="$missing roadmap-$pin"
 fi
@@ -85,15 +83,12 @@ roadmap_check() {
     roadmap_cli check
 }
 
-# The full suite, UI tests included: without a display they run under Xvfb,
-# never skipped (Test_Every_Master_Commit). It runs under coverage.py, for
-# the coverage step.
+# The full suite, UI tests included, never skipped (Test_Every_Master_Commit).
+# Always under Xvfb, even where there is a display: on the developer's own
+# desktop, their clicks and typing take the focus from the test windows and
+# fail tests that check it. It runs under coverage.py, for the coverage step.
 tests() {
-    if [ -n "$DISPLAY" ]; then
-        uv run --locked coverage run -m pytest
-    else
-        xvfb-run -a uv run --locked coverage run -m pytest
-    fi
+    xvfb-run -a uv run --locked coverage run -m pytest
 }
 
 step requirements uv run --locked trlc requirements
