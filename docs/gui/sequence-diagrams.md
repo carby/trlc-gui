@@ -214,10 +214,10 @@ sequenceDiagram
     Note over User,GUI: the old project stays usable,<br/>the user can keep browsing
 
     GUI->>GUI: new project arrives: read the current<br/>selection and search text now
+    GUI->>W: watch(dir, new project's stamps), before any view
     GUI->>GUI: swap in the new project, apply the search text,<br/>select the same full name if it still exists
     Note right of GUI: Keep_State_On_Reload: if the search<br/>now hides that record, its details<br/>stay with no row selected
 
-    GUI->>W: watch(dir, new project's stamps)
     Note over GUI,W: changed() is None until the watcher<br/>has compared, and the button stays as it is
     GUI->>W: changed(), every second
     alt a file changed during or after the load

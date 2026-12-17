@@ -261,14 +261,19 @@ def test_the_same_record_again_is_not_shown_again(app, project,
     assert shown == []
 
 
-def test_a_new_project_starts_with_no_record_shown(app, project):
+def test_a_new_project_starts_with_no_record_shown(app, tmp_path):
     # lobster-trace: TRLC_GUI.Record_Details
-    # Another directory; a reload of the same one keeps the record
-    # (Keep_State_On_Reload).
-    app.swap_in(ProjectLoader().load(project("all_value_kinds")))
-    app.show_record("Values.Every")
-    app.swap_in(ProjectLoader().load(project("minimal")))
+    # lobster-trace: TRLC_GUI.Keep_State_On_Reload
+    # Another directory, though it has a record of the same name: only a
+    # reload of the same one keeps the record.
+    first, second = tmp_path / "first", tmp_path / "second"
+    for directory in (first, second):
+        shutil.copytree(PROJECTS / "minimal", directory, symlinks=True)
+    app.swap_in(ProjectLoader().load(first))
+    app.show_record("Minimal.Child")
+    app.swap_in(ProjectLoader().load(second))
     settle(app.root)
+    assert "Minimal.Child" in app.project.records
     assert details_title(app) == "" and app.current is None
     assert app.record_tree.selected() is None
 
@@ -611,21 +616,41 @@ def edited(tk_root, tmp_path):
     return app
 
 
+def details_text(app):
+    return app.details.text.get("1.0", "end-1c")
+
+
+def edit(directory, old, new):
+    """Change the minimal copy's requirements.trlc, as the user would, and
+    return a snapshot of directory after it, for the test to check
+    Read_Only against once the app has reloaded it."""
+    requirements = directory / "requirements.trlc"
+    text = requirements.read_text()
+    assert old in text
+    requirements.write_text(text.replace(old, new))
+    # Back in time, so a write by the app shows even within the clock tick
+    # of this edit: file times here are coarser than nanoseconds.
+    os.utime(requirements, ns=(10**18, 10**18))
+    return snapshot(directory)
+
+
+def reload_edited(app, before):
+    """Reload app, and check the reload left its files as they were."""
+    app.reload()
+    wait_for_load(app)
+    settle(app.root)
+    assert snapshot(app.project.directory) == before
+
+
 def test_reloading_picks_up_changes_to_the_files(edited):
     # lobster-trace: TRLC_GUI.Reload
     # A record added, one removed, and an error made: the list and the
     # diagnostics show the files as they are now.
     shown = edited.project
     assert "Minimal.Child" in shown.records and not shown.diagnostics
-    requirements = shown.directory / "requirements.trlc"
-    text = requirements.read_text()
-    text = text.replace("Requirement Child {", "Requirement Sibling {")
-    text = text.replace("parent      = Parent", "parent      = Nowhere")
-    requirements.write_text(text)
-    # Back in time, so a write by the app shows even within the clock tick
-    # of this edit: file times here are coarser than nanoseconds.
-    os.utime(requirements, ns=(10**18, 10**18))
-    before = snapshot(shown.directory)
+    edit(shown.directory, "Requirement Child {", "Requirement Sibling {")
+    before = edit(shown.directory, "parent      = Parent",
+                  "parent      = Nowhere")
     edited.reload()
     wait_for_load(edited)
     assert snapshot(shown.directory) == before
@@ -1425,32 +1450,18 @@ def test_the_banners_error_is_found_among_the_others(app, tmp_path):
     assert app.diagnostics.rows[row] is cause
 
 
-def details_text(app):
-    return app.details.text.get("1.0", "end-1c")
-
-
-def edit(directory, old, new):
-    """Change the minimal copy's requirements.trlc, as the user would."""
-    requirements = directory / "requirements.trlc"
-    text = requirements.read_text()
-    assert old in text
-    requirements.write_text(text.replace(old, new))
-
-
 def test_a_reload_keeps_the_search_and_the_selected_record(edited):
     # lobster-trace: TRLC_GUI.Keep_State_On_Reload
     # The details show the record as the reload read it, its row
     # selected, and the search text and filter stay.
-    type_search(edited, "requirement")
+    type_search(edited, "refers")
     edited.show_record("Minimal.Child")
     settle(edited.root)
-    edit(edited.project.directory, "refers to its parent",
-         "refers to its parent, edited")
-    edited.reload()
-    wait_for_load(edited)
-    settle(edited.root)
-    assert edited.search.text() == "requirement"
-    assert listed(edited) == ["Minimal.Parent", "Minimal.Child"]
+    before = edit(edited.project.directory, "refers to its parent",
+                  "refers to its parent, edited")
+    reload_edited(edited, before)
+    assert edited.search.text() == "refers"
+    assert listed(edited) == ["Minimal.Child"]
     assert edited.current == "Minimal.Child"
     assert edited.record_tree.selected() == "Minimal.Child"
     assert details_title(edited) == "Minimal.Child"
@@ -1462,11 +1473,9 @@ def test_a_reload_without_the_record_clears_the_details(edited):
     # State diagram 3: Selected -> No selection.
     edited.show_record("Minimal.Child")
     settle(edited.root)
-    edit(edited.project.directory, "Requirement Child {",
-         "Requirement Sibling {")
-    edited.reload()
-    wait_for_load(edited)
-    settle(edited.root)
+    before = edit(edited.project.directory, "Requirement Child {",
+                  "Requirement Sibling {")
+    reload_edited(edited, before)
     assert "Minimal.Child" not in edited.project.records
     assert edited.current is None and details_text(edited) == ""
     assert edited.record_tree.selected() is None
@@ -1480,11 +1489,9 @@ def test_a_record_the_search_now_hides_stays_in_the_details(edited):
     edited.show_record("Minimal.Child")
     settle(edited.root)
     assert edited.record_tree.selected() == "Minimal.Child"
-    edit(edited.project.directory, "refers to its parent",
-         "names its parent")
-    edited.reload()
-    wait_for_load(edited)
-    settle(edited.root)
+    before = edit(edited.project.directory, "refers to its parent",
+                  "names its parent")
+    reload_edited(edited, before)
     assert edited.search.text() == "refers"
     assert listed(edited) == []
     assert edited.current == "Minimal.Child"
@@ -1500,11 +1507,9 @@ def test_a_hidden_record_that_a_reload_lists_again_is_selected(edited):
     edited.show_record("Minimal.Child")
     type_search(edited, "sibling")
     assert edited.record_tree.selected() is None
-    edit(edited.project.directory, "refers to its parent",
-         "refers to its sibling")
-    edited.reload()
-    wait_for_load(edited)
-    settle(edited.root)
+    before = edit(edited.project.directory, "refers to its parent",
+                  "refers to its sibling")
+    reload_edited(edited, before)
     assert listed(edited) == ["Minimal.Child"]
     assert edited.record_tree.selected() == "Minimal.Child"
     assert details_title(edited) == "Minimal.Child"
@@ -1556,3 +1561,45 @@ def test_a_reload_shows_the_kept_record_once(opened, monkeypatch):
     settle(opened.root)
     assert [record for record, directory in shown] == [
         opened.project.records["Minimal.Child"]]
+
+
+def test_a_hidden_record_the_reload_deletes_clears_the_details(edited):
+    # lobster-trace: TRLC_GUI.Keep_State_On_Reload
+    # State diagram 3: Hidden -> No selection.
+    edited.show_record("Minimal.Child")
+    type_search(edited, "parent requirement")
+    assert edited.record_tree.selected() is None
+    before = edit(edited.project.directory, "Requirement Child {",
+                  "Requirement Sibling {")
+    reload_edited(edited, before)
+    assert edited.current is None and details_text(edited) == ""
+    assert edited.record_tree.selected() is None
+    assert edited.search.text() == "parent requirement"
+
+
+def test_a_view_failing_in_a_reload_leaves_no_record_shown(opened,
+                                                           monkeypatch):
+    # lobster-trace: TRLC_GUI.Keep_State_On_Reload
+    # lobster-trace: TRLC_GUI.Errors_To_Stderr
+    # The details never show a record that current doesn't name.
+    reported = []
+    monkeypatch.setattr(opened.root, "report_callback_exception",
+                        lambda *exc: reported.append(exc[1]))
+    opened.show_record("Minimal.Child")
+    settle(opened.root)
+
+    def broken(*args):
+        raise RuntimeError("view broke")
+
+    monkeypatch.setattr(opened.diagnostics, "show", broken)
+    reloaded = ProjectLoader().load(opened.project.directory)
+    scripted(opened, project=reloaded)
+    opened.reload()
+    wait_for_load(opened)
+    assert [str(error) for error in reported] == ["view broke"]
+    assert opened.project is reloaded
+    assert opened.watcher.watched[-1] == (reloaded.directory,
+                                          dict(reloaded.stamps))
+    assert opened.current is None and details_text(opened) == ""
+    assert opened.status.text() == (
+        "Loading failed, see the terminal: RuntimeError: view broke")

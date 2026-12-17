@@ -247,8 +247,13 @@ events that must change nothing:
   diagnostics in the tab order. One test runs the real watcher and
   loader on an edited copy: the banner appears, and a reload clears it.
 - **Keep state on reload** (`Keep_State_On_Reload`): a reload keeps the
-  search and selection. A deleted record clears the details. A record
-  the search hides stays in the details.
+  search and selection, read when the result arrives rather than when
+  the load started, and shows the record once, from the new project. A
+  deleted record clears the details, hidden by the search or not. A
+  record the search now hides stays in the details; a hidden one the
+  reload lists again is selected. Nothing selected stays so. A view that
+  raises during the swap leaves no record shown. Another directory with
+  the same record names starts with nothing selected.
 - **Fresh state on open** (`Fresh_State_On_Open`): opening another
   directory with Ctrl+O lists the new project whole, with no search text
   and nothing selected. The old project keeps both while the new one
