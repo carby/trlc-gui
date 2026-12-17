@@ -116,6 +116,13 @@ What to test, per part. Each line becomes one or more test cases.
 - Backoff: a scan of exactly 10% of the interval doesn't double it, and
   just over does. The interval stops at 30 s. `watch()` resets it to 1 s.
 - Once `differs` is true, no more scans run.
+- A missing directory scans as no files: one that disappears is a
+  difference, and so is one that appears with files after a load from a
+  missing directory. `scan()` sees exactly the loader's stamps for an
+  unchanged project.
+- The real thread, on a copied project: `watch()` wakes it at once, an
+  added file is seen within seconds, and the watcher changes nothing on
+  disk (`Read_Only`).
 
 **`background`** (state transitions)
 - One `LoadResult` per load, always, including when `ProjectLoader.load()`
@@ -228,6 +235,17 @@ events that must change nothing:
   test makes itself, not the `project` fixture, which fails a test that
   changes its copy; the copy is checked for `Read_Only` from after the
   edit to the end of the test.
+- **Prompt to reload** (`Prompt_Reload_On_Change`): `swap_in()` has the
+  watcher compare the new project; `run()` starts the watcher and polls
+  it every second. The banner follows state diagram 2, driven through a
+  fake watcher's answers: shown on `True`, hidden by the first `False`
+  after a swap and by no later one, kept while a reload of the same
+  directory is checked, hidden at once for another directory, and left
+  as it was by a failed load. Nothing reloads while it shows; its only
+  button reloads, and clicking it or Escape leaves it. It is above the
+  `ChecksBanner` whichever showed first, and its button comes after the
+  diagnostics in the tab order. One test runs the real watcher and
+  loader on an edited copy: the banner appears, and a reload clears it.
 - **Keep state on reload** (`Keep_State_On_Reload`): a reload keeps the
   search and selection. A deleted record clears the details. A record
   the search hides stays in the details.
@@ -318,8 +336,13 @@ Run before a release, on a real display:
 1. Open a directory with the real dialog, once with Ctrl+O and once with
    File › Open…, and cancel it once (`Select_Directory`).
 2. Do every use case without touching the mouse.
-3. Edit a requirement in an editor while the GUI is open: the banner
-   appears, F5 clears it.
+3. Edit a requirement in an editor while the GUI is open: within a few
+   seconds the "Files changed on disk" banner appears, above the checks
+   banner if that shows too, and nothing reloads by itself. There is no
+   way to close it: clicking it or pressing Escape leaves it. Add a
+   `.trlc` file, then delete one: each shows it too. Its Reload button,
+   F5 and File › Reload each reload, and the banner goes away once the
+   reload is in (`Prompt_Reload_On_Change`).
 4. Start `trlc-gui` from a desktop launcher, and check that errors reach the
    journal (`Errors_To_Stderr`). The app has no way to cause one: until
    fatal-crash-trace lands, `kill -SEGV` it once it runs and look for the

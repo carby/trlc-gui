@@ -277,14 +277,14 @@ flowchart TD
         same -->|"[no, or nothing shown]"| fresh("fqn = None, text = empty,<br/>SearchBar.clear(),<br/>stale = False, StaleBanner.hide()")
         keepstate --> m1{" "}
         fresh --> m1
-        m1 --> swap("project = the new project;<br/>show its tree filtered by text,<br/>its diagnostics and the ChecksBanner")
+        m1 --> setp("project = the new project;<br/>watcher.watch(project.directory,<br/>project.stamps), checking = True [diagram 6]")
+        setp --> swap("show its tree filtered by text,<br/>its diagnostics and the ChecksBanner")
         swap --> hasfqn{"fqn set?"}
         hasfqn -->|"[yes]"| restore("show_record(fqn,<br/>clear_search=False) [diagram 5]")
         hasfqn -->|"[no]"| clear("DetailsPane.clear(),<br/>current = None")
         restore --> m2{" "}
         clear --> m2
-        m2 --> watch("watcher.watch(project.directory,<br/>project.stamps) [diagram 6]")
-        watch --> sclear("StatusBar.clear()")
+        m2 --> sclear("StatusBar.clear()")
         sclear --> bend
         swap -->|"[raises: a bug]"| bug("StatusBar: Loading failed;<br/>Tkinter prints the exception")
         bug --> bend
@@ -294,7 +294,8 @@ flowchart TD
         c0((" ")):::initial --> c1("schedule the next<br/>poll_files() first")
         c1 --> c2{"watcher.changed()?"}
         c2 -->|"[True]"| c3("stale = True,<br/>StaleBanner.show()")
-        c2 -->|"[False]"| c6("stale = False,<br/>StaleBanner.hide()")
+        c2 -->|"[False, first answer<br/>since swap_in]"| c6("stale = False,<br/>StaleBanner.hide()")
+        c2 -->|"[False, later]"| c4
         c2 -->|"[None: not compared yet]"| c4{" "}
         c3 --> c4
         c6 --> c4
@@ -445,6 +446,8 @@ flowchart TD
 - **`watch()` while scanning.** A scan holds no lock while it reads the
   disk. If `watch()` is called meanwhile, `watch_count` changes, and the
   scan's result is thrown away, because it belongs to the old project.
+- **An unexpected error in a scan** is a bug: `run()` prints its stack
+  trace and keeps watching (`Errors_To_Stderr`).
 - **`watch()` restores the 1-second interval,** so opening a small project
   after a huge one doesn't keep the slow interval.
 - `scan()` and the loader's stamps both use `discover_files()`, so the

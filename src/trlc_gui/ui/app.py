@@ -13,9 +13,6 @@ the window allows (One_Window).
     +---------------------------------+
     status bar
 
-An area whose view isn't built yet is an empty frame, which that view's
-roadmap item fills: the stale banner (prompt-reload-on-change).
-
 Loads run on the BackgroundLoader's threads; App polls for the result on
 the Tk main thread, and the project on screen stays usable meanwhile
 (Responsive_While_Loading, activity diagram 4).
@@ -26,7 +23,7 @@ import tkinter.filedialog
 import tkinter.ttk as ttk
 from pathlib import Path
 
-from trlc_gui.ui.banners import ChecksBanner, StatusBar
+from trlc_gui.ui.banners import ChecksBanner, StaleBanner, StatusBar
 from trlc_gui.ui.details_pane import DetailsPane
 from trlc_gui.ui.diagnostics_pane import DiagnosticsPane
 from trlc_gui.ui.record_tree import RecordTree
@@ -43,6 +40,10 @@ MIN_DIAGNOSTICS_HEIGHT = 100
 # is an allowance; a test measures every installed theme against it. Tk
 # 8.6 draws 5 or 6 pixels, and 12 in the classic theme.
 SASH = 16
+
+# How often poll_files() asks the watcher whether the files changed, in
+# milliseconds.
+FILES_POLL_MS = 1000
 
 # How often poll_load() looks for a load's result while one runs, in
 # milliseconds: well within the 100 ms Responsive_While_Loading allows.
@@ -63,6 +64,10 @@ class App:
         self.project = None
         self.requested = None  # the directory last asked for
         self.poll_job = None  # poll_load()'s next run, while a load runs
+        self.stale = False  # the files on disk differ from the shown ones
+        # The watcher hasn't answered since swap_in() told it what to
+        # compare: state diagram 2's Checking states.
+        self.checking = False
         self.current = None  # the fqn of the record in the details
         self.listed = None  # (project, the fqns the RecordTree lists)
         self.clamp_job = None
@@ -90,6 +95,8 @@ class App:
         # from the panes, which clamp_panes() then keeps usable.
         self.banners = ttk.Frame(root)
         self.banners.pack(side="top", fill="x")
+        # The StaleBanner puts itself above the ChecksBanner when shown.
+        self.stale_banner = StaleBanner(self.banners, on_reload=self.reload)
         self.checks_banner = ChecksBanner(self.banners,
                                           on_click=self.show_checks_cause)
         self.status_frame = ttk.Frame(root)
@@ -125,6 +132,11 @@ class App:
         self.diagnostics = DiagnosticsPane(
             self.diagnostics_area, on_select=self.on_diagnostic_selected)
         self.diagnostics.frame.pack(fill="both", expand=True)
+
+        # The banners last in the tab order, though shown first: the
+        # Reload button comes after the diagnostics (Keyboard_Navigation).
+        # Tab follows the stacking order, which lift() changes.
+        self.banners.lift()
 
         self.columns.add(self.list_area, weight=1)
         self.columns.add(self.details_area, weight=2)
@@ -186,10 +198,38 @@ class App:
         self.clamp_job = self.root.after_idle(self.clamp_panes)
 
     def run(self, directory):
-        """Load directory as soon as the window is on screen, then handle
-        events until the window is closed (activity diagram 1)."""
+        """Start watching the files, load directory as soon as the window
+        is on screen, then handle events until the window is closed
+        (activity diagram 1)."""
+        self.watcher.start()
+        self.poll_files()
         self.root.after_idle(self.load, directory)
         self.root.mainloop()
+
+    def poll_files(self):
+        """Every second: show the StaleBanner while the files on disk
+        differ from the shown project's, and hide it once a reload's files
+        match (Prompt_Reload_On_Change, state diagram 2). Never reloads.
+
+        The only place stale is set from the watcher. changed() is None
+        until the watcher has compared the project just swapped in: then
+        the banner stays as it was, so it doesn't flicker when a file
+        changed during the reload. Only that first answer can hide it:
+        once stale, only a swap leads out, so a later False, which the
+        watcher never gives, changes nothing. Reschedules first, so an
+        error here, which Tkinter prints, doesn't stop the polling.
+        """
+        self.root.after(FILES_POLL_MS, self.poll_files)
+        changed = self.watcher.changed()
+        if changed is None:
+            return
+        checking, self.checking = self.checking, False
+        if changed:
+            self.stale = True
+            self.stale_banner.show()
+        elif checking:
+            self.stale = False
+            self.stale_banner.hide()
 
     def load(self, directory):
         """Start loading directory, and show it once it is in.
@@ -265,8 +305,19 @@ class App:
             self.load(Path(chosen))
 
     def swap_in(self, project):
-        """Show a newly loaded project (Record_List)."""
+        """Show a newly loaded project (Record_List), and have the watcher
+        compare the disk with it from now on."""
+        if self.project is None or project.directory != self.project.directory:
+            # The StaleBanner was about the old directory's files, and
+            # nothing in the new one has been compared yet. Reloading the
+            # same directory keeps it until the files are seen to match.
+            self.stale = False
+            self.stale_banner.hide()
         self.project = project
+        # Before the views: should one of them raise, the watcher still
+        # compares the disk with the project now in self.project.
+        self.watcher.watch(project.directory, project.stamps)
+        self.checking = True
         # Until keep-state-on-reload: a new project starts with nothing
         # selected.
         self.current = None

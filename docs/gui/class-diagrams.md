@@ -167,12 +167,20 @@ classDiagram
         -interval: float
         -lock: Lock
         -wake: Event
+        -scan: Callable
+        -clock: Callable
+        +__init__(scan, clock)
         +start()
         +watch(directory, stamps)
         +changed() bool | None
         -run()
-        -scan(directory) dict[Path, tuple[int, int]]
+        -step()
     }
+    class scan {
+        <<function>>
+        scan(directory) dict[Path, tuple[int, int]]
+    }
+    FileWatcher ..> scan : default
     FileWatcher ..> discovery : uses
 ```
 
@@ -603,7 +611,13 @@ classDiagram
   - **`changed()`** returns `differs`: `None` until the first comparison
     against these stamps, then `True` or `False`. Once it is `True`, it
     stays `True` until the next `watch()`.
-- **`run()`** waits on `wake` for `interval`. Then it calls `scan()`, which
+- **`run()`** waits on `wake` for `interval`, then calls `step()`. An
+  unexpected exception in a step is a bug: `run()` prints its stack trace
+  (`Errors_To_Stderr`) and keeps watching, so a stale view never stops
+  looking stale. `step()`
+  does one pass of activity diagram 6; unit tests call `step()` directly,
+  with a fake `scan` and `clock` passed to `__init__` (a fake disk and a
+  fake time). `step()` calls `scan()`, which
   stats every file from `discover_files()` outside the lock, and compares
   the result with `stamps`. Any added, deleted or changed file is a
   difference, so a deleted directory counts as one. If a `watch()` came in
@@ -646,6 +660,7 @@ classDiagram
         -requested: Path | None
         -current: str | None
         -stale: bool
+        -checking: bool
         +__init__(root, loader, watcher)
         +update_minsize()
         -clamp_panes()
@@ -699,7 +714,10 @@ classDiagram
         +focus()
     }
     class StaleBanner {
-        -frame: ttk.Frame
+        +frame: ttk.Frame
+        +button: ttk.Button
+        -label: ttk.Label
+        +__init__(parent, on_reload)
         +show()
         +hide()
     }
@@ -787,9 +805,10 @@ classDiagram
     would take 50 pixels from the row above.
   - **First size.** `App` asks for 1000 × 700 pixels once; the user and
     the window manager can change it, but not below `root.minsize`.
-  - **Tab order** follows creation order, as it does for ttk widgets:
-    `SearchBar`, `RecordTree`, `DetailsPane`, `DiagnosticsPane`, then the
-    Reload button while the `StaleBanner` shows (`Keyboard_Navigation`).
+  - **Tab order** follows the stacking order: creation order, except
+    `banners`, which `App` lifts to the end, so it goes `SearchBar`,
+    `RecordTree`, `DetailsPane`, `DiagnosticsPane`, then the Reload button
+    while the `StaleBanner` shows (`Keyboard_Navigation`).
 
   There are no tabs, dialogs or extra windows for any of the three, apart
   from the directory dialog of `Select_Directory`.
@@ -806,8 +825,7 @@ classDiagram
     inside a real `BackgroundLoader`, and a fake watcher (see the
     [test plan](../test-plan.md)). If `Tk()` raises
     `TclError`, for example when there's no display, it prints only the
-    message and returns 1. Until prompt-reload-on-change, it passes no
-    watcher.
+    message and returns 1.
 
   Activity diagram 1 shows the whole flow.
 
@@ -820,14 +838,18 @@ classDiagram
   `stale`. It reads `watcher.changed()`:
   - `True`: set `stale` and show the `StaleBanner`
     (`Prompt_Reload_On_Change`).
-  - `False`: clear `stale` and hide the banner.
+  - `False`, the first answer since `swap_in()` (`checking`): clear
+    `stale` and hide the banner. A later `False` changes nothing: once
+    stale, only a swap leads out (state diagram 2), and the watcher never
+    gives one, since `differs` stays `True` until the next `watch()`.
   - `None`: leave both as they are, because the watcher hasn't compared the
     project that was just swapped in yet. So after a reload the banner
     stays until the watcher confirms the files match, and it doesn't flicker
     when a file changed during the load.
 
 **Loading**
-- **`App.run(directory)`** schedules `load(directory)` with `after_idle`
+- **`App.run(directory)`** starts the watcher's thread and
+  `poll_files()`, schedules `load(directory)` with `after_idle`
   and runs the main loop, so the load starts from the main loop, once the
   window is on screen and the loop has answered the window manager.
 - **`App.choose_directory()`** asks with `tkinter.filedialog.askdirectory`
@@ -847,7 +869,7 @@ classDiagram
   While a load runs (`loader.busy()`), it restarts that load,
   `requested`, instead: F5 during an Open must not drop the Open. After a
   failed load, nothing runs, so it reloads the directory on screen. F5
-  and File › Reload call it, and later the `StaleBanner`'s button. It
+  and File › Reload call it, and so does the `StaleBanner`'s button. It
   goes through `load()`, so a reload asked for during a load starts at
   once, as a second Ctrl+O does, and the older result is dropped
   (`Latest_Load_Wins`). Until keep-state-on-reload, nothing is selected
@@ -874,8 +896,11 @@ classDiagram
      - It calls `show_record(current, clear_search=False)`, which clears the
        details when the record is gone. If the search now hides the record,
        its details stay with no row selected (`Keep_State_On_Reload`).
-     - It calls `watcher.watch(project.directory, project.stamps)`. The
-       next `poll_files()` that gets an answer updates `stale`.
+     - Right after setting `project`, before any view, it calls
+       `watcher.watch(project.directory, project.stamps)` and sets
+       `checking`, so a view that raises can't leave the watcher on the
+       old project. The next `poll_files()` that gets an answer updates
+       `stale`.
      - Then `StatusBar.clear()`. If `swap_in()` raises, a bug, the status
        bar says the load failed instead, and the exception goes on to
        Tkinter, which prints it (`Errors_To_Stderr`).
@@ -940,6 +965,17 @@ classDiagram
   `DiagnosticsPane` with `select()`, where the full message and its
   explanation show, and gives that list the focus. `swap_in()` shows or
   hides the banner.
+- **`StaleBanner`**, in `ui/banners.py`, has the same colours: "Files
+  changed on disk since this project was loaded." and a Reload button
+  that calls `App.reload()` (`Prompt_Reload_On_Change`). There is no close
+  button or other way to dismiss it. `show()` packs it first in
+  `banners`, before whatever shows there, and `ChecksBanner.show()` packs
+  itself last, so the stale banner is always above the checks banner,
+  whichever showed first, without either view knowing the other. `App`
+  lifts `banners` in the stacking order once the panes are built: Tk's
+  Tab follows the stacking order, so the Reload button comes after the
+  diagnostics though it is shown above them (`Keyboard_Navigation`).
+  Only `poll_files()` and `swap_in()` show or hide it.
 - **`Diagnostic.shown_file(directory)`** is the file as the views show it:
   relative to the project, or in full when outside it or the directory
   itself. `DiagnosticsPane` and `ChecksBanner` share it.

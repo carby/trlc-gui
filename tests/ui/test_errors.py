@@ -11,6 +11,7 @@ import tkinter
 import tkinter.filedialog
 
 import pytest
+from conftest import FakeWatcher
 
 from trlc_gui.model.loader import ProjectLoader
 from trlc_gui.model.project import Project
@@ -27,7 +28,7 @@ def fail(*args, **kwargs):
 
 @pytest.fixture
 def app(tk_root, project):
-    app = App(tk_root, loader=None, watcher=None)
+    app = App(tk_root, loader=None, watcher=FakeWatcher())
     app.swap_in(ProjectLoader().load(project("all_value_kinds")))
     tk_root.update()
     return app

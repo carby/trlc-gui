@@ -115,6 +115,10 @@ stateDiagram-v2
   That matches `Fresh_State_On_Open`. Reloading the same directory keeps the
   banner until the files are confirmed to match.
 - `App.stale` is true exactly in the two states that show the banner.
+- `App.checking` is true exactly in the two Checking states.
+  `poll_files()` clears it on the first answer that isn't `None`, and only
+  that answer may hide the banner: a `False` in *Stale* changes nothing,
+  as there is no such transition.
 
 ## 3. Selection and search
 

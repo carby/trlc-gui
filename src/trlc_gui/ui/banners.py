@@ -4,7 +4,12 @@ project, and shows only while it has something to say.
 ChecksBanner says when trlc didn't run the user-defined checks, or didn't
 finish them, and names the error that caused it (Checks_Not_Run). Without
 it, a project with no check messages would look as if every record
-passed. StaleBanner comes with prompt-reload-on-change.
+passed.
+
+StaleBanner says the files on disk changed since the project on screen
+was loaded, with a Reload button (Prompt_Reload_On_Change). It has no
+close button: only a reload whose files match takes it away, so a stale
+view always looks stale. It always sits above ChecksBanner.
 
 StatusBar, below the panes, says while a load runs and when one failed
 (Responsive_While_Loading); the project on screen stays meanwhile.
@@ -55,9 +60,40 @@ class ChecksBanner:
             self.hide()
             return
         self.label.configure(text=text(status, cause, directory))
-        if not self.frame.winfo_ismapped():
-            # StaleBanner, when it comes, must keep a fixed place beside
-            # this one, not the order the two were first shown in.
+        if not self.frame.winfo_manager():
+            # Last: StaleBanner puts itself first, so the two keep the
+            # same order whichever showed first.
+            self.frame.pack(fill="x")
+
+    def hide(self):
+        self.frame.pack_forget()
+
+
+class StaleBanner:
+    def __init__(self, parent, on_reload):
+        """on_reload() is called by the Reload button: App reloads."""
+        style = ttk.Style(parent)
+        style.configure("Banner.TFrame", background=BACKGROUND)
+        style.configure("Banner.TLabel", background=BACKGROUND,
+                        foreground=FOREGROUND)
+        self.frame = ttk.Frame(parent, style="Banner.TFrame", padding=(8, 4))
+        self.button = ttk.Button(self.frame, text="Reload",
+                                 command=on_reload)
+        self.button.pack(side="right")
+        # width=1: never makes the window ask to be wider.
+        self.label = ttk.Label(
+            self.frame, style="Banner.TLabel", anchor="w", width=1,
+            text="Files changed on disk since this project was loaded.")
+        self.label.pack(side="left", fill="x", expand=True)
+
+    def show(self):
+        if self.frame.winfo_manager():
+            return
+        # First in the banners frame, whatever else shows there.
+        shown = self.frame.master.pack_slaves()
+        if shown:
+            self.frame.pack(fill="x", before=shown[0])
+        else:
             self.frame.pack(fill="x")
 
     def hide(self):

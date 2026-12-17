@@ -41,7 +41,6 @@ work is done. **Close it in the same branch as the code**, so it moves to
 ```mermaid
 flowchart LR
   subgraph b_next ["Next"]
-    i_prompt_reload_on_change["8 · Implement and test…"]
     i_keep_state_on_reload["9 · Implement and test Keep_State_On_Reload"]
     i_fresh_state_on_open["10 · Implement and test Fresh_State_On_Open"]
     i_record_checks_stopped["11 · Implement and test Record_Checks_Stopped"]
@@ -62,7 +61,7 @@ flowchart LR
   b_next ~~~ b_later
   i_follow_references --> i_standard_shortcuts
   classDef ready stroke-width: 3px
-  class i_prompt_reload_on_change,i_keep_state_on_reload,i_fresh_state_on_open,i_record_checks_stopped,i_diagnostic_counts_in_list,i_follow_references,i_unresolved_references,i_keyboard_navigation,i_fatal_crash_trace,i_debug_option ready
+  class i_keep_state_on_reload,i_fresh_state_on_open,i_record_checks_stopped,i_diagnostic_counts_in_list,i_follow_references,i_unresolved_references,i_keyboard_navigation,i_fatal_crash_trace,i_debug_option ready
   classDef later stroke-dasharray: 5 5
   class i_supported_platforms_plain_linux,i_python_3_15,i_installable_with_default_python,i_packaging_requirements later
 ```
@@ -71,9 +70,8 @@ flowchart LR
 
 *Empty.*
 
-### Next (11)
+### Next (10)
 
-8. [Implement and test Prompt_Reload_On_Change](items/prompt-reload-on-change.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Prompt_Reload_On_Change` passes in CI; the manual checklist step is written<br>  **Depends on:** [Implement and test Reload](archive/reload.md) (shipped), [Implement and test Discover_Files](archive/discover-files.md) (shipped)
 9. [Implement and test Keep_State_On_Reload](items/keep-state-on-reload.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Keep_State_On_Reload` passes in CI<br>  **Depends on:** [Implement and test Reload](archive/reload.md) (shipped), [Implement and test Search](archive/search.md) (shipped)
 10. [Implement and test Fresh_State_On_Open](items/fresh-state-on-open.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Fresh_State_On_Open` passes in CI<br>  **Depends on:** [Implement and test Select_Directory](archive/select-directory.md) (shipped), [Implement and test Search](archive/search.md) (shipped)
 11. [Implement and test Record_Checks_Stopped](items/record-checks-stopped.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Record_Checks_Stopped` passes in CI<br>  **Depends on:** [Implement and test Show_Diagnostics](archive/show-diagnostics.md) (shipped)
