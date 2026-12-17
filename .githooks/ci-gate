@@ -10,6 +10,8 @@
 #     the merge brings onto master that has no CI note yet, oldest first, and
 #     records the result as a note on that commit under refs/notes/ci. Then it
 #     checks the merge result, which is about to become the merge commit.
+#     A merge that could have been a fast-forward, of a commit whose CI note
+#     says pass, skips that run and takes over the commit's note instead.
 #   - The merge only goes ahead if the merge result and every brought-in
 #     commit passed. ci-note-merge then records the merge commit's note, and
 #     the reference-transaction hook lets master move to it.
@@ -142,9 +144,35 @@ for commit in $brought; do
     [ "$result" = fail ] && failed_commits="$failed_commits $(git -C "$top" rev-parse --short "$commit")"
 done
 
-echo "CI run of the merge result, as $(git -C "$top" rev-parse --short "$candidate")"
-check "$candidate" || exit 1
-unchecked "$candidate"
+# A merge that could have been a fast-forward: one head, the commit at the
+# tip of master is its ancestor, and the merge result has exactly the head's
+# tree. If the head's CI note says pass, by now also from a run just above,
+# that run already checked this tree, so the merge result isn't run again and
+# takes over the head's note (Merge_Gate, Test_Every_Master_Commit). Only a
+# CI note counts, not a run by hand. Like the notes of brought-in commits, the
+# note is trusted whichever master's check command made it.
+skip=""
+# shellcheck disable=SC2086 # $heads is a list of commits
+set -- $heads
+if [ $# -eq 1 ] &&
+    git -C "$top" merge-base --is-ancestor HEAD "$1" &&
+    [ "$tree" = "$(git -C "$top" rev-parse "$1^{tree}")" ] &&
+    [ "$(git -C "$top" notes --ref=ci show "$1" 2>/dev/null | head -n 1)" = "result: pass" ]; then
+    skip=$(git -C "$top" rev-parse "$1")
+fi
+
+if [ -n "$skip" ]; then
+    echo "No CI run of the merge result: it has exactly the tree of $(git -C "$top" rev-parse --short "$skip"), whose CI run passed, so it takes over that note"
+    {
+        git -C "$top" notes --ref=ci show "$skip"
+        echo "taken from: $skip"
+    } > "$work/note" || exit 1
+    result=pass
+else
+    echo "CI run of the merge result, as $(git -C "$top" rev-parse --short "$candidate")"
+    check "$candidate" || exit 1
+    unchecked "$candidate"
+fi
 if [ "$result" != pass ]; then
     echo "The CI run of the merge result failed, so the merge was stopped. Fix the branch and merge again, or run: git merge --abort" >&2
     exit 1
