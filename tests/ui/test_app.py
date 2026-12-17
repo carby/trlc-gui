@@ -14,10 +14,13 @@ from conftest import PROJECTS, FakeWatcher, snapshot, wait_for_load
 
 from trlc_gui.model.background import BackgroundLoader
 from trlc_gui.model.loader import ProjectLoader
-from trlc_gui.model.project import ChecksStatus, Project
+from trlc_gui.model.project import (ChecksStatus, Diagnostic, DiagnosticKind,
+                                    Project, Record)
 from trlc_gui.ui.app import (MIN_DETAILS_WIDTH, MIN_DIAGNOSTICS_HEIGHT,
                              MIN_LIST_WIDTH, MIN_ROW_HEIGHT, SASH, App,
                              clamp)
+from trlc_gui.ui.record_tree import (NAME_MIN_WIDTH, PROBLEMS_MAX_WIDTH,
+                                     TYPE_MAX_WIDTH)
 
 
 class FakeLoader:
@@ -1603,3 +1606,24 @@ def test_a_view_failing_in_a_reload_leaves_no_record_shown(opened,
     assert opened.current is None and details_text(opened) == ""
     assert opened.status.text() == (
         "Loading failed, see the terminal: RuntimeError: view broke")
+
+
+def test_the_names_keep_room_at_the_first_window_size(tk_root):
+    # lobster-trace: TRLC_GUI.Diagnostic_Counts_In_List
+    # lobster-trace: TRLC_GUI.One_Window
+    # The longest texts there are, in both columns, in the list the App
+    # lays out at DEFAULT_SIZE.
+    app = App(tk_root, FakeLoader(), FakeWatcher())
+    record = Record("P.A", "A", "T" * 80, "P", (), "/p/a.trlc", 1,
+                    checks_stopped=True)
+    app.swap_in(Project(Path("/p"), {"P.A": record},
+                        [Diagnostic("/p/a.trlc", 1, kind, "m", record="P.A")
+                         for kind in [DiagnosticKind.ERROR] * 120
+                         + [DiagnosticKind.WARNING] * 300],
+                        {}, ChecksStatus.COMPLETE, None))
+    settle(tk_root)
+    tree = app.record_tree.tree
+    assert tree.column("type", "width") == TYPE_MAX_WIDTH
+    assert tree.column("problems", "width") == PROBLEMS_MAX_WIDTH
+    names = tree.winfo_width() - TYPE_MAX_WIDTH - PROBLEMS_MAX_WIDTH
+    assert names > NAME_MIN_WIDTH

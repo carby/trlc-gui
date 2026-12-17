@@ -203,7 +203,8 @@ Covers `Unattached_Diagnostics`, `Diagnostic_Counts_In_List`,
 `Record_Checks_Stopped` and `Jump_To_Diagnostic`. This is
 `mark_checks_stopped()`, the fatal branch, then `attach()`, the rest, in
 the loader module. Each runs once for each diagnostic, after the
-snapshot.
+snapshot. The counts come last, in `Project.__post_init__()`, from the
+diagnostics `attach()` gave records.
 
 ```mermaid
 flowchart TD
@@ -222,7 +223,7 @@ flowchart TD
     range -->|"[no]"| unattached
 
     m1 --> belongs("belongs to that record")
-    belongs --> count("add it to the record's counts:<br/>ERROR, CHECK_ERROR, INTERNAL_ERROR are errors;<br/>WARNING, CHECK_WARNING, ISSUE are warnings")
+    belongs --> count("add it to the record's counts<br/>(Project.__post_init__(), after attach()):<br/>ERROR, CHECK_ERROR, INTERNAL_ERROR are errors;<br/>WARNING, CHECK_WARNING, ISSUE are warnings")
     count --> m2{" "}
     unattached --> m2
     m2 --> more{"more diagnostics?"}

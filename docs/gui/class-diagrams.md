@@ -206,7 +206,6 @@ classDiagram
         -_counts: Mapping[str, tuple[int, int]]
         +tree() tuple[PackageNode]
         +search(text) tuple[Record]
-        +diagnostics_for(fqn) tuple[Diagnostic]
         +unattached() tuple[Diagnostic]
         +counts(fqn) tuple[int, int]
     }
@@ -546,12 +545,19 @@ classDiagram
     `displaycolumns`, only if one of them says something. So the column
     doesn't come and go, or change width, while typing, and a clean
     project keeps the width for the names.
-  - The column is as wide as its longest text, or its heading, measured
-    in the rows' font, plus `CELL_PADDING`, so it takes no more of the
-    list than it needs.
-  - The name column keeps `NAME_MIN_WIDTH`. In a list too narrow for
-    all of it, the `DetailsPane` still says that the checks stopped, and
-    the `DiagnosticsPane` lists every diagnostic the counts come from.
+  - `fit()` makes it, and the Type column, as wide as its longest text
+    or its heading, plus `CELL_PADDING`, up to `PROBLEMS_MAX_WIDTH` and
+    `TYPE_MAX_WIDTH`. Each is measured in the font the theme gives it,
+    `style_font()`: the rows' for the texts, the headings' for the
+    heading. `CELL_PADDING` is an allowance, since no theme reports its
+    cell padding as one number; a test measures every installed theme
+    against it, as for `SASH`. The widths are worked out in `show()`, so
+    a later change of font is picked up at the next load.
+  - The caps keep the names more than `NAME_MIN_WIDTH` at the window's
+    first size, with the longest texts there are; the name column keeps
+    `NAME_MIN_WIDTH` in any list. What a capped cell crops is still said
+    in full: the `DetailsPane` says that the checks stopped, and the
+    `DiagnosticsPane` lists every diagnostic the counts come from.
 
 **Immutability**
 - **`Project` really is immutable.** Collections are tuples or
@@ -1126,7 +1132,7 @@ classDiagram
 | `Unresolved_References` | `ReferenceValue.resolved`, `DetailsPane` |
 | `Search` | `SearchBar`, `Project.search` (case-insensitive) |
 | `Show_Diagnostics` | `CollectingMessageHandler`, `Diagnostic`, `DiagnosticsPane` |
-| `Diagnostic_Counts_In_List` | `Project.counts`, `ERROR_KINDS`, `WARNING_KINDS`, `RecordTree` (the Problems column), `problems_text` |
+| `Diagnostic_Counts_In_List` | `Project.counts`, `ERROR_KINDS`, `WARNING_KINDS`, `RecordTree` (the Problems column, `fit`), `problems_text`, `style_font` |
 | `Unattached_Diagnostics` | `attach`, `ProjectLoader.record_ranges`, `ClosingBraces`, `Project.unattached`, `DiagnosticsPane` |
 | `Checks_Not_Run` | `TrackingSourceManager`, `Project.checks`, `ChecksStatus`, `ChecksBanner` |
 | `Record_Checks_Stopped` | `TrackingSourceManager`, `CollectingMessageHandler.current_record`, `mark_checks_stopped`, `Record.checks_stopped`, `RecordTree` (the Problems column), `DetailsPane` |
@@ -1151,6 +1157,14 @@ classDiagram
   200 pixels at its smallest. Rejected: "1 error, 0 warnings", twice as
   wide for no more information; letters such as "2 E 1 W", which need a
   legend; and colour or icons, which rely on colour or on the font.
+- **The list's columns fit their text, up to a cap**
+  (`Diagnostic_Counts_In_List`): the Type column was a fixed 120 pixels
+  and the counts can run to "2 errors, 1 warning, checks stopped", about
+  210, which left the names nothing at the window's first size. Fitting
+  both to the project's texts, with caps, keeps the names more than
+  `NAME_MIN_WIDTH` there. Rejected: a shorter "stopped", which is less
+  clear and still leaves the counts unbounded. Found in the architecture
+  review of diagnostic-counts-in-list.
 - **A record whose checks stopped says so in words** (`Record_Checks_Stopped`):
   "checks stopped" in the record list's Problems column, which
   `Diagnostic_Counts_In_List` shares, and a line in the details. The
