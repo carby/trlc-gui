@@ -160,11 +160,21 @@ inside markup, lists and tuples are kept and resolved.
 
 | Tagged | Record in project | Has line | In a range | Expected |
 |---|---|---|---|---|
-| yes | yes | – | – | belongs to the record; fatal sets `checks_stopped` (record-checks-stopped) |
+| yes | yes | – | – | belongs to the record; fatal sets `checks_stopped` (`Record_Checks_Stopped`) |
 | yes | no | – | – | unattached |
 | no | – | no | – | unattached |
 | no | – | yes | yes | belongs to the record |
 | no | – | yes | no | unattached |
+
+**Checks stopped** (`Record_Checks_Stopped`, `stop_checks()`): from
+`check_results`, the failed fatal check and the check that evaluates to
+null mark their records, and the later failing checks on those records are
+not reported; failed checks that aren't fatal mark nothing. From
+`parse_errors`, fatal parse errors attached by line mark nothing. A
+decision table of made-up diagnostics: tagged and fatal (a check error or
+a null), tagged and not fatal, a tagged internal error, untagged, and
+tagged with a record that isn't in the project. The record list's Checks
+column and the details say "stopped" for exactly those records.
 
 **Record ranges** (boundary values): a parse diagnostic on the record's
 first line, a line after its last kept value, the closing brace, the blank

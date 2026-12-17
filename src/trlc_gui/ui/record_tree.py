@@ -1,7 +1,10 @@
 """The record list: every record, grouped by package and section
 (Record_List).
 
-A ttk.Treeview. A record's row has the record's fully qualified name as its
+A ttk.Treeview. A record whose checks stopped early says "stopped" in the
+Checks column, in words, so it doesn't rely on colour
+(Record_Checks_Stopped). A record's row has the record's fully qualified
+name as its
 item id, so the rest of the UI can find it by name; package and section
 rows get Tk's own ids, which never contain a dot, so they can't clash with
 one.
@@ -20,12 +23,14 @@ class RecordTree:
         selecting a package or section row calls nothing."""
         self.on_select = on_select
         self.frame = ttk.Frame(parent)
-        self.tree = ttk.Treeview(self.frame, columns=("type",),
+        self.tree = ttk.Treeview(self.frame, columns=("type", "checks"),
                                  selectmode="browse")
         self.tree.heading("#0", text="Record")
         self.tree.heading("type", text="Type")
+        self.tree.heading("checks", text="Checks")
         # The name column takes the extra width.
         self.tree.column("type", width=120, stretch=False)
+        self.tree.column("checks", width=70, stretch=False)
         scrollbar = ttk.Scrollbar(self.frame, orient="vertical",
                                   command=self.tree.yview)
         self.tree.configure(yscrollcommand=scrollbar.set)
@@ -81,7 +86,8 @@ class RecordTree:
                 if records is None or child.fqn in records:
                     self.tree.insert(row, "end", iid=child.fqn,
                                      text=child.name,
-                                     values=(child.type_name,),
+                                     values=(child.type_name,
+                                             checks_text(child)),
                                      tags=("record",))
                     listed = True
             elif self._insert(row, child, "section", records):
@@ -89,3 +95,10 @@ class RecordTree:
         if not listed:
             self.tree.delete(row)
         return listed
+
+
+def checks_text(record):
+    """What the Checks column says for record: "stopped" when a fatal
+    check, or a check that evaluated to null, ended its checks, so later
+    ones were not run (Record_Checks_Stopped); otherwise nothing."""
+    return "stopped" if record.checks_stopped else ""

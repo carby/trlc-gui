@@ -239,7 +239,9 @@ flowchart TD
   shown. A check diagnostic whose record failed to snapshot is listed as
   "no record". Its message and location still show where it came from.
 - Only check-phase diagnostics are tagged, so only they can set
-  `checks_stopped`. A fatal parse error doesn't stop any record's checks. It
+  `checks_stopped`. `stop_checks()` does that step for every diagnostic
+  before `attach()` runs, from the diagnostics as trlc tagged them: after
+  `attach()`, a parse diagnostic has a record too, by its line. A fatal parse error doesn't stop any record's checks. It
   stops all of them, and that shows up as `NOT_RUN`.
 
 ## 4. Load, swap and poll on the main thread

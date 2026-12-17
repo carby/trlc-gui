@@ -115,6 +115,9 @@ class Record:
     line: int
     # Every field of the record's type, in declaration order, set or not.
     fields: tuple[Field, ...] = ()
+    # A failed fatal check, or a check that evaluated to null, ended this
+    # record's checks: any after it were not run (Record_Checks_Stopped).
+    checks_stopped: bool = False
 
 
 @dataclass(frozen=True)

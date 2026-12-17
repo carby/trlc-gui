@@ -147,3 +147,18 @@ def test_select_scrolls_to_a_listed_record_and_says_if_it_is(tk_root,
     # A group row selected is no record.
     view.tree.selection_set(view.tree.get_children("")[0])
     assert view.selected() is None
+
+
+def test_a_record_whose_checks_stopped_says_so(tk_root, project):
+    # lobster-trace: TRLC_GUI.Record_Checks_Stopped
+    # In words, in its own column, so it doesn't rely on colour; nothing
+    # for a record whose checks all ran, failed or not.
+    loaded = ProjectLoader().load(project("check_results"))
+    view = shown(tk_root, loaded)
+    checks = {fqn: view.tree.set(fqn, "checks") for fqn in loaded.records}
+    assert checks == {
+        "Checked.Fine": "", "Checked.Negative": "", "Checked.Large": "",
+        "Checked.Unlucky": "stopped", "Checked.Unbounded": "stopped",
+        "Checked.Within": ""}
+    assert view.tree.heading("checks", "text") == "Checks"
+    assert view.tree.set("Checked.Unlucky", "type") == "Item"

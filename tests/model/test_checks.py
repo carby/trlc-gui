@@ -44,7 +44,8 @@ def test_checks_that_ran_are_complete(project):
     assert loaded.checks_skipped_by is None
     # Each check diagnostic is tagged with its record by trlc's loop.
     assert [d.record for d in loaded.diagnostics] == [
-        "Checked.Large", "Checked.Negative"]
+        "Checked.Large", "Checked.Negative", "Checked.Unbounded",
+        "Checked.Unlucky"]
 
 
 @pytest.mark.parametrize("name, file, line, message", [

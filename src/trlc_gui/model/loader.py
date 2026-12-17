@@ -203,6 +203,7 @@ class ProjectLoader:
         # Before building the Project: the snapshot adds to the diagnostics.
         records = self.snapshot(sm.stab, mh)
         ranges = self.record_ranges(sm.stab, records, mh)
+        records = stop_checks(mh.diagnostics, records)
         diagnostics = attach(mh.diagnostics, records, ranges)
         checks, cause = checks_status(sm, diagnostics)
         return Project(
@@ -509,6 +510,24 @@ def expressions(value):
     elif isinstance(value, ast.Tuple_Aggregate):
         for item in value.value.values():
             yield from expressions(item)
+
+
+def stop_checks(diagnostics, records):
+    """records, with checks_stopped set on each record whose checks a
+    fatal diagnostic ended (Record_Checks_Stopped, activity diagram 3).
+
+    Only a diagnostic trlc tagged with a record while checking counts: a
+    failed fatal check, or a check that evaluated to null, raises inside
+    that record's checks, and trlc's loop moves on to the next record. A
+    fatal parse error is never tagged; it stops every record's checks,
+    which Project.checks says. An internal error is tagged but not fatal:
+    it ends the whole loop, which Project.checks says too.
+    """
+    stopped = {diagnostic.record for diagnostic in diagnostics
+               if diagnostic.fatal and diagnostic.record in records}
+    return {fqn: replace(record, checks_stopped=True) if fqn in stopped
+            else record
+            for fqn, record in records.items()}
 
 
 def attach(diagnostics, records, ranges):

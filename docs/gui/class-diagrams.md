@@ -409,7 +409,14 @@ classDiagram
 
   A fatal diagnostic tagged with a record sets `Record.checks_stopped`. That
   covers a failed `fatal` check and a check that evaluates to null
-  (`Record_Checks_Stopped`).
+  (`Record_Checks_Stopped`): both raise inside the record's checks, and
+  the loop moves on to the next record, so its later checks never run.
+  `stop_checks()`, in the loader module, sets it from `mh.diagnostics`
+  before `attach()`, while "tagged" still means "tagged by the checks
+  loop": `attach()` gives parse diagnostics a record too, by line, and a
+  fatal parse error must not mark one. An internal error is tagged but not
+  fatal; it ends the whole loop, which `Project.checks` reports as
+  `STOPPED`. `Record` is frozen, so a stopped record is a `replace()`d copy.
 
   The loop is a small copy of trlc code. A unit test pins it to the trlc
   version, so a change in trlc shows up as a failing test.
@@ -516,6 +523,13 @@ classDiagram
   row has its `fqn` as item id, which `select(fqn)` uses; package and
   section rows get Tk's own ids, which never contain a dot, so they can't
   clash with one.
+- **The Checks column** says "stopped" for a record whose
+  `checks_stopped` is set, and nothing otherwise
+  (`Record_Checks_Stopped`). Words in a column of their own, not a colour
+  or an icon, so it doesn't rely on colour or on a font having a symbol,
+  and the record's name stays as it is in the files. The `DetailsPane`
+  says it too, under the file line, since a narrow list can crop the
+  column.
 
 **Immutability**
 - **`Project` really is immutable.** Collections are tuples or
@@ -936,6 +950,8 @@ classDiagram
     and then each field, on lines of their own, indented under the field;
     a line that wraps keeps its indent (`lmargin2`). A null field reads
     `null`, in italics, so it doesn't rely on colour (`Record_Details`).
+    A record whose checks stopped has a "Checks: stopped; the remaining
+    checks were not run" line after the file (`Record_Checks_Stopped`).
   - Each resolved `ReferenceValue`, including those inside `MarkupValue`,
     `ListValue` and `TupleValue`, becomes a text range with a link tag.
     `links` lists them in order.
@@ -1087,7 +1103,7 @@ classDiagram
 | `Diagnostic_Counts_In_List` | `Project.counts`, `RecordTree` |
 | `Unattached_Diagnostics` | `attach`, `ProjectLoader.record_ranges`, `ClosingBraces`, `Project.unattached`, `DiagnosticsPane` |
 | `Checks_Not_Run` | `TrackingSourceManager`, `Project.checks`, `ChecksStatus`, `ChecksBanner` |
-| `Record_Checks_Stopped` | `TrackingSourceManager`, `CollectingMessageHandler.current_record`, `Record.checks_stopped`, `RecordTree` |
+| `Record_Checks_Stopped` | `TrackingSourceManager`, `CollectingMessageHandler.current_record`, `stop_checks`, `Record.checks_stopped`, `RecordTree` (the Checks column), `DetailsPane` |
 | `Jump_To_Diagnostic` | `App.on_diagnostic_selected`, `App.show_record` |
 | `Partial_Results` | `ProjectLoader.snapshot`, `ProjectLoader.snapshot_record` |
 | `Keyboard_Navigation`, `Standard_Shortcuts` | Key bindings on `App.root` and `DetailsPane`. ttk widgets give Tab and arrow-key focus. |
@@ -1102,6 +1118,11 @@ classDiagram
 
 ## Decided
 
+- **A record whose checks stopped says so in words** (`Record_Checks_Stopped`):
+  "stopped" in a Checks column of the record list, and a line in the
+  details. Rejected: a colour or an icon, which rely on colour or on the
+  font; and a suffix on the record's name, which would show a name that
+  isn't in the files.
 - **One window, with paned windows** (`One_Window`). The record list, the
   details and the diagnostics share the main window, all visible at once,
   in `ttk.PanedWindow`s the user can resize, each pane kept above a minimum
