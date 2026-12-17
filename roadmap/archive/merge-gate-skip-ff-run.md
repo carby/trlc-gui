@@ -1,11 +1,13 @@
 +++
 id = "merge-gate-skip-ff-run"
 title = "Skip the merge result's run when the merge could fast-forward"
-bucket = "now"
-rank = 2
 filed = 2026-12-17
 gate = "a merge that could have been a fast-forward, of a commit with a passing CI note, was seen to complete without a new run and with that note on its merge commit"
 depends_on = ["merge-gate"]
+closed = 2026-12-17
+outcome = "shipped"
+shipped_as = "branch skip-ff-run-hooks"
+reason = "changed"
 
 [refs]
 files = ["requirements/process.trlc", ".githooks/ci-gate", ".githooks/ci-note-merge", "docs/test-plan.md", "docs/process/activity-diagrams.md"]
@@ -29,3 +31,5 @@ Done looks like:
 Open point for the implementation: a note made with an older check command than master's current one. The gate already trusts such notes on brought-in commits; decide whether the skip should too, and say so in the docs.
 
 Verification method from the test plan, section 5: Inspection and Demonstration, in a throwaway clone. A merge that could have been a fast-forward, of a tip with a passing note, completes without a new run and its merge commit gets the tip's result; the same merge after master moved on still runs the check; a tip with no note still gets checked.
+
+**2026-12-17: shipped in branch skip-ff-run-hooks, changed from the plan.** Shipped in ci-gate, stricter than the plan in three ways. The skip also needs the merge result to have exactly the head's tree, so a merge changed with --no-commit is still run. It needs the head's note to name the current master's check command, so a note from a branch's own check command or written by hand doesn't skip (from the architecture review; this settles the open point: older check commands are not trusted for the skip). A failing brought-in commit now stops the merge before the merge result is run. The decision comes after the brought-in commits are checked, so a head with no note is run once and that run counts. Demonstrated 2026-12-17 in a throwaway clone with a stub check on master: a head without a note was run once and the merge result not at all, the merge commit's note carrying taken from: <head>; a head with a hand-written pass note without a check command line still got a merge-result run; after master moved on, the merge result was run; a branch whose middle commit failed was refused with no merge-result run.
