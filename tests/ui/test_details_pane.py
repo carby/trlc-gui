@@ -112,6 +112,12 @@ def test_a_click_focuses_the_details_and_selected_text_copies(tk_root,
                                                               pane, loaded):
     # lobster-trace: TRLC_GUI.Record_Details
     pane.show(loaded.records["Values.Base"], loaded.directory)
+    # The window first gets the focus, as a click on it would give it from
+    # the window manager. Xvfb runs none, and without the window's focus a
+    # click only marks the widget that would get it, and focus_get() is None.
+    tk_root.focus_force()
+    tk_root.update()
+    assert tk_root.focus_get() is not pane.text
     pane.text.event_generate("<Button-1>", x=10, y=10)
     pane.text.event_generate("<ButtonRelease-1>", x=10, y=10)
     tk_root.update()

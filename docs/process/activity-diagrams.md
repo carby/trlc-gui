@@ -144,17 +144,13 @@ own working tree.
 ```mermaid
 flowchart TD
     start((" ")):::initial --> plat("print the platform:<br/>kernel, distribution, WSL or not")
-    plat --> env{"does this machine have<br/>uv, a display or xvfb-run,<br/>and the pinned roadmap CLI?"}
+    plat --> env{"does this machine have<br/>uv, xvfb-run<br/>and the pinned roadmap CLI?"}
     env -->|"[no]"| exit2("exit 2: nothing checked")
     exit2 --> d2(((" "))):::final
     env -->|"[yes]"| s1("trlc on requirements/")
     s1 --> s2("roadmap check, at the version<br/>roadmap.toml pins")
-    s2 --> disp{"display available?"}
-    disp -->|"[yes]"| py("uv run pytest")
-    disp -->|"[no]"| xpy("xvfb-run uv run pytest")
-    py --> m1{" "}
-    xpy --> m1
-    m1 --> cov("coverage report: branch coverage<br/>of trlc_gui, fails below 98%")
+    s2 --> xpy("xvfb-run uv run pytest")
+    xpy --> cov("coverage report: branch coverage<br/>of trlc_gui, fails below 98%")
     cov --> s4("build the LOBSTER report,<br/>which fails for a requirement<br/>with no test, no justification<br/>and no open roadmap item")
     s4 --> sum("print each step's result")
     sum --> ok{"did every step pass?"}
@@ -176,9 +172,11 @@ flowchart TD
   the gate stops the merge without writing a note, so a retry after fixing
   the machine checks the commit afresh. A fail note written by mistake can
   be removed with `git notes --ref=ci remove <commit>`.
-- **No test is skipped for lack of a display.** Without one, pytest runs
-  under `xvfb-run`, so the UI and system tests run too and the suite is the
-  full one (`Test_Every_Master_Commit`).
+- **No test is skipped for lack of a display, and none shares the
+  developer's.** pytest always runs under `xvfb-run`, so the UI and system
+  tests run too and the suite is the full one (`Test_Every_Master_Commit`).
+  Xvfb is used even where there is a display: on the developer's desktop,
+  their clicks and typing would take the focus from the test windows.
 - **Nothing here needs a CI service** (`Run_CI_Locally`). The hooks in
   diagram 1 and a developer at the terminal run exactly the same steps. A
   later hosted merge gate would call this command too.

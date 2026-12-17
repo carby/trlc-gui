@@ -51,8 +51,14 @@ testable without a display, so most tests run anywhere.
   Changed in responsive-while-loading: fakes that returned results on
   demand would have left that path untested.
 - UI and system tests need a display. Run by hand with plain `pytest` on a
-  machine without one, they are skipped. `scripts/check` runs them under
-  Xvfb (`xvfb-run`) there, so the CI run never skips them (section 7).
+  machine without one, they are skipped. `scripts/check` always runs them
+  under Xvfb (`xvfb-run`), so the CI run never skips them (section 7).
+  It uses Xvfb even where there is a display: on the developer's own
+  desktop, their clicks and typing take the keyboard focus from the test
+  windows and fail the tests that check it (flaky-gui-tests). A UI test
+  also doesn't assume the width of a font: X core fonts change with the
+  packages installed, so a test that needs text to fit a fixed width sets
+  its font in pixels.
   Inside the CI run the display skip turns into a failure instead: LOBSTER
   reads only the trace tags, so a skipped UI test would still count as
   covering its requirement. `scripts/check` exports `TRLC_GUI_CI=1` for
@@ -424,7 +430,7 @@ Inspection (I), Analysis (A) and Demonstration (D, a manual check).
 | `Supported_Platforms` | T, I | All automated tests run on Linux and under WSL |
 | `Command_Line_Launch` | T | System (installability) |
 | `Continuous_Integration` | I, D | Review of the git hooks; a merge that breaks each check in turn is seen to fail the CI run |
-| `Run_CI_Locally` | I, D | Review that the git hooks only call the command; run by hand, the command runs every automated test, UI and system tests included (with Xvfb where there is no display), and gives the same result as the CI run of the same commit |
+| `Run_CI_Locally` | I, D | Review that the git hooks only call the command; run by hand, the command runs every automated test, UI and system tests included (under Xvfb), and gives the same result as the CI run of the same commit |
 | `Test_Every_Master_Commit` | I, D | Review of the git hooks; a merge that brings two commits onto master is seen to give each of them, and the merge commit, a full test run, with the result in each commit's git note |
 | `Merge_Gate` | I, D | Review of the git hooks; a direct commit on master is seen to be refused, and a merge with one failing commit is seen not to complete |
 | `Code_Coverage` | I, D | Review of `scripts/check` and the coverage settings; code added without a test is seen to fail the CI run |
@@ -474,7 +480,8 @@ missing directory, and the 5,000-record performance project.
 
 - **pytest** runs every level. **coverage.py** measures branch coverage of
   `src/trlc_gui`.
-- **Xvfb** provides a display for UI and system tests where there is none.
+- **Xvfb** gives the UI and system tests in the CI run a display of their
+  own, whether or not the machine has one.
 - **LOBSTER** (`bmw-lobster-tool-trlc`, `bmw-lobster-tool-python`) for the
   traceability report that `Requirements_Traceability` requires.
 - All of them are dev-only, in a uv dependency group, so they never become
@@ -515,7 +522,7 @@ run happens there, as a merge gate (`Merge_Gate`):
   added.
 - `scripts/check` is the one command (`Run_CI_Locally`). Run it by hand from
   anywhere in the repository. It exits 2, before any step, if the machine
-  lacks uv, a display or `xvfb-run`, or the pinned roadmap CLI; the gate
+  lacks uv, `xvfb-run`, or the pinned roadmap CLI; the gate
   then records nothing and stops the merge, so `git commit` retries it once
   the machine is fixed.
 - The result is recorded against each commit as a git note under
@@ -535,8 +542,8 @@ The control flow is in
 Each CI run checks one exact commit, and runs:
 1. `trlc` on `requirements/`, so the requirements themselves stay valid.
 2. `roadmap check`, at the version `roadmap/roadmap.toml` pins.
-3. `uv run pytest`, the full suite. UI and system tests run under
-   `xvfb-run` where there is no display, so none are skipped.
+3. `uv run pytest`, the full suite, under `xvfb-run`, so no UI or system
+   test is skipped and none shares the developer's desktop.
 4. `coverage report`, which fails the run below 98% branch coverage of
    `trlc_gui` (`Code_Coverage`). Step 3 runs pytest under `coverage run`.
 5. The LOBSTER report, which fails the run for a requirement with no test,
