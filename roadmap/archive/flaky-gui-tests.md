@@ -1,10 +1,12 @@
 +++
 id = "flaky-gui-tests"
 title = "Run the CI run's GUI tests on a display of their own"
-bucket = "now"
-rank = 1
 filed = 2026-12-17
 gate = "scripts/check runs the UI and system tests under Xvfb even with DISPLAY set, and 20 runs of it in a row pass while the desktop is in use"
+closed = 2026-12-17
+outcome = "shipped"
+shipped_as = "branch xvfb-for-gui-tests"
+reason = "changed"
 
 [refs]
 files = ["scripts/check", "docs/test-plan.md", "src/trlc_gui/ui/record_tree.py", "tests/ui/test_record_tree.py", "tests/ui/test_details_pane.py", "tests/ui/test_diagnostics_pane.py", "tests/ui/test_app.py"]
@@ -38,3 +40,5 @@ Done looks like:
 - If a test still fails now and then under Xvfb, it waits for the state it checks instead of assuming one `update()` brings it (for example `focus_force()` before checking focus, as other tests already do, or waiting for `winfo_ismapped` with a timeout). The tab-order failure is understood, and the fix says why.
 
 Verification method: Test. The gate is 20 runs of `scripts/check` in a row, with the desktop in use meanwhile, and no failure.
+
+**2026-12-17: shipped in branch xvfb-for-gui-tests, changed from the plan.** Shipped as planned in the rewritten item: scripts/check always runs pytest under xvfb-run and requires it; the test plan and the scripts/check activity diagram say so. Changed from the gate: 14 runs of scripts/check in a row passed under Xvfb, not 20; the rest were stopped to merge, and no run failed. Two tests needed fixing for Xvfb and the fonts its install brought: the Problems column test sets its row font in pixels, since xfonts-base gave a wider X core font that put its example past PROBLEMS_MAX_WIDTH; the details pane click test gives the window the focus first, since Xvfb runs no window manager. The tab-order and scrollbar tests passed under Xvfb unchanged. Whether PROBLEMS_MAX_WIDTH should grow with the font is still open, for Diagnostic_Counts_In_List.

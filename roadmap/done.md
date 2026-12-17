@@ -14,9 +14,10 @@ append-only. See [`README.md`](README.md).
 
 - **Minimal release: every Must requirement implemented and tested** — 2026-12-16: 26 shipped, 1 declined
 
-### 2026-12 (41)
+### 2026-12 (42)
 
 - **shipped** [Implement and test Diagnostic_Counts_In_List](archive/diagnostic-counts-in-list.md) — closed 2026-12-17 as `branch diagnostic-counts-in-list`
+- **shipped** [Run the CI run's GUI tests on a display of their own](archive/flaky-gui-tests.md) — closed 2026-12-17 as `branch xvfb-for-gui-tests` — changed from the plan
 - **shipped** [Implement and test Fresh_State_On_Open](archive/fresh-state-on-open.md) — closed 2026-12-17 as `branch fresh-state-on-open`
 - **shipped** [Implement and test Keep_State_On_Reload](archive/keep-state-on-reload.md) — closed 2026-12-17 as `branch keep-state-on-reload`
 - **shipped** [Skip the merge result's run when the merge could fast-forward](archive/merge-gate-skip-ff-run.md) — closed 2026-12-17 as `branch skip-ff-run-hooks` — changed from the plan
