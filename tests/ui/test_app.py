@@ -1028,15 +1028,160 @@ def test_selecting_a_listed_record_selects_its_row(app, project):
 
 def test_a_new_project_is_listed_through_the_search(app, project):
     # lobster-trace: TRLC_GUI.Search
-    # Until fresh-state-on-open, the text stays across loads.
     # Before any project there is nothing to filter. Called directly too:
     # Tk only prints an error raised in the variable's trace.
     app.on_search("refers")
     type_search(app, "refers")
     assert listed(app) == []
-    app.swap_in(ProjectLoader().load(project("minimal")))
+    # A reload keeps the text, so the new project is listed through it.
+    directory = project("minimal")
+    app.swap_in(ProjectLoader().load(directory))
+    type_search(app, "refers")
+    app.swap_in(ProjectLoader().load(directory))
     assert app.search.text() == "refers"
     assert listed(app) == ["Minimal.Child"]
+
+
+def search_and_select(app, text, fqn):
+    """Type text into the search field and select fqn's row."""
+    type_search(app, text)
+    app.record_tree.tree.selection_set(fqn)
+    settle(app.root)
+    assert app.current == fqn and details_title(app) == fqn
+
+
+def assert_fresh(app):
+    """No search text, every record listed, nothing selected or shown."""
+    assert app.search.text() == "" and app.search.entry.get() == ""
+    assert sorted(listed(app)) == sorted(app.project.records)
+    assert app.current is None and details_title(app) == ""
+    assert app.record_tree.tree.selection() == ()
+
+
+def test_opening_another_directory_clears_the_search_and_selection(
+        opened, dialog, project):
+    # lobster-trace: TRLC_GUI.Fresh_State_On_Open
+    # Through Ctrl+O, as the user does it: the new project is listed
+    # whole, with nothing selected.
+    search_and_select(opened, "child", "Minimal.Child")
+    sections = project("sections")
+    dialog.answer = str(sections)
+    opened.choose_directory()
+    wait_for_load(opened)
+    settle(opened.root)
+    assert opened.project.directory == sections.resolve()
+    assert_fresh(opened)
+
+
+def test_the_search_and_selection_stay_until_the_new_project_is_shown(
+        opened, project):
+    # lobster-trace: TRLC_GUI.Fresh_State_On_Open
+    # "Once the new project is shown": while it loads, the old project
+    # keeps its search and selection, and what is typed meanwhile is
+    # cleared with them when it arrives.
+    sections = project("sections")
+    loader = scripted(opened, project=ProjectLoader().load(sections),
+                      hold=True)
+    search_and_select(opened, "child", "Minimal.Child")
+    opened.load(sections)
+    settle(opened.root)
+    assert opened.search.text() == "child"
+    assert opened.current == "Minimal.Child"
+    type_search(opened, "parent")
+    loader.release()
+    wait_for_load(opened)
+    settle(opened.root)
+    assert_fresh(opened)
+
+
+def test_the_same_directory_under_another_name_keeps_the_search(
+        app, project, monkeypatch):
+    # lobster-trace: TRLC_GUI.Fresh_State_On_Open
+    # Not another directory: the loader resolves the name, so "./minimal"
+    # and a link to it are a reload (Keep_State_On_Reload).
+    directory = project("minimal")
+    (directory.parent / "link").symlink_to(directory)
+    monkeypatch.chdir(directory.parent)
+    app.swap_in(ProjectLoader().load(directory))
+    for name in ("./minimal/", "link"):
+        type_search(app, "refers")
+        app.swap_in(ProjectLoader().load(name))
+        assert app.search.text() == "refers"
+        assert listed(app) == ["Minimal.Child"]
+
+
+def test_the_first_project_starts_fresh(app, project):
+    # lobster-trace: TRLC_GUI.Fresh_State_On_Open
+    # The first load counts as another directory: text typed before it
+    # arrives is cleared.
+    type_search(app, "refers")
+    app.swap_in(ProjectLoader().load(project("minimal")))
+    settle(app.root)
+    assert_fresh(app)
+
+
+def test_a_failed_load_of_another_directory_keeps_both(opened):
+    # lobster-trace: TRLC_GUI.Fresh_State_On_Open
+    # Nothing new is shown, so nothing is cleared.
+    search_and_select(opened, "child", "Minimal.Child")
+    scripted(opened, error=RuntimeError("no"))
+    opened.load(Path("/elsewhere"))
+    wait_for_load(opened)
+    settle(opened.root)
+    assert opened.search.text() == "child"
+    assert listed(opened) == ["Minimal.Child"]
+    assert opened.current == "Minimal.Child"
+    assert opened.record_tree.selected() == "Minimal.Child"
+
+
+def test_a_record_of_the_same_name_elsewhere_is_not_selected(
+        app, project, tmp_path):
+    # lobster-trace: TRLC_GUI.Fresh_State_On_Open
+    # Another copy of the project has the same full names, but is another
+    # directory: its Minimal.Child isn't the one that was selected.
+    directory = project("minimal")
+    other = tmp_path / "other"
+    shutil.copytree(directory, other)
+    app.swap_in(ProjectLoader().load(directory))
+    search_and_select(app, "child", "Minimal.Child")
+    app.swap_in(ProjectLoader().load(other))
+    settle(app.root)
+    assert_fresh(app)
+
+
+def test_a_list_failing_to_show_for_another_directory_still_raises(
+        app, project, monkeypatch):
+    # lobster-trace: TRLC_GUI.Fresh_State_On_Open
+    # lobster-trace: TRLC_GUI.Errors_To_Stderr
+    # Clearing the search lists the new project inside the field's trace,
+    # where Tk only prints an error. swap_in() must still raise, so the
+    # status bar says the load failed.
+    app.swap_in(ProjectLoader().load(project("minimal")))
+    type_search(app, "child")
+
+    def broken(*args):
+        raise RuntimeError("list broke")
+
+    monkeypatch.setattr(app.record_tree, "show", broken)
+    with pytest.raises(RuntimeError, match="list broke"):
+        app.swap_in(ProjectLoader().load(project("sections")))
+
+
+def test_another_directory_lists_the_new_project_only_once(
+        app, project, monkeypatch):
+    # lobster-trace: TRLC_GUI.Fresh_State_On_Open
+    # Clearing the search must not rebuild the old project's list first:
+    # on a large project that is a wasted rebuild.
+    app.swap_in(ProjectLoader().load(project("all_value_kinds")))
+    type_search(app, "level.high")
+    shown = []
+    real = app.record_tree.show
+    monkeypatch.setattr(app.record_tree, "show",
+                        lambda p, records: (shown.append(p),
+                                            real(p, records)))
+    loaded = ProjectLoader().load(project("minimal"))
+    app.swap_in(loaded)
+    assert shown == [loaded]
 
 
 def test_set_text_clear_and_focus(app, project):

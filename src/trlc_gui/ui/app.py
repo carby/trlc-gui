@@ -306,8 +306,17 @@ class App:
 
     def swap_in(self, project):
         """Show a newly loaded project (Record_List), and have the watcher
-        compare the disk with it from now on."""
-        if self.project is None or project.directory != self.project.directory:
+        compare the disk with it from now on.
+
+        Another directory than the one shown, or the first project,
+        starts fresh: no search text and nothing selected
+        (Fresh_State_On_Open). That is decided here, when the project
+        arrives, so text typed during the load is cleared too. The loader
+        resolves directories, so one directory however named is the same.
+        """
+        another = (self.project is None
+                   or project.directory != self.project.directory)
+        if another:
             # The StaleBanner was about the old directory's files, and
             # nothing in the new one has been compared yet. Reloading the
             # same directory keeps it until the files are seen to match.
@@ -319,11 +328,15 @@ class App:
         self.watcher.watch(project.directory, project.stamps)
         self.checking = True
         # Until keep-state-on-reload: a new project starts with nothing
-        # selected.
+        # selected. Before search.clear(): its on_search() selects current
+        # again, and a record of that name in another directory isn't it.
         self.current = None
         self.details.clear()
-        # The search text stays; fresh-state-on-open clears it for
-        # another directory.
+        if another:
+            # After project is set, so the on_search("") this fires lists
+            # the new project rather than the old one once more. A reload
+            # keeps the text.
+            self.search.clear()
         self.on_search(self.search.text())
         self.diagnostics.show(project.diagnostics, project.directory)
         self.checks_banner.show(project.checks, project.checks_skipped_by,
@@ -355,8 +368,11 @@ class App:
         if (self.listed is not None and self.listed[0] is self.project
                 and self.listed[1] == matches):
             return
-        self.listed = (self.project, matches)
+        # Noted only once shown: should show() raise inside the search
+        # field's trace, where Tk only prints the error, swap_in()'s own
+        # call tries again and raises to poll_load().
         self.record_tree.show(self.project, matches)
+        self.listed = (self.project, matches)
         if self.current is not None:
             self.record_tree.select(self.current)
 
