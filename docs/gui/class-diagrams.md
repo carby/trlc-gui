@@ -872,8 +872,8 @@ classDiagram
   and File › Reload call it, and so does the `StaleBanner`'s button. It
   goes through `load()`, so a reload asked for during a load starts at
   once, as a second Ctrl+O does, and the older result is dropped
-  (`Latest_Load_Wins`). Until keep-state-on-reload, nothing is selected
-  after a reload.
+  (`Latest_Load_Wins`). `swap_in()` keeps the search and the record shown
+  (`Keep_State_On_Reload`).
 - **`App.load()` and `App.reload()`** never block:
   1. They set `requested`, call `loader.start(directory)` and show
      `StatusBar.show_loading()`, then schedule `poll_load()` in 50 ms
