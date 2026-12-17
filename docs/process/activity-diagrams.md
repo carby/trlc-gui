@@ -64,8 +64,14 @@ flowchart TD
 
     more -->|"[no]"| tree("write the index as a tree: the merge result")
     tree --> tmp("make a temporary commit of that tree,<br/>with parents master and MERGE_HEAD")
-    tmp --> wt2("check it the same way [diagram 2]:<br/>a clean worktree, master's check command;<br/>exit 2 refuses without a note")
-    wt2 --> all{"every brought-in commit<br/>and the merge result passed?"}
+    tmp --> anyfail{"a brought-in commit failed?"}
+    anyfail -->|"[yes]"| fail
+    anyfail -->|"[no]"| ff{"could it have been a fast-forward?<br/>(one head, master its ancestor,<br/>the same tree as the head, the head's<br/>note says pass, by master's check command)"}
+    ff -->|"[yes]"| take("take over the head's note,<br/>with a taken from: line;<br/>no run of the merge result")
+    ff -->|"[no]"| wt2("check it the same way [diagram 2]:<br/>a clean worktree, master's check command;<br/>exit 2 refuses without a note")
+    take --> m2{" "}
+    wt2 --> m2
+    m2 --> all{"the merge result passed?"}
     all -->|"[no]"| fail("refuse: print the failed commits<br/>and steps; the merge stays<br/>in progress")
     fail --> exit1b("exit 1")
     exit1b --> end2(((" "))):::final
@@ -99,6 +105,23 @@ flowchart TD
   parents, so the post hook moves the pass onto it as a note. Both are
   compared, not only the tree: a passing result left behind by an aborted
   commit would otherwise let through any merge with the same files.
+- **A merge that could have been a fast-forward isn't run twice.** When the
+  merge has one head, the commit at the tip of master is an ancestor of it,
+  and the merge result has exactly the head's tree, the result holds the
+  same code the head's own run checked. If the head's CI note says pass, the
+  merge result isn't run again (`Merge_Gate`), and the merge commit gets the
+  head's note with a `taken from: <commit>` line (`Test_Every_Master_Commit`),
+  so the note shows it wasn't a run of its own. The decision comes after the
+  brought-in commits are checked, so a head with no note yet is run there,
+  once, and that run counts. Only a CI note made with the current master's
+  check command counts: not a run by hand, and not a note from another check
+  command, such as the branch's own when the hooks don't run from master. The
+  tree is compared too, so a merge whose result was changed before its
+  commit, with `git merge --no-commit`, is still run. The merge commit is
+  still made (`--no-ff`), and the `reference-transaction` hook lets master
+  move only to it.
+- **A brought-in commit that failed stops the merge at once.** The merge
+  result isn't run first, since the merge can't pass anyway.
 - **A refused merge stays in progress.** The developer fixes the branch and
   merges again, or gives up with `git merge --abort`.
 - **Master can't move any other way.** `prepare-commit-msg` only runs when
@@ -126,7 +149,9 @@ flowchart TD
   - `git -c core.hooksPath= ...` turns them off for one command;
   - the notes aren't protected: `git notes --ref=ci add -m "result: pass"`
     marks a commit as passed without a check, and the gate then reuses that
-    note;
+    note. Written with a `check command: master's, at <master>` line on the
+    head of a merge that could have been a fast-forward, it even skips the run
+    of the merge result, so the code lands with no run at all;
   - the wrappers `scripts/setup-hooks` put in the git directory can be
     edited or replaced.
 
@@ -208,6 +233,8 @@ flowchart TD
 | Check the developer's working tree, or the commit? | The commit, in a clean detached worktree. The working tree can hold changes that aren't committed. | Diagram 1 |
 | Check the branch's own commits, or only the merge result? | Both. Every commit that lands on master needs its own run (`Test_Every_Master_Commit`), and the merge can only pass if all of them passed. | Diagram 1 |
 | How is the merge result checked before it's committed? | As a temporary commit of the index's tree with the same parents. The real merge commit gets the pass note afterwards. | Diagram 1 |
+| Run the merge result when the merge could have been a fast-forward? | No, when the head's CI note says pass and the result has the head's tree: the merge commit takes over that note, with a `taken from:` line. A head with no note is run first, among the brought-in commits, and that run counts. | `Merge_Gate`, `Test_Every_Master_Commit`, diagram 1 |
+| Skip on a head's note made with another check command? | No. The note's `check command:` line must name the current master, otherwise the merge result is run. A head based on master's tip is noted with that master's check command anyway, so this costs nothing in the normal flow, and a note from a branch's own check command or written by hand can't skip the run. Found in the architecture review. | `Merge_Gate`, diagram 1 |
 | Check old history? | No. Only the commits a merge brings onto master are checked. | Diagram 1 |
 | A check that can't run on this machine? | Exit 2 before any step, and the gate records nothing and stops the merge. Found in the first architecture review: a missing tool was noted as the commit's failure, and the gate reuses notes. | Diagram 2 |
 | Stop the suite at the first failure? | No. Every step runs, and the command fails if any did. | Diagram 2 |

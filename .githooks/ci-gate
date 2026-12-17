@@ -10,6 +10,9 @@
 #     the merge brings onto master that has no CI note yet, oldest first, and
 #     records the result as a note on that commit under refs/notes/ci. Then it
 #     checks the merge result, which is about to become the merge commit.
+#     A merge that could have been a fast-forward, of a commit whose CI note
+#     says pass and names master's check command, skips that run and takes
+#     over the commit's note instead.
 #   - The merge only goes ahead if the merge result and every brought-in
 #     commit passed. ci-note-merge then records the merge commit's note, and
 #     the reference-transaction hook lets master move to it.
@@ -142,13 +145,8 @@ for commit in $brought; do
     [ "$result" = fail ] && failed_commits="$failed_commits $(git -C "$top" rev-parse --short "$commit")"
 done
 
-echo "CI run of the merge result, as $(git -C "$top" rev-parse --short "$candidate")"
-check "$candidate" || exit 1
-unchecked "$candidate"
-if [ "$result" != pass ]; then
-    echo "The CI run of the merge result failed, so the merge was stopped. Fix the branch and merge again, or run: git merge --abort" >&2
-    exit 1
-fi
+# A brought-in commit that failed stops the merge, so don't spend a run on
+# the merge result first.
 if [ -n "$failed_commits" ]; then
     cat >&2 <<MSG
 These commits failed their CI run:$failed_commits
@@ -157,6 +155,45 @@ without them, for example with git rebase -i, and merge again, or run:
 git merge --abort
 MSG
     exit 1
+fi
+
+# ff_note HEAD_COMMIT TREE: succeed if a merge of HEAD_COMMIT whose result is
+# TREE could have been a fast-forward and needs no run of its own: the commit
+# at the tip of master is an ancestor of HEAD_COMMIT, TREE is exactly
+# HEAD_COMMIT's tree, and HEAD_COMMIT's CI note says pass and was made with
+# the current master's check command. That run then checked this very tree
+# (Merge_Gate, Test_Every_Master_Commit). A note from another check command,
+# or written by hand without one, doesn't count: the merge result is run.
+ff_note() {
+    git -C "$top" merge-base --is-ancestor HEAD "$1" || return 1
+    [ "$2" = "$(git -C "$top" rev-parse "$1^{tree}")" ] || return 1
+    ff_text=$(git -C "$top" notes --ref=ci show "$1" 2>/dev/null) || return 1
+    [ "$(echo "$ff_text" | head -n 1)" = "result: pass" ] || return 1
+    ff_by=$(echo "$ff_text" | sed -n "s/^check command: master's, at //p" | head -n 1)
+    [ -n "$ff_by" ] &&
+        [ "$(git -C "$top" rev-parse -q --verify "$ff_by^{commit}")" = "$(git -C "$top" rev-parse refs/heads/master)" ]
+}
+
+# Only a merge with one head can have been a fast-forward. The head is
+# checked by now, if it had no note yet, in the loop above.
+skip=""
+case $heads in
+    *[!0-9a-f]*) ;; # more than one head
+    *) ff_note "$heads" "$tree" && skip=$(git -C "$top" rev-parse "$heads") ;;
+esac
+
+if [ -n "$skip" ]; then
+    echo "No CI run of the merge result: it has exactly the tree of $(git -C "$top" rev-parse --short "$skip"), whose CI run passed, so it takes over that note"
+    git -C "$top" notes --ref=ci show "$skip" > "$work/note" &&
+        echo "taken from: $skip" >> "$work/note" || exit 1
+else
+    echo "CI run of the merge result, as $(git -C "$top" rev-parse --short "$candidate")"
+    check "$candidate" || exit 1
+    unchecked "$candidate"
+    if [ "$result" != pass ]; then
+        echo "The CI run of the merge result failed, so the merge was stopped. Fix the branch and merge again, or run: git merge --abort" >&2
+        exit 1
+    fi
 fi
 # The tree and the parents identify the merge that was checked: a merge
 # commit is let through and noted only if both match.

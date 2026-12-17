@@ -5,7 +5,9 @@
 # result before the merge commit existed, and left the result in
 # $GIT_DIR/ci-merge-result: the tree it checked, the parents, then the note.
 # If the new commit on master is a merge with that same tree and those same
-# parents, the note goes on it.
+# parents, the note goes on it. For a merge that could have been a
+# fast-forward, that note is the merged commit's own, with a "taken from:"
+# line naming it, so it shows the merge commit had no run of its own.
 # A post hook can't stop anything, so this only records.
 
 git_dir=$(git rev-parse --absolute-git-dir) || exit 0

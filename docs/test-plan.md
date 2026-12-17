@@ -431,8 +431,8 @@ Inspection (I), Analysis (A) and Demonstration (D, a manual check).
 | `Command_Line_Launch` | T | System (installability) |
 | `Continuous_Integration` | I, D | Review of the git hooks; a merge that breaks each check in turn is seen to fail the CI run |
 | `Run_CI_Locally` | I, D | Review that the git hooks only call the command; run by hand, the command runs every automated test, UI and system tests included (under Xvfb), and gives the same result as the CI run of the same commit |
-| `Test_Every_Master_Commit` | I, D | Review of the git hooks; a merge that brings two commits onto master is seen to give each of them, and the merge commit, a full test run, with the result in each commit's git note |
-| `Merge_Gate` | I, D | Review of the git hooks; a direct commit on master is seen to be refused, and a merge with one failing commit is seen not to complete |
+| `Test_Every_Master_Commit` | I, D | Review of the git hooks; a merge that brings two commits onto master is seen to give each of them, and the merge commit, a full test run, with the result in each commit's git note; a merge that could have been a fast-forward is seen to give its merge commit the merged commit's note, with a `taken from:` line |
+| `Merge_Gate` | I, D | Review of the git hooks; a direct commit on master is seen to be refused, and a merge with one failing commit is seen not to complete; a merge that could have been a fast-forward, of a commit with a passing CI note, is seen to complete without a new run |
 | `Code_Coverage` | I, D | Review of `scripts/check` and the coverage settings; code added without a test is seen to fail the CI run |
 | `Requirements_Traceability` | I, D | Review of the LOBSTER configuration; removing a requirement's only test is seen to fail the CI run |
 
@@ -510,6 +510,13 @@ run happens there, as a merge gate (`Merge_Gate`):
   the merge brings onto master and the merge result, and the merge only
   completes if all of them passed. This includes a merge that stopped on a
   conflict, when `git commit` concludes it.
+- A merge that could have been a fast-forward isn't run twice: when the
+  commit at the tip of master is an ancestor of the one commit merged, the
+  merge result has that commit's tree, and that commit's CI note says pass,
+  the merge result isn't run again. The merge commit takes over that note,
+  with a `taken from:` line naming the commit. The note must have been made
+  with the current master's check command, so a note written by hand or by
+  a branch's own check command doesn't skip the run.
 - The `prepare-commit-msg` hook does this, through `.githooks/ci-gate`. A
   `reference-transaction` hook also refuses any other forward move of
   master, such as a fast-forward, `git reset` or `git update-ref`.
@@ -556,7 +563,9 @@ hand before merging (`Run_CI_Locally`), so the two can't drift apart.
 A local gate catches mistakes, but can be got round: `--no-verify` skips
 neither hook, but a clone without `scripts/setup-hooks` has no hooks,
 `git -c core.hooksPath= ...` turns them off for one command, and a note
-written by hand with `git notes --ref=ci add` counts as a pass. Process
+written by hand with `git notes --ref=ci add` counts as a pass, and on the
+head of a merge that could have been a fast-forward it can even skip the
+run of the merge result. Process
 diagram 1 lists them all. Closing those gaps is the job of the later hosted
 merge gate.
 
