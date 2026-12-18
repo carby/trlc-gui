@@ -2,13 +2,16 @@
 
 Derived from the requirements in
 [`requirements/process.trlc`](../../requirements/process.trlc). These are about
-how trlc-gui is built and verified, not about what the application does. The
+how trlc-gui is built, verified, installed and documented, not about what
+the application does. The
 application's own use cases are in [`../gui/use-cases.md`](../gui/use-cases.md).
 
-The diagram uses the same conventions as `../gui/use-cases.md`: Mermaid has no use
-case diagram type, so this is a flowchart in which circles are actors,
+The diagrams use the same conventions as `../gui/use-cases.md`: Mermaid has no use
+case diagram type, so these are flowcharts in which circles are actors,
 rounded boxes are use cases, the box is the system boundary, and dashed
-arrows are `«include»` relations.
+arrows are `«include»` / `«extend»` relations.
+
+## 1. Check pipeline
 
 The system is the **check pipeline**: the single command that runs every
 check (`Run_CI_Locally`), and the git hooks that call it. Both live in the
@@ -34,6 +37,7 @@ flowchart LR
         reqs([Check the requirements])
         roadmap([Check the roadmap])
         tests([Run the full test suite])
+        cov([Measure the code coverage])
         trace([Build the traceability report])
         results([Review a commit's results])
     end
@@ -49,6 +53,7 @@ flowchart LR
     suite -. "«include»" .-> reqs
     suite -. "«include»" .-> roadmap
     suite -. "«include»" .-> tests
+    suite -. "«include»" .-> cov
     suite -. "«include»" .-> trace
 ```
 
@@ -66,7 +71,84 @@ flowchart LR
   passed or failed, for example before closing a roadmap item on a green
   run. Each result is recorded against its commit as a git note, so
   `git log --notes=ci` shows it.
-- The suite fails if any of its four parts fails (`Continuous_Integration`).
+- **Measure the code coverage** reports the branch coverage of trlc_gui
+  by the test run, and fails below 98% (`Code_Coverage`).
+- The suite fails if any of its five parts fails (`Continuous_Integration`).
+
+## 2. Getting started
+
+The system is the **repository as a new person finds it**: `README.md`
+and the uv build of the clone. There are two actors. A **User** wants to
+run trlc-gui. A **Developer** wants to work on it, and is also a user:
+everything a user can do, a developer can do too.
+
+trlc-gui will be published on PyPI once the repository is on GitHub
+(`roadmap/decisions.md`, 2026-12-18). Until then a clone is the only way
+to get it, so installing means building and installing from a clone. A
+use case for installing from PyPI comes with the `packaging-requirements`
+roadmap item. Starting trlc-gui on a directory, once it is installed, is
+the application's *Open project directory* in `../gui/use-cases.md`.
+
+```mermaid
+flowchart LR
+    user((User))
+    dev((Developer))
+
+    subgraph repo [Repository: README.md and the uv build]
+        direction TB
+        learn([Learn what trlc-gui is and why it uses Tkinter])
+        install([Install trlc-gui from a clone])
+        build([Build the wheel and sdist])
+        managed([Install with a uv-managed Python])
+        update([Update or uninstall trlc-gui])
+        fix([Fix a known installation problem])
+        setup([Set up a clone for development])
+        hooks([Turn on the merge gate])
+        local([Run checks locally: diagram 1])
+    end
+
+    user --- learn
+    user --- install
+    user --- update
+    dev --- setup
+
+    install -. "«include»" .-> build
+    install -. "«include»" .-> managed
+    fix -. "«extend»" .-> install
+    setup -. "«include»" .-> hooks
+    setup -. "«include»" .-> local
+```
+
+- **Learn what trlc-gui is and why it uses Tkinter** is the README's
+  opening, and its section after the install steps. It explains the
+  choice: trlc's command line has no stable output another program could
+  read records from (`--debug-api-dump` is a debug aid, with no stability
+  promise, no source locations and no diagnostics), so the GUI uses
+  trlc's Python package, and Tkinter keeps trlc the only dependency
+  (`Getting_Started_Guide`, `Use_TRLC_API`, `Tkinter_GUI`).
+- **Install trlc-gui from a clone** is one `uv tool install` of the clone
+  that names a supported CPython version (`Local_Build_And_Install`). It
+  includes *Install with a uv-managed Python*, `--managed-python`, so that
+  Tkinter is there without system packages (`Python_With_Tk`); uv tool
+  install ignores the project's own `python-preference`. The README gives
+  the command as it is run (`Getting_Started_Guide`).
+- **Build the wheel and sdist** is one `uv build`, the same distributions
+  PyPI will later get (`Local_Build_And_Install`).
+- **Update or uninstall trlc-gui**: after `git pull`, `uv tool upgrade
+  trlc-gui` installs the clone's new code, which running the install
+  again doesn't while the version stays 0.1.0; `uv tool uninstall
+  trlc-gui` removes it (`Local_Build_And_Install`).
+- **Fix a known installation problem** extends the install when it, or
+  the first start, fails in a known way: a free-threaded default Python
+  that trlc's cvc5 dependency has no wheels for fails the install, and a
+  Python with no Tkinter fails the first start. The README gives the
+  error the user sees and the command that fixes it
+  (`Getting_Started_Guide`).
+- **Set up a clone for development** follows the README's developer part:
+  the tools to install, `scripts/setup-hooks` to turn on the merge gate,
+  and `scripts/check` to run every check (`Developer_Guide`). Without the
+  hooks, a commit on master isn't refused, so *Turn on the merge gate* is
+  the step that matters most.
 
 ## Traceability
 
@@ -82,6 +164,15 @@ flowchart LR
 | Run the full test suite | `Continuous_Integration`, `Test_Every_Master_Commit` |
 | Build the traceability report | `Requirements_Traceability` |
 | Review a commit's results | `Test_Every_Master_Commit` |
+| Measure the code coverage | `Code_Coverage` |
+| Learn what trlc-gui is and why it uses Tkinter | `Getting_Started_Guide` |
+| Install trlc-gui from a clone | `Local_Build_And_Install`, `Getting_Started_Guide`, `Command_Line_Launch` |
+| Build the wheel and sdist | `Local_Build_And_Install` |
+| Install with a uv-managed Python | `Local_Build_And_Install`, `Python_With_Tk` |
+| Update or uninstall trlc-gui | `Local_Build_And_Install`, `Getting_Started_Guide` |
+| Fix a known installation problem | `Getting_Started_Guide` |
+| Set up a clone for development | `Developer_Guide` |
+| Turn on the merge gate | `Developer_Guide`, `Merge_Gate` |
 
 How the suite is run, and where, is in section 7 of the
 [test plan](../test-plan.md).
