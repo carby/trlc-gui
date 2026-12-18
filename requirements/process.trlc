@@ -1,7 +1,8 @@
 package TRLC_GUI
 
-// Requirements on how trlc-gui is built and verified, rather than on what
-// the application does. The product requirements are in gui.trlc.
+// Requirements on how trlc-gui is built, verified and documented, rather
+// than on what the application does. The product requirements are in
+// gui.trlc.
 
 section "Development process" {
 
@@ -65,5 +66,37 @@ section "Development process" {
     rationale   = "Untested code is where a requirement can be broken without any test noticing. A fixed threshold, checked on every run, keeps the coverage from slipping as the application grows; the few lines that can't be tested reasonably are excluded explicitly, with a reason, rather than lowering the threshold."
     derived_from = [Continuous_Integration]
     verified_without_test = "Inspection and demonstration: scripts/check and the coverage settings in pyproject.toml are reviewed, and code added without a test is seen to fail the CI run on coverage."
+  }
+}
+
+section "Getting started" {
+
+  Requirement Getting_Started_Guide {
+    description = "The repository shall have a README.md at its root that tells a new user what trlc-gui is, which platforms and Python versions it supports, the supported commands that install it, the command that starts it on a directory of TRLC files, and, for each known installation problem, the error the user sees and the command that fixes it. After the installation instructions, it shall explain why trlc-gui is a Python application with a Tkinter user interface. Every install command it gives shall work, as given, on a supported platform."
+    kind        = Kind.Constraint
+    priority    = Priority.Must
+    rationale   = "Command_Line_Launch promises a command that starts like any installed program, but today a working install needs uv flags that nothing written names: --managed-python for a Python with Tkinter, and --python where uv's default Python is free-threaded. The README is the first and often only thing a new user reads, so it is where those belong. An install command that has stopped working is worse than none, so the commands are held to working as given. The choice of Python and Tkinter surprises users who expect a web or Qt application, and the README is where they look for why. In short: trlc's command line prints only diagnostics meant for people, with no output another program could read records from, so a GUI written in another language would need its own TRLC parser, which Use_TRLC_API rules out; the GUI therefore uses trlc's Python package, and Tkinter, being part of Python's standard library, keeps the dependencies to trlc alone (Minimal_Dependencies, Tkinter_GUI)."
+    derived_from = [Command_Line_Launch, Use_TRLC_API, Tkinter_GUI]
+    verified_without_test = "Inspection and demonstration: README.md is reviewed against this list, and on a fresh Debian container with only uv installed, each install command in it is run as written and the trlc-gui command it gives is seen to open a project."
+  }
+
+  Requirement Developer_Guide {
+    description = "README.md shall tell a developer how to start working on trlc-gui from a fresh clone: the tools to install, the command that turns on the merge gate in the clone, the command that runs every check (scripts/check), the command that merges a branch into master (scripts/merge), and where the requirements, the test plan and the roadmap are."
+    kind        = Kind.Constraint
+    priority    = Priority.Should
+    rationale   = "The merge gate only works in a clone where scripts/setup-hooks has been run, and scripts/check stops before any step when uv, Xvfb or the pinned roadmap CLI is missing. Both are easy to miss without being told, and a developer who misses them commits to master unchecked or can't run the checks at all."
+    derived_from = [Run_CI_Locally, Merge_Gate, Rebase_Before_Merge]
+    verified_without_test = "Inspection and demonstration: README.md is reviewed against this list, and on a fresh clone, following it is seen to turn on the merge gate and give a passing scripts/check."
+  }
+}
+
+section "Packaging and installation" {
+
+  Requirement Local_Build_And_Install {
+    description = "From a clone of the repository, with only uv installed, a single uv command shall build trlc-gui into a wheel and a source distribution, and a single uv tool install command, naming the clone and a supported CPython version, shall install the trlc-gui command with a uv-managed Python interpreter that has Tkinter, without the user installing any system package."
+    kind        = Kind.Constraint
+    priority    = Priority.Must
+    rationale   = "trlc-gui will be published on PyPI, but not until the repository is on GitHub (roadmap decision of 2026-12-18), so until then a clone is the only way to get it, for users as well as developers. uv tool install ignores the project's [tool.uv] python-preference, so the install command itself must ask for a uv-managed Python, or Debian and Ubuntu without python3-tk give one with no Tkinter (Python_With_Tk). It must also name a version, because uv's default Python can be a free-threaded build that trlc's cvc5 dependency has no wheels for. Building the same wheel that PyPI will later get keeps the local install and the published one the same."
+    derived_from = [Command_Line_Launch, Python_With_Tk]
   }
 }

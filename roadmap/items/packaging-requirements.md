@@ -4,7 +4,7 @@ title = "Write requirements for packaging, installation, CI deployment and getti
 bucket = "later"
 rank = 4
 filed = 2026-12-15
-blocked_on = "how trlc-gui is distributed: where the package is published, how end users and CI install it, and what install instructions it ships with"
+blocked_on = "the repository being published on GitHub: PyPI is chosen (decisions.md, 2026-12-18), and publishing needs the public repository, a hosted CI to publish from, and a license"
 
 [refs]
 files = ["requirements/gui.trlc", "docs/gui/package-diagrams.md"]
@@ -19,5 +19,7 @@ The purpose is to write requirements, with their verification in the test plan, 
 - **Installation:** which commands are supported, and that they give a Python with tkinter, e.g. `uv tool install --managed-python trlc-gui`.
 - **Deployment in CI:** how a CI job installs and runs trlc-gui, or its checks, on a fresh machine.
 - **End-user guidance:** instructions that get a new user up and running, and a one-line error that names the fix when tkinter is missing.
+
+Decided on 2026-12-18 (decisions.md): trlc-gui is published on PyPI, once the repository is on GitHub. Until then, `Local_Build_And_Install` covers building and installing from a clone, and `Getting_Started_Guide` the end-user guidance; what is left here is publishing, installing from PyPI, deployment in CI, and the one-line error when tkinter is missing.
 
 Done when those requirements are filed in `requirements/`, the test plan says how each is verified, and each requirement that needs work has its own roadmap item. `installable-with-default-python` may be folded into one of them.
