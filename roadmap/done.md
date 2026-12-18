@@ -14,12 +14,13 @@ append-only. See [`README.md`](README.md).
 
 - **Minimal release: every Must requirement implemented and tested** — 2026-12-16: 26 shipped, 1 declined
 
-### 2026-12 (49)
+### 2026-12 (50)
 
 - **shipped** [Implement and test Debug_Option](archive/debug-option.md) — closed 2026-12-18 as `branch debug-option`
 - **shipped** [Implement and test Fatal_Crash_Trace](archive/fatal-crash-trace.md) — closed 2026-12-18 as `branch fatal-crash-trace`
 - **shipped** [Implement and test Follow_References](archive/follow-references.md) — closed 2026-12-18 as `branch follow-references`
 - **shipped** [Implement and test Keyboard_Navigation](archive/keyboard-navigation.md) — closed 2026-12-18 as `branch keyboard-navigation`
+- **shipped** [Implement and test Local_Build_And_Install](archive/local-build-and-install.md) — closed 2026-12-18 as `branch local-build-and-install`
 - **shipped** [Implement and verify Rebase_Before_Merge](archive/rebase-before-merge.md) — closed 2026-12-18 as `branch rebase-before-merge` — changed from the plan
 - **shipped** [Implement and test Standard_Shortcuts](archive/standard-shortcuts.md) — closed 2026-12-18 as `branch standard-shortcuts`
 - **shipped** [Implement and test Unresolved_References](archive/unresolved-references.md) — closed 2026-12-18 as `branch unresolved-references`
