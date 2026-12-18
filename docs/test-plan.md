@@ -305,16 +305,23 @@ events that must change nothing:
 - **Keyboard** (`Keyboard_Navigation`), with real key events after the
   window gets the focus: Tab goes search field, record list, details, each
   link in turn, diagnostics, and Shift+Tab back, including Shift+Tab sent
-  as `ISO_Left_Tab`; a record with no links is passed straight through.
-  The current link is boxed, raised over the link's colours and scrolled
-  into view, and leaving or showing another record forgets it. The arrow
-  keys move through the record list and the diagnostics as soon as they
-  are tabbed into, from the record shown after a jump, and after a reload
-  rebuilt the list; tabbing in selects nothing. Enter and keypad Enter
-  follow the current link, keep the focus in the details, and the next Tab
-  is on the new record's first link; with no current link Enter does
-  nothing. F10 and Alt+F reach the File menu, whose entries all have an
-  underlined letter.
+  as `ISO_Left_Tab`; with no links the next Tab leaves the details at
+  once, and Control+Tab and Control+Shift+Tab always do. The current link
+  is boxed, raised over the link's colours and scrolled into view, with
+  the insert mark on it, so Down keeps it in view; Page Down scrolls.
+  Showing another record, or another widget taking the focus, forgets
+  it; the File menu taking the focus doesn't. The arrow keys move
+  through the record list and the diagnostics as soon as they are tabbed
+  into, from the record shown after a jump, and after a rebuild, with or
+  without a record shown; tabbing in selects nothing, and the first
+  arrow key in the diagnostics selects the first one. Enter and keypad
+  Enter follow the current link, keep the focus in the details, and the
+  next Tab is on the new record's first link; with no current link Enter
+  does nothing. Tab reaches the `ChecksBanner`'s Show error button after
+  the diagnostics, and Space on it selects the error; it is disabled
+  while no error is named. F10 and Alt+F reach the File menu, whose
+  entries all have an underlined letter, and Alt+F then O chooses a
+  directory.
 - **Shortcuts:** each one in `Standard_Shortcuts`, also with Caps Lock on.
 - **One window** (`One_Window`): after `root.update()`, the record list,
   details and diagnostics areas each have `winfo_ismapped()` true, a size
@@ -402,10 +409,12 @@ Run before a release, on a real display:
    with F5 and from the menu; Tab to the search field and type; Tab to
    the list and walk it with the arrow keys, Left and Right closing and
    opening a package; Tab into the details, Tab and Shift+Tab between
-   the links, which show a box, and Enter on one; Tab to the
-   diagnostics and walk them, the details following; with the "Files
-   changed on disk" banner shown, Tab past the diagnostics to its Reload
-   button and press Space. The focus is always visible, and Tab never
+   the links, which show a box, and Enter on one; scroll a long record
+   with Page Down and the arrow keys, and leave it with Control+Tab;
+   Tab to the diagnostics and walk them, the details following; with the
+   "Files changed on disk" banner shown, Tab past the diagnostics to its
+   Reload button and press Space, and with the checks banner shown, to
+   its Show error button. The focus is always visible, and Tab never
    gets stuck.
 3. Edit a requirement in an editor while the GUI is open: within a few
    seconds the "Files changed on disk" banner appears, above the checks

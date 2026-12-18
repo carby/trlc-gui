@@ -865,7 +865,8 @@ classDiagram
   - **Tab order** follows the stacking order: creation order, except
     `banners`, which `App` lifts to the end, so it goes `SearchBar`,
     `RecordTree`, `DetailsPane`, `DiagnosticsPane`, then the Reload button
-    while the `StaleBanner` shows (`Keyboard_Navigation`).
+    while the `StaleBanner` shows and the `ChecksBanner`'s Show error
+    button while it shows an error (`Keyboard_Navigation`).
 
   There are no tabs, dialogs or extra windows for any of the three, apart
   from the directory dialog of `Select_Directory`.
@@ -1022,19 +1023,29 @@ classDiagram
     call `next_link()` (`Keyboard_Navigation`). That moves
     `current_link`, from none to the first or the last link, and marks it
     with the `current-link` tag: boxed (`relief="solid"`) as well as in
-    the selection colours, so it doesn't rely on colour, raised over the
-    link's own tags and scrolled into view. Past the last link, or before
-    the first, the focus moves to the next or previous widget, as Tab
-    does anywhere else; a record with no links is passed straight
-    through. Tabbing into the details, either way, lands on the Text
-    with no current link; the next Tab or Shift+Tab picks the first or
-    the last.
+    the inactive selection's colour, so it doesn't rely on colour nor
+    look like text selected to copy, raised over the link's own tags and
+    scrolled into view. It puts the insert mark there too, invisible in a
+    disabled Text, so the arrow keys, Page Up and Page Down, which scroll
+    the details, and Shift+arrows, which select, go on from the link
+    rather than from the top. Past the last link, or before the first,
+    the focus moves to the next or previous widget, as Tab does anywhere
+    else. Tabbing into the details, either way, lands on the Text with
+    no current link, its focus ring drawn (`highlightthickness=1`, as a
+    disabled Text draws no insert cursor); the next Tab or Shift+Tab
+    picks the first or the last link, or, with none, leaves at once.
+  - Control+Tab and Control+Shift+Tab leave the details at once, past
+    every link, as they leave any Text. They match `<<NextWindow>>` and
+    `<<PrevWindow>>` too, which win over a binding of their own, so the
+    handler reads the Control bit of the event's state.
   - Enter and keypad Enter call `follow_current()`, which follows the
     current link and does nothing without one (`Follow_References`,
     `Standard_Shortcuts`). `show()` resets `current_link`, so after
     Enter the next Tab moves to the first link of the record followed
-    to. Losing the focus resets it too, so nothing stays highlighted
-    where Enter wouldn't follow it.
+    to. Moving the focus to another widget resets it too, once Tk is
+    idle, so nothing stays highlighted where Enter wouldn't follow it;
+    the window losing the focus, or a menu taking it, as F10 and Alt+F
+    do, keep it, as the focus comes back to the details.
   - Key events are bound on the widget, not on the tags, so they don't depend
     on how Tk routes key events to tags.
   - An unresolved reference is plain text and isn't in `links`
@@ -1054,10 +1065,14 @@ classDiagram
   when the user tabs into a list nothing was clicked in, or after
   `show()` deleted the row. So `RecordTree` and `DiagnosticsPane` each
   give theirs one at the end of `show()`, the only place rows are
-  deleted: the first row, as `show()` leaves none selected. That selects nothing, so tabbing in leaves the details
-  as they are; the arrow keys then go on from that row. `RecordTree.select()`
-  makes the row it selects the focus row too, so after a jump or a link
-  the arrows go on from the record shown.
+  deleted: the first row, as `show()` leaves none selected. That selects
+  nothing, so tabbing in leaves the details as they are; the arrow keys
+  then go on from that row. `RecordTree.select()` makes the row it
+  selects the focus row too, so after a jump or a link the arrows go on
+  from the record shown. In the record list the first row is a package,
+  so the first Down reaches the first record; in the diagnostics, the
+  first Up or Down with nothing selected selects the focus row, the
+  first diagnostic, rather than moving past it.
 - **`App.show_record(fqn, clear_search)`** is the one place that selects a
   record. It is used by a row selection, `on_follow()`,
   `on_diagnostic_selected()` and `swap_in()`. `current` is the record in the
@@ -1082,8 +1097,11 @@ classDiagram
   cut at the window's edge instead of widening the window. A click calls
   `App.show_checks_cause()`, which selects the cause in the
   `DiagnosticsPane` with `select()`, where the full message and its
-  explanation show, and gives that list the focus. `swap_in()` shows or
-  hides the banner.
+  explanation show, and gives that list the focus. So does its Show
+  error button, the keyboard's way there (`Keyboard_Navigation`): always
+  packed, so `update_minsize()` counts it, and disabled, which also
+  leaves it out of the tab order, while the banner names no error.
+  `swap_in()` shows or hides the banner.
 - **`StaleBanner`**, in `ui/banners.py`, has the same colours: "Files
   changed on disk since this project was loaded." and a Reload button
   that calls `App.reload()` (`Prompt_Reload_On_Change`). There is no close
@@ -1196,7 +1214,7 @@ classDiagram
 | `Record_Checks_Stopped` | `TrackingSourceManager`, `CollectingMessageHandler.current_record`, `mark_checks_stopped`, `Record.checks_stopped`, `RecordTree` (the Problems column), `DetailsPane` |
 | `Jump_To_Diagnostic` | `App.on_diagnostic_selected`, `App.show_record` |
 | `Partial_Results` | `ProjectLoader.snapshot`, `ProjectLoader.snapshot_record` |
-| `Keyboard_Navigation`, `Standard_Shortcuts` | Key bindings on `App.root` and `DetailsPane`. ttk widgets give Tab and arrow-key focus. |
+| `Keyboard_Navigation`, `Standard_Shortcuts` | Key bindings on `App.root` and `DetailsPane`. ttk widgets give Tab and the arrow keys, once `RecordTree` and `DiagnosticsPane` give their Treeview a focus row; the `ChecksBanner`'s Show error button. |
 | `Contain_TRLC_Failures` | `ProjectLoader.register`, `ProjectLoader.run_trlc`, `CollectingMessageHandler.ice_loc`, `CollectingMessageHandler.internal_error`, `TrlcInternalError` |
 | `Errors_To_Stderr` | Tkinter's default `report_callback_exception`, which `App` keeps, `cli.main` (catches nothing unexpected), `BackgroundLoader.run` |
 | `Fatal_Crash_Trace`, `Debug_Option`, `Command_Line_Options` | `cli.main` |

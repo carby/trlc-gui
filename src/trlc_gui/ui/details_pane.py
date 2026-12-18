@@ -57,7 +57,10 @@ class DetailsPane:
     def __init__(self, parent, on_follow):
         self.on_follow = on_follow
         self.frame = ttk.Frame(parent)
+        # highlightthickness: a visible focus ring on every platform, as a
+        # disabled Text draws no insert cursor (Keyboard_Navigation).
         self.text = tk.Text(self.frame, state="disabled", takefocus=1,
+                            highlightthickness=1,
                             wrap="word", width=1, height=1,
                             padx=6, pady=6, font="TkDefaultFont")
         scrollbar = ttk.Scrollbar(self.frame, orient="vertical",
@@ -87,20 +90,25 @@ class DetailsPane:
         # Underlined as well as coloured, so a link doesn't rely on colour.
         self.text.tag_configure("link", foreground="blue", underline=True)
         # The link Tab moved to: boxed as well as highlighted, so it
-        # doesn't rely on colour. Raised over the link's own tags.
+        # doesn't rely on colour, and in the inactive selection's colour,
+        # so it doesn't look like text selected to copy. Raised over the
+        # link's own tags.
         self.text.tag_configure(
             "current-link", relief="solid", borderwidth=1,
-            background=self.text.cget("selectbackground"),
-            foreground=self.text.cget("selectforeground"))
+            background=self.text.cget("inactiveselectbackground"))
+        # Control+Tab, and Control+Shift+Tab, leave at once, past every
+        # link, as they leave any Text. They match these virtual events
+        # too, which win over a binding of their own, so the state says.
         for sequence, step in (("<<NextWindow>>", 1), ("<<PrevWindow>>", -1)):
-            self.text.bind(sequence,
-                           lambda event, step=step: self.next_link(step))
+            self.text.bind(sequence, lambda event, step=step: (
+                self._leave(step) if event.state & CONTROL
+                else self.next_link(step)))
         for key in ("<Return>", "<KP_Enter>"):
             self.text.bind(key, lambda event: self.follow_current())
-        # Back in, Tab starts again at the first link, Shift+Tab at the
-        # last.
-        self.text.bind("<FocusOut>", lambda event: self._set_current(None),
-                       add="+")
+        # Back in from another widget, Tab starts again at the first link,
+        # Shift+Tab at the last.
+        self.text.bind("<FocusOut>", lambda event: self.text.after_idle(
+            self._forget_if_elsewhere), add="+")
         # The Text's own cursor, the I-beam, back when the mouse leaves a
         # link: "" would be the parent's, an arrow.
         self.idle_cursor = self.text.cget("cursor")
@@ -193,12 +201,30 @@ class DetailsPane:
             wanted = self.current_link + step
         if 0 <= wanted < len(self.links):
             self._set_current(wanted)
-        else:
-            # Tk's tab order is a cycle, so there is always one: at worst
-            # the details themselves.
-            (self.text.tk_focusNext() if step > 0
-             else self.text.tk_focusPrev()).focus_set()
+            return "break"
+        return self._leave(step)
+
+    def _leave(self, step):
+        """Move the focus on to the next widget, step 1, or the previous,
+        step -1, forgetting the current link. Tk's tab order is a cycle, so
+        there is always one: at worst the details themselves."""
+        self._set_current(None)
+        (self.text.tk_focusNext() if step > 0
+         else self.text.tk_focusPrev()).focus_set()
         return "break"
+
+    def _forget_if_elsewhere(self):
+        """Forget the current link once the focus is on another widget of
+        the window. Not when the window lost the focus, to another window
+        ("" here), nor while a menu has it, as the File menu does from F10
+        or Alt+F: the focus comes back to the details, and the link is
+        still the one Tab moved to. By name, as focus_get() can't name a
+        menu's clone."""
+        focus = str(self.text.tk.call("focus"))
+        if (focus and focus != str(self.text)
+                and str(self.text.tk.call("winfo", "class", focus))
+                != "Menu"):
+            self._set_current(None)
 
     def follow_current(self):
         """Follow the link Tab moved to, if any (Follow_References). The
@@ -217,6 +243,10 @@ class DetailsPane:
             tag, _ = self.links[index]
             self.text.tag_add("current-link", f"{tag}.first", f"{tag}.last")
             self.text.tag_raise("current-link")
+            # The insert mark too, invisible in a disabled Text: the arrow
+            # keys, Page Up and Page Down go on from here, and Shift+arrow
+            # selects from here, instead of from the top.
+            self.text.mark_set("insert", f"{tag}.first")
             self.text.see(f"{tag}.first")
 
     def link_at(self, index):

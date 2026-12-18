@@ -1849,16 +1849,18 @@ def test_arrow_keys_move_through_the_diagnostics_once_tabbed_into(
     tree = app.diagnostics.tree
     press(app, "Tab", state=0x1)  # backwards from the top: the last area
     assert app.root.focus_get() is tree
-    # Tabbing in selects nothing, so the details don't change; the
-    # arrows go on from the first row, the focus row.
+    # Tabbing in selects nothing, so the details don't change. The first
+    # arrow key selects the first diagnostic, the focus row, rather than
+    # moving past it; the next moves on.
     assert tree.selection() == () and details_title(app) == ""
-    assert tree.focus() == tree.get_children("")[0]
+    rows = tree.get_children("")
     press(app, "Down")
-    second = app.project.diagnostics[1]
-    assert tree.selection() == (tree.get_children("")[1],)
-    assert details_title(app) == second.record
-    press(app, "Up")
+    assert tree.selection() == (rows[0],)
     assert details_title(app) == app.project.diagnostics[0].record
+    press(app, "Down")
+    assert tree.selection() == (rows[1],)
+    press(app, "Up")
+    assert tree.selection() == (rows[0],)
     assert app.root.focus_get() is tree
 
 
@@ -1911,3 +1913,56 @@ def test_f10_and_alt_f_reach_the_file_menu(app, keysym, state):
     finally:
         app.root.tk.call("tk::MenuUnpost", "")
         settle(app.root)
+
+
+def test_tab_reaches_the_show_error_button_and_space_presses_it(app,
+                                                                project):
+    # lobster-trace: TRLC_GUI.Keyboard_Navigation
+    # The keyboard's way to what a click on the ChecksBanner does.
+    keyboard(app, project, "parse_errors")
+    button = app.checks_banner.button
+    assert app.diagnostics.tree.tk_focusNext() is button
+    app.diagnostics.tree.focus_set()
+    settle(app.root)
+    press(app, "Tab")
+    assert app.root.focus_get() is button
+    press(app, "space")
+    tree = app.diagnostics.tree
+    [row] = tree.selection()
+    assert app.diagnostics.rows[row] is app.project.checks_skipped_by
+    assert app.root.focus_get() is tree
+
+
+def test_the_file_menu_keeps_the_current_link(app, project):
+    # lobster-trace: TRLC_GUI.Keyboard_Navigation
+    # The menu takes the focus while it is open and gives it back: the
+    # link Tab moved to stays current.
+    keyboard(app, project, "all_value_kinds")
+    app.show_record("Values.Every")
+    app.details.text.focus_set()
+    settle(app.root)
+    press(app, "Tab")
+    press(app, "Tab")
+    press(app, "F10")
+    app.root.tk.call("tk::MenuUnpost", "")
+    settle(app.root)
+    assert app.details.current_link == 1
+    assert app.root.focus_get() is app.details.text
+
+
+def test_alt_f_then_o_chooses_a_directory(app, monkeypatch):
+    # lobster-trace: TRLC_GUI.Keyboard_Navigation
+    # A function reached from the keyboard alone, through the menu.
+    chosen = []
+    monkeypatch.setattr(app, "choose_directory", lambda: chosen.append(1))
+    app.file_menu.entryconfigure(0, command=app.choose_directory)
+    app.root.focus_force()
+    app.search.entry.focus_force()
+    settle(app.root)
+    press(app, "f", 0x8)
+    menu = app.root.tk.eval("set tk::Priv(activeMenu)")
+    app.root.tk.call("event", "generate", menu, "<KeyPress>", "-keysym", "o")
+    settle(app.root)
+    app.root.tk.call("tk::MenuUnpost", "")
+    settle(app.root)
+    assert chosen == [1]

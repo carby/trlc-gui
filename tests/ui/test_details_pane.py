@@ -597,3 +597,66 @@ def test_with_no_links_tab_moves_straight_on(keyed):
     pane.text.update()
     key(pane.text, "Tab", state=0x1)
     assert pane.text.focus_get() is before
+
+
+def test_control_tab_leaves_the_details_past_every_link(keyed):
+    # lobster-trace: TRLC_GUI.Keyboard_Navigation
+    pane, _, before, after, _ = keyed
+    key(pane.text, "Tab")
+    key(pane.text, "Tab", state=0x4)
+    assert pane.text.focus_get() is after
+    assert pane.current_link is None
+    pane.text.focus_set()
+    pane.text.update()
+    key(pane.text, "Tab", state=0x5)  # Control+Shift+Tab
+    assert pane.text.focus_get() is before
+
+
+def test_another_widget_taking_the_focus_forgets_the_link(keyed):
+    # lobster-trace: TRLC_GUI.Keyboard_Navigation
+    pane, _, before, _, _ = keyed
+    key(pane.text, "Tab")
+    before.focus_force()
+    before.update()
+    assert pane.current_link is None and current(pane) is None
+
+
+def test_the_keys_scroll_on_from_the_current_link(keyed):
+    # lobster-trace: TRLC_GUI.Keyboard_Navigation
+    # Down, Page Down and Shift+arrows go on from the link Tab moved to,
+    # not from the top.
+    pane, _, _, _, _ = keyed
+    pane.text.configure(height=3)
+    pane.text.update()
+    top = pane.text.yview()
+    key(pane.text, "Next")
+    assert pane.text.yview() != top
+    key(pane.text, "Tab", state=0x1)  # the last link, far down
+    tag, _ = pane.links[-1]
+    assert pane.text.compare("insert", "==", f"{tag}.first")
+    key(pane.text, "Down")
+    assert pane.text.bbox(f"{tag}.first") is not None
+
+
+def test_past_the_last_link_alone_in_the_window_starts_again(tk_root,
+                                                             project):
+    # lobster-trace: TRLC_GUI.Keyboard_Navigation
+    # The tab order is a cycle: with nothing else to take the focus, Tab
+    # past the last link comes back to the details, which must not stay
+    # on that link for good.
+    pane = DetailsPane(tk_root, on_follow=lambda fqn: None)
+    pane.frame.pack()
+    loaded = ProjectLoader().load(project("all_value_kinds"))
+    pane.show(loaded.records["Values.Derived"], loaded.directory)
+    tk_root.focus_force()
+    tk_root.update()
+    pane.text.focus_force()
+    tk_root.update()
+    for _ in pane.links:
+        key(pane.text, "Tab")
+    assert pane.current_link == len(pane.links) - 1
+    key(pane.text, "Tab")
+    assert tk_root.focus_get() is pane.text
+    assert pane.current_link is None
+    key(pane.text, "Tab")
+    assert pane.current_link == 0

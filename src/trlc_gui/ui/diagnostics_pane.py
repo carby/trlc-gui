@@ -57,6 +57,8 @@ class DiagnosticsPane:
         # so Left or a double-click mustn't hide an explanation.
         self.tree.bind("<<TreeviewClose>>", self._keep_open)
         self.tree.bind("<<TreeviewSelect>>", self._selected)
+        for key in ("<KeyPress-Down>", "<KeyPress-Up>"):
+            self.tree.bind(key, self._select_focus_row)
 
         # The tree's own Tk, and kept: see DetailsPane.
         italic = tkinter.font.nametofont("TkDefaultFont",
@@ -110,6 +112,18 @@ class DiagnosticsPane:
         rows = self.tree.get_children()
         if rows:
             self.tree.focus(rows[0])
+
+    def _select_focus_row(self, event):
+        """The first arrow key in a list with nothing selected selects the
+        focus row, the first diagnostic, instead of moving past it: it is
+        often the one that matters (Keyboard_Navigation). Otherwise ttk's
+        own binding moves on."""
+        focus = self.tree.focus()
+        if self.tree.selection() or not focus:
+            return None
+        self.tree.selection_set(focus)
+        self.tree.see(focus)
+        return "break"
 
     def _keep_open(self, event):
         # Fired after the focused row was closed.

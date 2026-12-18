@@ -45,10 +45,18 @@ class ChecksBanner:
         # banner at its height before it is ever shown.
         # width=1: a long message is cut at the window's edge, rather than
         # making the window ask to be wider.
+        # The keyboard's way to the error (Keyboard_Navigation): Tab
+        # reaches it after the diagnostics, and Space presses it. Always
+        # packed, so the window's minimum counts it; disabled, which also
+        # takes it out of the tab order, while no error is named.
+        self.button = ttk.Button(self.frame, text="Show error",
+                                 command=on_click or (lambda: None))
+        self.button.pack(side="right")
         self.label = ttk.Label(self.frame, style="Banner.TLabel",
                                text=HEADLINES[ChecksStatus.NOT_RUN],
                                anchor="w", width=1, cursor="hand2")
-        self.label.pack(fill="x")
+        self.label.pack(side="left", fill="x", expand=True)
+        self.on_click = on_click
         if on_click is not None:
             for widget in (self.frame, self.label):
                 widget.bind("<Button-1>", lambda event: on_click())
@@ -60,6 +68,8 @@ class ChecksBanner:
             self.hide()
             return
         self.label.configure(text=text(status, cause, directory))
+        self.button.state(["!disabled"] if cause is not None
+                          and self.on_click is not None else ["disabled"])
         if not self.frame.winfo_manager():
             # Last: StaleBanner puts itself first, so the two keep the
             # same order whichever showed first.
