@@ -1,8 +1,10 @@
 # Development process activity diagrams
 
-These diagrams show the control flow of the CI run from
+These diagrams show the control flow of the use cases in
 [`use-cases.md`](use-cases.md): how a merge into master is
-checked before it lands, and what the one check command does. They cover the requirements in
+checked before it lands, what the one check command does, and how a new
+user installs trlc-gui and a new developer sets up a clone, following
+`README.md`. They cover the requirements in
 [`requirements/process.trlc`](../../requirements/process.trlc). The application's
 own activity diagrams are in [`../gui/activity-diagrams.md`](../gui/activity-diagrams.md).
 
@@ -295,12 +297,102 @@ flowchart TD
   start without failing for the work still ahead. Closing the item without
   a test fails the next run.
 
+## 3. Install trlc-gui from a clone
+
+Covers `Local_Build_And_Install` and `Getting_Started_Guide`: the use case
+*Install trlc-gui from a clone*, as the README walks a user through it.
+Until trlc-gui is on PyPI, which waits for the repository to be on GitHub,
+this is the only way to install it.
+
+```mermaid
+flowchart TD
+    start((" ")):::initial --> uv("install uv, if it isn't there:<br/>the README links uv's installer")
+    uv --> clone("git clone the repository")
+    clone --> what{"install the command,<br/>or only build the<br/>distributions?"}
+    what -->|"[build]"| build("uv build: the wheel and the<br/>sdist in dist/")
+    build --> e0(((" "))):::final
+    what -->|"[install]"| m1{" "}
+    m1 --> inst("uv tool install --managed-python<br/>--python 3.11 &lt;clone&gt;")
+    inst --> ok{"did it install?"}
+    ok -->|"[no]"| known{"is the error one the<br/>README lists?"}
+    known -->|"[yes]"| fix("run the fix the README gives")
+    fix --> m1
+    known -->|"[no]"| report("report it, with<br/>uv's output")
+    report --> e1(((" "))):::final
+    ok -->|"[yes]"| path{"is trlc-gui on the PATH?"}
+    path -->|"[no]"| shell("uv tool update-shell,<br/>then open a new terminal")
+    shell --> m2{" "}
+    path -->|"[yes]"| m2
+    m2 --> run("trlc-gui DIR: the application's<br/>activity diagram 1")
+    run --> e2(((" "))):::final
+
+    classDef initial fill:#000,stroke:#000
+    classDef final fill:#000,stroke:#000
+```
+
+- **One command installs, with nothing but uv.** `uv tool install` of the
+  clone builds the wheel itself, with the same `uv_build` backend as `uv
+  build`, so a user never needs the build branch; it is there for
+  packaging and for checking what PyPI will later get
+  (`Local_Build_And_Install`).
+- **The command names its Python.** `--managed-python` gives one of uv's
+  own builds, which have Tkinter, because `uv tool install` ignores the
+  project's `python-preference` (`Python_With_Tk`). `--python 3.11`
+  avoids a free-threaded default, which trlc's cvc5 dependency has no
+  wheels for, and is the version `.python-version` pins, so what the user
+  runs is what the tests ran on.
+- **Known problems loop back to the install.** Each one the README lists
+  has the error the user sees and the command that fixes it
+  (`Getting_Started_Guide`). With the command as given, the known ones
+  come from changing it: no Tkinter without `--managed-python`, and no
+  cvc5 wheel without `--python`.
+- **A command that isn't on the PATH isn't a failed install.** uv puts
+  tools in `~/.local/bin` and warns when that isn't on the PATH, as it
+  did when this diagram was checked on 2026-12-18.
+
+## 4. Set up a clone for development
+
+Covers `Developer_Guide`: the use case *Set up a clone for development*,
+which includes *Turn on the merge gate* and *Run checks locally*.
+
+```mermaid
+flowchart TD
+    start((" ")):::initial --> tools("install the tools: uv, Xvfb (the<br/>xvfb package) and the roadmap CLI<br/>at the version roadmap.toml pins")
+    tools --> clone("git clone the repository")
+    clone --> hooks("scripts/setup-hooks:<br/>turn on the merge gate")
+    hooks --> m1{" "}
+    m1 --> check("scripts/check: diagram 2")
+    check --> status{"exit status?"}
+    status -->|"[2]"| missing("install what it says is missing")
+    missing --> m1
+    status -->|"[1]"| broken("report it: master is meant<br/>to pass every check")
+    broken --> e1(((" "))):::final
+    status -->|"[0]"| ready("ready: work on a branch,<br/>merge with scripts/merge<br/>(diagram 1)")
+    ready --> e0(((" "))):::final
+
+    classDef initial fill:#000,stroke:#000
+    classDef final fill:#000,stroke:#000
+```
+
+- **The merge gate is turned on before any work.** Git copies neither
+  `core.hooksPath` nor `branch.master.mergeOptions` with a clone, so until
+  `scripts/setup-hooks` runs, a commit on master isn't refused
+  (`Merge_Gate`, `Developer_Guide`).
+- **A missing tool is found by the check itself.** scripts/check exits 2
+  and names what is missing before running any step (diagram 2), so the
+  README's tool list and the check can't disagree for long.
+- **A fresh clone of master passes.** Every commit on master passed the
+  gate, so a failure here points at the machine or the instructions, not
+  at the code, and is worth reporting.
+
 ## Traceability
 
 | Diagram | Requirements |
 |---|---|
 | 1. Gate a commit or merge on master | `Merge_Gate`, `Continuous_Integration`, `Test_Every_Master_Commit` |
 | 2. Run the check suite | `Continuous_Integration`, `Run_CI_Locally`, `Requirements_Traceability`, `Code_Coverage`, `Test_Every_Master_Commit` |
+| 3. Install trlc-gui from a clone | `Local_Build_And_Install`, `Getting_Started_Guide`, `Python_With_Tk`, `Command_Line_Launch` |
+| 4. Set up a clone for development | `Developer_Guide`, `Merge_Gate`, `Run_CI_Locally` |
 
 ## Decisions made while drawing
 
@@ -328,6 +420,10 @@ flowchart TD
 | Stop the suite at the first failure? | No. Every step runs, and the command fails if any did. | Diagram 2 |
 | What if the gate is interrupted or killed? | Ctrl-C, TERM or a hang-up stop the merge at once, and the worktree and temporary files are removed. A check killed outright can leave a worktree registered; the next gate prunes it. Found in the first architecture review. | Diagram 1 |
 | Where do the results go? | Git notes under `refs/notes/ci`. | Diagram 1 |
+| Install from the clone, or from a wheel built first? | From the clone: one command, and `uv tool install` builds the wheel with the same backend. `uv build` is its own branch, for packaging. | `Local_Build_And_Install`, diagram 3 |
+| Which Python does the install command name? | 3.11, with `--managed-python`: the version `.python-version` pins, and one of uv's own builds, with Tkinter. Checked on 2026-12-18: Python 3.11.15, Tk 9.0. | `Local_Build_And_Install`, `Python_With_Tk`, diagram 3 |
+| An install error the README doesn't list? | Reported, with uv's output, rather than guessed at. Each one found becomes a known problem in the README. | `Getting_Started_Guide`, diagram 3 |
+| Turn on the merge gate before or after the first check? | Before: the check doesn't need it, but a commit made before it is on isn't refused on master. | `Developer_Guide`, diagram 4 |
 | Does the gate make the developer wait? | Yes. A merge only completes once its checks have passed. | Diagram 1 |
 | Requirements with no test yet, because they aren't implemented? | Pending while their roadmap item is open, read from the item's "Implement and verify `TRLC_GUI.<Name>`" line. They must have a test, or a `verified_without_test` justification, once the item closes. Found while implementing: a strict report would have failed every merge. | Diagram 2 |
 | Where is a requirement's reason for having no test recorded? | In a `verified_without_test` field on the requirement in TRLC. `# lobster-exclude:` can't do it: in a test it excuses the test from tracing, not a requirement. | Diagram 2 |
