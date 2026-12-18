@@ -58,8 +58,17 @@ def test_a_diagnostic_without_a_line_is_logged_by_its_file(debug, tmp_path):
                         r" checks not run", logged[-1])
 
 
-def test_nothing_is_logged_unless_debug_is_on(caplog, project):
+def test_nothing_is_logged_unless_debug_is_on(caplog, project,
+                                             monkeypatch):
     # lobster-trace: TRLC_GUI.Debug_Option
+    # Nor are the records and diagnostics walked for it: a large project
+    # pays nothing without --debug.
+    from trlc_gui.model import loader
+
+    def walked(*args):
+        raise AssertionError("log_load() ran without DEBUG on")
+
+    monkeypatch.setattr(loader, "log_load", walked)
     caplog.set_level(logging.INFO, logger="trlc_gui")
     ProjectLoader().load(project("check_results"))
     assert caplog.records == []
