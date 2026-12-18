@@ -1900,8 +1900,12 @@ def test_f10_and_alt_f_reach_the_file_menu(app, keysym, state):
     bar = app.root.nametowidget(app.root["menu"])
     assert bar.entrycget(0, "label") == "File"
     assert bar.entrycget(0, "underline") == 0
+    entries = [index for index in range(app.file_menu.index("end") + 1)
+               if app.file_menu.type(index) == "command"]
+    assert [app.file_menu.entrycget(index, "label") for index in entries] == [
+        "Open…", "Reload", "Quit"]
     assert [app.file_menu.entrycget(index, "underline")
-            for index in range(app.file_menu.index("end") + 1)] == [0, 0]
+            for index in entries] == [0, 0, 0]
     press(app, keysym, state)
     clone = app.root.tk.eval("set tk::Priv(window)")
     try:
@@ -2010,7 +2014,8 @@ def test_ctrl_f_focuses_the_search_with_its_text_selected(app, project,
     assert entry.selection_present()
     assert entry.selection_get() == "level"
     # Selected, so typing replaces it.
-    assert app.search.text() == "level"
+    press(app, "x")
+    assert app.search.text() == "x"
 
 
 @pytest.mark.parametrize("area", AREAS)
@@ -2043,7 +2048,9 @@ def test_escape_with_no_search_changes_nothing(app, project, monkeypatch):
 
 def test_escape_closing_the_menu_keeps_the_search(app, project):
     # lobster-trace: TRLC_GUI.Standard_Shortcuts
-    # The menu's own Escape closes it; the window sees the same key.
+    # The menu's own Escape closes it. A menu's bindtags don't include the
+    # window, so this passes by construction today: it guards against
+    # Escape ever being bound on "all".
     app.swap_in(ProjectLoader().load(project("all_value_kinds")))
     type_search(app, "level.high")
     focus_in(app, "list")
@@ -2105,3 +2112,40 @@ def test_ctrl_q_closes_the_window_while_a_load_runs(opened, project):
              if thread.name.startswith("load-") and thread.is_alive()]
     assert loads and all(thread.daemon for thread in loads)
     loader.release()  # so the thread ends with this test
+
+
+def test_escape_on_the_reload_button_clears_the_search_not_the_banner(
+        tk_root, project):
+    # lobster-trace: TRLC_GUI.Standard_Shortcuts
+    # The banner's button is in the tab order too; Escape there clears
+    # the search, and the banner, which can't be dismissed, stays.
+    app = stale_app(tk_root)
+    answer(app, True)
+    type_search(app, "x")
+    button = app.stale_banner.button
+    app.root.focus_force()
+    settle(app.root)
+    button.focus_force()
+    settle(app.root)
+    press(app, "Escape")
+    assert app.search.text() == ""
+    assert banner_shown(app)
+    assert app.root.focus_get() is button
+
+
+def test_file_quit_closes_the_window(app):
+    # lobster-trace: TRLC_GUI.Standard_Shortcuts
+    assert app.file_menu.entrycget("Quit", "accelerator") == "Ctrl+Q"
+    app.file_menu.invoke("Quit")
+    with pytest.raises(tkinter.TclError):
+        app.root.winfo_exists()
+
+
+def test_closing_the_window_quits_the_same_way(app):
+    # lobster-trace: TRLC_GUI.Standard_Shortcuts
+    # One way out: whatever quit() does, closing the window does too.
+    command = app.root.protocol("WM_DELETE_WINDOW")
+    assert command
+    app.root.tk.call(command)
+    with pytest.raises(tkinter.TclError):
+        app.root.winfo_exists()

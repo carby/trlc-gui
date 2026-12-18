@@ -287,3 +287,38 @@ def test_help_and_version_need_no_display_tkinter_or_trlc(option):
     assert result.returncode == 0
     assert result.stdout
     assert result.stderr == "0 []\n"
+
+
+def test_ctrl_q_ends_the_program_with_a_load_still_running(tmp_path, tk_root,
+                                                           project):
+    # lobster-trace: TRLC_GUI.Standard_Shortcuts
+    # Activity diagram 1: Ctrl+Q ends the real main loop, and the program
+    # returns 0 though the load never finishes and the watcher still
+    # runs, as both threads are daemons. In a fresh process, so that its
+    # exit is what is checked; tk_root only makes the test need a display.
+    directory = project("minimal")
+    check = (
+        "import sys, threading\n"
+        "from trlc_gui import cli\n"
+        "from trlc_gui.model.loader import ProjectLoader\n"
+        "from trlc_gui.ui.app import App\n"
+        "started = threading.Event()\n"
+        "def load(self, directory):\n"
+        "    started.set()\n"
+        "    threading.Event().wait()  # never finishes\n"
+        "ProjectLoader.load = load\n"
+        "def run(app, directory, run=App.run):\n"
+        "    def quit_when_loading():\n"
+        "        if not started.is_set():\n"
+        "            app.root.after(20, quit_when_loading)\n"
+        "            return\n"
+        "        app.root.focus_force()\n"
+        "        app.root.update()\n"
+        "        app.root.event_generate('<KeyPress>', keysym='q', state=4)\n"
+        "    app.root.after(20, quit_when_loading)\n"
+        "    run(app, directory)\n"
+        "App.run = run\n"
+        f"sys.exit(cli.main([{str(directory)!r}]))\n")
+    result = subprocess.run([sys.executable, "-c", check],
+                            capture_output=True, text=True, timeout=60)
+    assert (result.returncode, result.stderr) == (0, "")

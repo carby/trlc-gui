@@ -919,8 +919,9 @@ classDiagram
   nothing (`Select_Directory`). The dialog is the one window besides the
   main one (`One_Window`).
 - **The File menu** in the window's menu bar has Open…, which shows Ctrl+O
-  as its accelerator, so the user can find how to choose a directory, and
-  Reload, which shows F5 (`Reload`).
+  as its accelerator, so the user can find how to choose a directory,
+  Reload, which shows F5 (`Reload`), and, after a separator, Quit, which
+  shows Ctrl+Q (`Standard_Shortcuts`).
   Tk's standard menu keys, `Alt+F` and F10, reach it from the keyboard;
   keyboard-navigation checks them.
 - **`App.reload()`** loads `project.directory`, the directory on
@@ -1172,7 +1173,8 @@ classDiagram
   those keys returns `"break"`. Ctrl+O comes with `Select_Directory`, F5
   with `Reload`, the rest with `Standard_Shortcuts`. The letter shortcuts
   are also bound in upper case (`<Control-O>`, `<Control-F>`,
-  `<Control-Q>`), so they work with Caps Lock on. Enter is the
+  `<Control-Q>`), so they work with Caps Lock on, and with Shift. Enter
+  is the
   `DetailsPane`'s, bound on its Text, since it follows the current link
   there and means nothing elsewhere.
   - **`App.on_escape()`** clears the search, and the focus stays where it
@@ -1181,9 +1183,11 @@ classDiagram
     is a toplevel of its own, whose bindtags don't include the window,
     so the window's binding never sees that key. The `StaleBanner` has
     no close button and Escape doesn't dismiss it.
-  - **`App.quit()`**, Ctrl+Q, destroys `root`, which ends the main loop,
-    as closing the window does (activity diagram 1). A load or a scan
-    still running is on a daemon thread, which ends with the process.
+  - **`App.quit()`**, Ctrl+Q or File › Quit, destroys `root`, which ends
+    the main loop (activity diagram 1). Closing the window calls it too
+    (`WM_DELETE_WINDOW`), so there is one way out. A load or a scan
+    still running is on a daemon thread, which ends with the process,
+    and `cli.main()` returns 0.
 - **No exception hook is installed.** By default, Tkinter's
   `report_callback_exception` prints the stack trace to stderr and keeps the
   event loop running. That is exactly `Errors_To_Stderr`, so `App` doesn't

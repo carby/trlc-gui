@@ -87,6 +87,9 @@ class App:
                                    command=self.choose_directory)
         self.file_menu.add_command(label="Reload", underline=0,
                                    accelerator="F5", command=self.reload)
+        self.file_menu.add_separator()
+        self.file_menu.add_command(label="Quit", underline=0,
+                                   accelerator="Ctrl+Q", command=self.quit)
         menubar.add_cascade(label="File", underline=0, menu=self.file_menu)
         root.configure(menu=menubar)
         # By name: the search bar is built further down.
@@ -97,6 +100,8 @@ class App:
                 root.bind(key, lambda event, action=action: action())
         root.bind("<F5>", lambda event: self.reload())
         root.bind("<Escape>", self.on_escape)
+        # One way out, so whatever quit() does, closing the window does too.
+        root.protocol("WM_DELETE_WINDOW", self.quit)
 
         # Top and bottom first, so a shrinking window takes its space
         # from the panes, which clamp_panes() then keeps usable.
@@ -366,8 +371,8 @@ class App:
             self.show_record(fqn)
 
     def quit(self):
-        """End the main loop and close the window (Ctrl+Q, as closing it
-        does). A load or a scan still running is on a daemon thread, which
+        """End the main loop and close the window: Ctrl+Q, File › Quit, and
+        closing the window. A load or a scan still running is on a daemon thread, which
         ends with the process (Standard_Shortcuts)."""
         self.root.destroy()
 

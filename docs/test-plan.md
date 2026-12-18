@@ -327,8 +327,11 @@ events that must change nothing:
   details and the diagnostics, and the letters also with Caps Lock on.
   Ctrl+F selects the search text; Escape clears it and leaves the focus
   where it was, changes nothing with no text, and doesn't clear it when
-  it closes the File menu. Ctrl+Q closes the window, also while a load
-  runs, whose thread is a daemon. Enter follows the current link (see
+  it closes the File menu, and with the focus on the Reload button it
+  clears the search and the banner stays. Ctrl+Q, File › Quit and closing
+  the window all quit the same way; in a fresh process, Ctrl+Q ends the
+  real main loop and the program returns 0 while a load that never
+  finishes and the watcher still run. Enter follows the current link (see
   Keyboard).
 - **One window** (`One_Window`): after `root.update()`, the record list,
   details and diagnostics areas each have `winfo_ismapped()` true, a size
