@@ -13,7 +13,8 @@ a line that wraps keeps its indent.
 Each resolved reference is a link: in a reference field, a list, a tuple,
 or a name in a markup string's [[...]]. A click on it calls on_follow with
 the record's full name (Follow_References). An unresolved reference is
-plain text, so it can't be followed (Unresolved_References).
+plain text, so it can't be followed: its name, then "(unresolved)" in
+italics, so the mark doesn't rely on colour (Unresolved_References).
 """
 
 import tkinter as tk
@@ -26,6 +27,12 @@ from trlc_gui.model.project import (ListValue, MarkupValue, NullValue,
                                     ReferenceValue, TextValue, TupleValue)
 
 INDENT = "    "
+# An unresolved reference's colour: a dark red. It assumes a light
+# background, as the link's blue does; the Text's is the system's, white
+# with most Tk themes. The mark is in words, so a dark background makes it
+# harder to read, never lost.
+UNRESOLVED = "#a40000"
+UNRESOLVED_MARK = " (unresolved)"
 # Event.state bits.
 SHIFT = 0x1
 CONTROL = 0x4
@@ -68,6 +75,9 @@ class DetailsPane:
         self.text.tag_configure("title", font=title, spacing3=4)
         self.text.tag_configure("label", font=bold)
         self.text.tag_configure("null", font=italic)
+        self.text.tag_configure("unresolved", foreground=UNRESOLVED)
+        self.text.tag_configure("unresolved-mark", foreground=UNRESOLVED,
+                                font=italic)
         # Underlined as well as coloured, so a link doesn't rely on colour.
         self.text.tag_configure("link", foreground="blue", underline=True)
         # The Text's own cursor, the I-beam, back when the mouse leaves a
@@ -216,15 +226,27 @@ def continued(text, indent):
 
 
 def reference_chunks(text, reference):
-    """text, a link to reference's record if it resolved."""
-    return [Chunk(text, target=reference.target_fqn if reference.resolved
-                  else None)]
+    """text, a link to reference's record if it resolved; otherwise
+    plain, and marked unresolved (Unresolved_References)."""
+    if reference.resolved:
+        return [Chunk(text, target=reference.target_fqn)]
+    return [Chunk(text, ("unresolved",)),
+            Chunk(UNRESOLVED_MARK, ("unresolved-mark",))]
 
 
 def markup_chunks(value, indent):
     """A markup string's text, with each name in its [[...]] a link to the
     reference it names: the model found where each name is (spans). With
-    no spans, the text has no links."""
+    no spans, the text has no links, and its unresolved references, which
+    can't be marked where they are, are listed after it."""
+    if not value.spans:
+        missing = [reference.target_fqn for reference in value.references
+                   if not reference.resolved]
+        chunks = [Chunk(continued(value.text, indent))]
+        if missing:
+            chunks.append(Chunk(f" (unresolved: {', '.join(missing)})",
+                                ("unresolved-mark",)))
+        return chunks
     chunks = []
     end = 0
     for (start, stop), reference in zip(value.spans, value.references):

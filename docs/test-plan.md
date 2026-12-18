@@ -297,7 +297,9 @@ events that must change nothing:
   a symlink) keeps the text, and a failed load keeps both. Clearing lists
   only the new project, never the old one again.
 - **Follow a link:** by click and by Tab, Shift+Tab and Enter. A target the
-  search hides clears the search. An unresolved reference isn't a link.
+  search hides clears the search. An unresolved reference isn't a link,
+  and shows " (unresolved)" after its name, in markup inside its
+  `[[...]]`; a reload that makes it resolve, or not, redraws it.
 - **Jump to a diagnostic:** clears the search if needed. An unattached
   diagnostic leaves the selection alone.
 - **Shortcuts:** each one in `Standard_Shortcuts`, also with Caps Lock on.
@@ -467,7 +469,7 @@ how `Read_Only` is checked.
 | `all_value_kinds` | Every kind of field value: markup with references (to a record declared later, with and without its package) and without, a multi-line string, arrays of references and of strings, an empty array, tuples with references and with a separator, one with its optional part left out, an array of a union of a record and a tuple, inherited and frozen fields, null, negative and decimal numbers, Booleans, enumerations |
 | `layout` | Nested directories, a `bazel-out` directory, a symlinked directory, unrelated files, a `.trlc.md` file |
 | `parse_errors` | An error in a section header between records; errors on a record's first line (a record with no fields), on its last field value's line, one line past it, and on a closing brace directly above the next record; and a reference to a record declared later in the file, which trlc leaves without a target after a parse error |
-| `unresolved` | A reference to a record that doesn't exist |
+| `unresolved` | References to records that don't exist, in a markup string, a field, a list and a tuple, each next to one that resolves |
 | `markup_links` | Markup strings as trlc gives their values: a triple-quoted one on two lines, one with an escaped quote, several names in one `[[...]]`, two lists on one line, a name with its package and one with spaces around the dot |
 | `sections` | Two packages, records inside and outside sections, a nested section, and a section that two files add to |
 | `model_error` | An error in the `.rsl`, so the checks don't run |

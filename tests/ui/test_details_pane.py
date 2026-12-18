@@ -261,6 +261,21 @@ def test_markup_links_keep_the_text_and_its_indent(pane, project):
         ("Marked.A", "Marked.A")]
 
 
+def test_markup_with_no_spans_lists_its_unresolved_names_after_it():
+    # lobster-trace: TRLC_GUI.Unresolved_References
+    # Where the names are is unknown, so they are named after the text.
+    value = MarkupValue("See [[Missing]], [[Known]] and [[P.Gone]].",
+                        (ReferenceValue("Gaps.Missing"),
+                         ReferenceValue("Gaps.Known", resolved=True),
+                         ReferenceValue("P.Gone")))
+    chunks = markup_chunks(value, "")
+    assert "".join(chunk.text for chunk in chunks) == (
+        "See [[Missing]], [[Known]] and [[P.Gone]]."
+        " (unresolved: Gaps.Missing, P.Gone)")
+    assert chunks[-1].tags == ("unresolved-mark",)
+    assert not [chunk for chunk in chunks if chunk.target]
+
+
 def test_markup_with_no_spans_has_no_links():
     # lobster-trace: TRLC_GUI.Follow_References
     # The loader gives none when it can't match names to references.
@@ -386,6 +401,7 @@ def test_old_link_tags_are_deleted(pane, loaded):
 
 def test_an_unresolved_reference_is_not_a_link(pane, loaded):
     # lobster-trace: TRLC_GUI.Follow_References
+    # lobster-trace: TRLC_GUI.Unresolved_References
     # Every kind of reference, each marked unresolved, as the loader marks
     # one to a record that isn't in the project.
     def unresolve(value):
@@ -409,6 +425,57 @@ def test_an_unresolved_reference_is_not_a_link(pane, loaded):
         dataclasses.replace(field, value=unresolve(field.value))
         for field in record.fields))
     pane.show(unresolved, loaded.directory)
-    assert shown(pane) == before
+    # The same text, each reference marked, and no links.
+    assert [line.replace(" (unresolved)", "") for line in shown(pane)] == (
+        before)
+    assert "".join(shown(pane)).count("(unresolved)") == 6
     assert pane.links == []
     assert not pane.text.tag_ranges("link")
+
+
+def tagged(pane, tag):
+    """The text of each range tagged tag, in order."""
+    ranges = pane.text.tag_ranges(tag)
+    return [pane.text.get(start, end)
+            for start, end in zip(ranges[::2], ranges[1::2])]
+
+
+def test_an_unresolved_reference_shows_its_name_marked(pane, project):
+    # lobster-trace: TRLC_GUI.Unresolved_References
+    # In markup, a field, a list and a tuple, next to resolved ones.
+    loaded = ProjectLoader().load(project("unresolved"))
+    pane.show(loaded.records["Gaps.Pointer"], loaded.directory)
+    assert shown(pane)[5:] == [
+        "text: See [[Missing (unresolved)]] and [[Known]].",
+        "parent: Gaps.Missing (unresolved)",
+        "links:",
+        "    - Gaps.Known",
+        "    - Gaps.Absent (unresolved)",
+        "link: Link",
+        "    target: Gaps.Gone (unresolved)",
+        "    note: why",
+    ]
+    assert tagged(pane, "unresolved") == [
+        "Missing", "Gaps.Missing", "Gaps.Absent", "Gaps.Gone"]
+    assert tagged(pane, "unresolved-mark") == [" (unresolved)"] * 4
+    # Only the resolved ones can be followed.
+    assert link_texts(pane) == [("Known", "Gaps.Known"),
+                                ("Gaps.Known", "Gaps.Known")]
+    # Coloured, and marked in words, in italics, not by colour alone.
+    assert pane.text.tag_cget("unresolved", "foreground") == (
+        pane.text.tag_cget("unresolved-mark", "foreground")) != ""
+    font = pane.text.tag_cget("unresolved-mark", "font")
+    assert tkinter.font.nametofont(font, root=pane.text).cget(
+        "slant") == "italic"
+
+
+def test_a_reference_to_a_record_later_in_a_broken_file_is_a_link(
+        pane, project):
+    # lobster-trace: TRLC_GUI.Unresolved_References
+    # trlc leaves it without a target after the parse error, but the
+    # record is in the project, so it isn't unresolved.
+    loaded = ProjectLoader().load(project("parse_errors"))
+    pane.show(loaded.records["Broken.Good"], loaded.directory)
+    assert "later: Broken.Last" in shown(pane)
+    assert link_texts(pane) == [("Broken.Last", "Broken.Last")]
+    assert not pane.text.tag_ranges("unresolved")

@@ -44,9 +44,8 @@ work is done. **Close it in the same branch as the code**, so it moves to
 
 *Empty.*
 
-### Next (5)
+### Next (4)
 
-14. [Implement and test Unresolved_References](items/unresolved-references.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Unresolved_References` passes in CI<br>  **Depends on:** [Implement and test Record_Details](archive/record-details.md) (shipped)
 16. [Implement and test Keyboard_Navigation](items/keyboard-navigation.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Keyboard_Navigation` passes in CI; the manual checklist step is written<br>  **Depends on:** [Implement and test Record_Details](archive/record-details.md) (shipped), [Implement and test Show_Diagnostics](archive/show-diagnostics.md) (shipped)
 17. [Implement and test Standard_Shortcuts](items/standard-shortcuts.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Standard_Shortcuts` passes in CI<br>  **Depends on:** [Implement and test Reload](archive/reload.md) (shipped), [Implement and test Select_Directory](archive/select-directory.md) (shipped), [Implement and test Search](archive/search.md) (shipped), [Implement and test Follow_References](archive/follow-references.md) (shipped)
 18. [Implement and test Fatal_Crash_Trace](items/fatal-crash-trace.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Fatal_Crash_Trace` passes in CI<br>  **Depends on:** [Implement and test Errors_To_Stderr](archive/errors-to-stderr.md) (shipped)

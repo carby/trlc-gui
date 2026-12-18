@@ -1,0 +1,11 @@
+package Gaps
+
+Item Known {
+}
+
+Item Pointer {
+  text   = "See [[Missing]] and [[Known]]."
+  parent = Missing
+  links  = [Known, Absent]
+  link   = (Gone, "why")
+}

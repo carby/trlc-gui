@@ -1404,6 +1404,33 @@ def test_following_a_link_from_a_hidden_record_selects_the_target(
     assert details_title(app) == "Values.Base"
 
 
+def test_an_unresolved_reference_cannot_be_followed(app, project):
+    # lobster-trace: TRLC_GUI.Unresolved_References
+    # Sequence diagram 4: marked, and a click on it changes nothing.
+    app.swap_in(ProjectLoader().load(project("unresolved")))
+    app.record_tree.tree.selection_set("Gaps.Pointer")
+    settle(app.root)
+    text = app.details.text
+    # The parent field's name, not the same name in the markup above it.
+    start = text.index(text.search("parent: ", "1.0") + " + 8c")
+    assert text.get(start, f"{start} lineend") == (
+        "Gaps.Missing (unresolved)")
+    assert "unresolved" in text.tag_names(start)
+    text.see(start)
+    settle(app.root)
+    x, y, width, height = text.bbox(start)
+    x, y = x + width // 2, y + height // 2
+    time = next(CLICK_TIMES)
+    text.event_generate("<Motion>", x=x, y=y)
+    assert text.cget("cursor") != "hand2"
+    text.event_generate("<Button-1>", x=x, y=y, time=time)
+    text.event_generate("<ButtonRelease-1>", x=x, y=y, time=time + 5)
+    settle(app.root)
+    assert app.current == "Gaps.Pointer"
+    assert details_title(app) == "Gaps.Pointer"
+    assert app.record_tree.selected() == "Gaps.Pointer"
+
+
 def test_a_record_hidden_without_clearing_has_no_row_selected(app,
                                                               project):
     # lobster-trace: TRLC_GUI.Search
@@ -1537,6 +1564,29 @@ def test_a_reload_keeps_the_search_and_the_selected_record(edited):
     assert edited.record_tree.selected() == "Minimal.Child"
     assert details_title(edited) == "Minimal.Child"
     assert "refers to its parent, edited" in details_text(edited)
+
+
+def test_a_reload_redraws_a_reference_that_resolves_or_not(edited):
+    # lobster-trace: TRLC_GUI.Unresolved_References
+    # lobster-trace: TRLC_GUI.Keep_State_On_Reload
+    # The record kept by a reload is shown as the new project has it: a
+    # stale mark, or a link to nowhere, would be wrong.
+    edited.show_record("Minimal.Child")
+    settle(edited.root)
+    assert [target for _, target in edited.details.links] == [
+        "Minimal.Parent"]
+    before = edit(edited.project.directory, "parent      = Parent",
+                  "parent      = Nowhere")
+    reload_edited(edited, before)
+    assert edited.current == "Minimal.Child"
+    assert "Minimal.Nowhere (unresolved)" in details_text(edited)
+    assert edited.details.links == []
+    before = edit(edited.project.directory, "parent      = Nowhere",
+                  "parent      = Parent")
+    reload_edited(edited, before)
+    assert "(unresolved)" not in details_text(edited)
+    assert [target for _, target in edited.details.links] == [
+        "Minimal.Parent"]
 
 
 def test_a_reload_without_the_record_clears_the_details(edited):

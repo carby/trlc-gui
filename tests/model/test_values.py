@@ -198,3 +198,29 @@ def test_markup_names_that_do_not_match_the_references_have_no_spans():
     # Better no link than one to the wrong record.
     assert markup_spans("[[A]] and [[B]]", 1) == ()
     assert markup_spans("[[A]]", 2) == ()
+
+
+def test_references_to_records_that_do_not_exist_are_unresolved(project):
+    # lobster-trace: TRLC_GUI.Unresolved_References
+    loaded = ProjectLoader().load(project("unresolved"))
+    fields = dict((f.name, f.value)
+                  for f in loaded.records["Gaps.Pointer"].fields)
+    missing = ReferenceValue("Gaps.Missing", resolved=False)
+    known = ReferenceValue("Gaps.Known", resolved=True)
+    assert fields["text"].references == (missing, known)
+    assert fields["parent"] == missing
+    assert fields["links"].items == (
+        known, ReferenceValue("Gaps.Absent", resolved=False))
+    assert fields["link"].fields[0].value == ReferenceValue(
+        "Gaps.Gone", resolved=False)
+
+
+def test_a_reference_to_a_record_later_in_a_broken_file_resolves(project):
+    # lobster-trace: TRLC_GUI.Unresolved_References
+    # trlc skips resolving references once a file fails to parse; the
+    # record is in the project, so the reference resolves all the same.
+    loaded = ProjectLoader().load(project("parse_errors"))
+    assert loaded.diagnostics
+    later = dict((f.name, f.value)
+                 for f in loaded.records["Broken.Good"].fields)["later"]
+    assert later == ReferenceValue("Broken.Last", resolved=True)
