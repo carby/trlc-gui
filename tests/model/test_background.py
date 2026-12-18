@@ -8,6 +8,8 @@ counting it guards is."""
 
 import gc
 import itertools
+import logging
+import re
 import threading
 import time
 
@@ -408,3 +410,46 @@ def test_a_real_load_leaves_no_trlc_garbage_and_collection_on(project):
     assert gc.isenabled() and gc.get_freeze_count() == 0
     from trlc.lexer import Token
     assert not any(isinstance(o, Token) for o in gc.get_objects())
+
+
+def logged(caplog):
+    return [record.getMessage() for record in caplog.records
+            if record.name == "trlc_gui.model.background"]
+
+
+def test_debug_logs_each_start_drop_finish_and_shown_load(caplog, held):
+    # lobster-trace: TRLC_GUI.Debug_Option
+    # Latest_Load_Wins made visible: which loads ran, how long each took
+    # with the end-of-load collection, which lost, and which was shown.
+    caplog.set_level(logging.DEBUG, logger="trlc_gui")
+    background = quiet(held)
+    background.start("old")
+    background.start("new")
+    # The old load's result queued, its thread ended, before the new one
+    # finishes: poll() drops it on the way.
+    held.release("old")
+    held.wait_done("old")
+    held.thread_of["old"].join(30)
+    held.release("new")
+    poll_until_result(background)
+    messages = logged(caplog)
+    timed = [re.sub(r"\d+\.\d{3} s", "T s", m) for m in messages]
+    assert timed[:3] == ["load 1 started: old", "load 2 started: new",
+                         "load 1 finished in T s"]
+    # poll() may drop the old result before the new load ends, or after.
+    assert sorted(timed[3:5]) == ["load 1 dropped: load 2 is newer",
+                                  "load 2 finished in T s"]
+    assert timed[5:] == ["load 2 shown"]
+
+
+def test_debug_logs_a_failed_load(caplog, capsys):
+    # lobster-trace: TRLC_GUI.Debug_Option
+    # Which load-N the stack trace on stderr belongs to.
+    caplog.set_level(logging.DEBUG, logger="trlc_gui")
+    loader = HeldLoader(error=RuntimeError("it broke"))
+    background = quiet(loader)
+    background.start("a")
+    loader.release("a")
+    poll_until_result(background)
+    assert re.fullmatch(r"load 1 failed after \d+\.\d{3} s:"
+                        r" RuntimeError: it broke", logged(caplog)[1])

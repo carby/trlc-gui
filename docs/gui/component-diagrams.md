@@ -74,8 +74,8 @@ flowchart LR
     discovery -. "walk and stat, read only" .-> fs
     trlc -. "read only" .-> fs
     cli -. "faulthandler, logging" .-> err
-    background -. "stack traces" .-> err
-    loader -. "stack traces" .-> err
+    background -. "stack traces, debug log" .-> err
+    loader -. "stack traces, debug log" .-> err
 ```
 
 **What each interface carries**
@@ -157,10 +157,10 @@ flowchart LR
 
 | Component | Module | Contains | May import |
 |---|---|---|---|
-| `cli` | `src/trlc_gui/cli.py` | `main()`, `parse_args()` | standard library; `ui`, `background` and `watcher` only after `--help` and `--version` are handled |
+| `cli` | `src/trlc_gui/cli.py` | `main()`, `parse_args()`, `enable_crash_trace()`, `log_to_stderr()` | standard library; `ui`, `background` and `watcher` only after `--help` and `--version` are handled |
 | `ui` | `src/trlc_gui/ui/app.py`, `record_tree.py`, `details_pane.py`, `diagnostics_pane.py`, `search_bar.py`, `banners.py` | `App`; `RecordTree`; `DetailsPane`; `DiagnosticsPane`; `SearchBar`; `StaleBanner`, `ChecksBanner`, `StatusBar` | `tkinter`, `model.project`, `model.background`, `model.watcher` |
 | `background` | `src/trlc_gui/model/background.py` | `BackgroundLoader`, `LoadResult`, `CollectorPause` | standard library, `model.loader`, `model.project` |
-| `loader` | `src/trlc_gui/model/loader.py` | `ProjectLoader`, `TrackingSourceManager`, `CollectingMessageHandler`, `TrlcInternalError` | standard library, **`trlc`**, `model.discovery`, `model.project` |
+| `loader` | `src/trlc_gui/model/loader.py` | `ProjectLoader`, `TrackingSourceManager`, `CollectingMessageHandler`, `TrlcInternalError`, `log_load()` | standard library, **`trlc`**, `model.discovery`, `model.project` |
 | `watcher` | `src/trlc_gui/model/watcher.py` | `FileWatcher` | standard library, `model.discovery` |
 | `discovery` | `src/trlc_gui/model/discovery.py` | `discover_files()`, `stamp_files()` | standard library |
 | `project` | `src/trlc_gui/model/project.py` | `Project`, `Record`, `Field`, the `FieldValue` classes, `Diagnostic`, `DiagnosticKind`, `ChecksStatus` | standard library |
@@ -199,7 +199,7 @@ flowchart LR
 | `Responsive_While_Loading` | Loads and scans run on their own threads; only frozen data and a small locked state cross over; the garbage collector is paused during loads |
 | `Latest_Load_Wins` | Each load thread has its own trlc objects |
 | `Discover_Files` | `loader` and `watcher` share `discovery` |
-| `Errors_To_Stderr`, `Fatal_Crash_Trace`, `Debug_Option` | `cli` sets up faulthandler and logging; Tkinter's default `report_callback_exception` prints errors in callbacks; `background` prints load failures; `loader` prints its internal errors |
+| `Errors_To_Stderr`, `Fatal_Crash_Trace`, `Debug_Option` | `cli` sets up faulthandler, and logging for `--debug`, which `loader` and `background` log to; Tkinter's default `report_callback_exception` prints errors in callbacks; `background` prints load failures; `loader` prints its internal errors |
 
 ## Decisions made while drawing
 

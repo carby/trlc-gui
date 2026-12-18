@@ -7,11 +7,12 @@ the whole flow; the steps not here yet come with their roadmap items.
 Tkinter, trlc and the UI are imported only after the arguments are
 parsed, so --help and --version work without a display, and quickly
 (Command_Line_Options). faulthandler is turned on once they are parsed
-(Fatal_Crash_Trace).
+(Fatal_Crash_Trace), and the debug log for --debug (Debug_Option).
 """
 
 import argparse
 import faulthandler
+import logging
 import sys
 from importlib.metadata import version
 from pathlib import Path
@@ -31,6 +32,8 @@ def main(argv=None):
     # Fatal_Crash_Trace: from here on, a fatal signal prints every thread's
     # Python stack to stderr before the process ends.
     enable_crash_trace()
+    if args.debug:
+        log_to_stderr()
 
     # Directory_Argument: DIR, or Default_To_Current_Directory: the current
     # directory. No dialog either way. DIR is only made absolute here: a
@@ -90,6 +93,23 @@ def enable_crash_trace():
     return True
 
 
+def log_to_stderr():
+    """Debug_Option: print trlc-gui's DEBUG log messages to stderr, with
+    the time and thread of each. Only trlc-gui's own loggers: other
+    libraries' messages would bury them. Once: a second call, as from a
+    second main() in one process, adds no second handler."""
+    logger = logging.getLogger("trlc_gui")
+    if any(getattr(handler, "debug_log", False)
+           for handler in logger.handlers):
+        return
+    handler = logging.StreamHandler(sys.stderr)
+    handler.debug_log = True
+    handler.setFormatter(logging.Formatter(
+        "trlc-gui: %(asctime)s %(threadName)s: %(message)s"))
+    logger.addHandler(handler)
+    logger.setLevel(logging.DEBUG)
+
+
 def parse_args(argv):
     parser = argparse.ArgumentParser(
         prog="trlc-gui",
@@ -102,6 +122,11 @@ def parse_args(argv):
         "directory", nargs="?", default=".", metavar="DIR",
         help="the project directory to load (default: the current"
              " directory)")
+    parser.add_argument(
+        "--debug", action="store_true",
+        help="print detailed log messages to standard error: the files"
+             " and records each load finds, how long it takes, and each"
+             " diagnostic")
     parser.add_argument(
         "--version", action="version", version=versions(),
         help="show the versions of trlc-gui and trlc, for bug reports,"

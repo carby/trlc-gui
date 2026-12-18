@@ -384,8 +384,13 @@ doesn't stop reading.
   absolute `DIR` loads even from a deleted current directory; a relative
   one exits with status 1 there. Two directories, or an empty one, are
   an invalid argument.
-- `--debug` logs the files, records, load time and each diagnostic
-  (`Debug_Option`).
+- `--debug` logs the files, records, load time and each diagnostic, with
+  its location and kind, to the real command's stderr, each line with the
+  time and thread; without it, stderr stays empty (`Debug_Option`). At
+  the model level, the loader logs the same for a missing directory, and
+  nothing below DEBUG, and a message of several lines as one entry;
+  the background logs each start, end or failure with its time, each
+  dropped load and the one shown.
 - **Installability** (`Command_Line_Launch`): build the wheel, install it
   with `uv tool install` into a temporary tool directory, and run
   `trlc-gui` by name from another directory, with only that tool
