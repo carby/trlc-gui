@@ -1,8 +1,8 @@
 """The search bar above the record list (Search).
 
 A ttk.Entry: each change to its text calls on_change(text), so the list
-follows the typing. Ctrl+F to focus it and Escape to clear it come with
-Standard_Shortcuts.
+follows the typing. App binds Ctrl+F to focus() and Escape to clear()
+(Standard_Shortcuts).
 """
 
 import tkinter as tk

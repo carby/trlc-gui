@@ -14,11 +14,12 @@ append-only. See [`README.md`](README.md).
 
 - **Minimal release: every Must requirement implemented and tested** — 2026-12-16: 26 shipped, 1 declined
 
-### 2026-12 (46)
+### 2026-12 (47)
 
 - **shipped** [Implement and test Follow_References](archive/follow-references.md) — closed 2026-12-18 as `branch follow-references`
 - **shipped** [Implement and test Keyboard_Navigation](archive/keyboard-navigation.md) — closed 2026-12-18 as `branch keyboard-navigation`
 - **shipped** [Implement and verify Rebase_Before_Merge](archive/rebase-before-merge.md) — closed 2026-12-18 as `branch rebase-before-merge` — changed from the plan
+- **shipped** [Implement and test Standard_Shortcuts](archive/standard-shortcuts.md) — closed 2026-12-18 as `branch standard-shortcuts`
 - **shipped** [Implement and test Unresolved_References](archive/unresolved-references.md) — closed 2026-12-18 as `branch unresolved-references`
 - **shipped** [Implement and test Diagnostic_Counts_In_List](archive/diagnostic-counts-in-list.md) — closed 2026-12-17 as `branch diagnostic-counts-in-list`
 - **shipped** [Run the CI run's GUI tests on a display of their own](archive/flaky-gui-tests.md) — closed 2026-12-17 as `branch xvfb-for-gui-tests` — changed from the plan

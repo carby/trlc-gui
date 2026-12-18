@@ -1866,6 +1866,7 @@ def test_arrow_keys_move_through_the_diagnostics_once_tabbed_into(
 
 def test_enter_follows_a_link_and_tab_goes_on_in_the_new_record(app,
                                                                 project):
+    # lobster-trace: TRLC_GUI.Standard_Shortcuts
     # lobster-trace: TRLC_GUI.Keyboard_Navigation
     # lobster-trace: TRLC_GUI.Follow_References
     # Activity diagram 5: the details keep the focus. The search that
@@ -1899,8 +1900,12 @@ def test_f10_and_alt_f_reach_the_file_menu(app, keysym, state):
     bar = app.root.nametowidget(app.root["menu"])
     assert bar.entrycget(0, "label") == "File"
     assert bar.entrycget(0, "underline") == 0
+    entries = [index for index in range(app.file_menu.index("end") + 1)
+               if app.file_menu.type(index) == "command"]
+    assert [app.file_menu.entrycget(index, "label") for index in entries] == [
+        "Open…", "Reload", "Quit"]
     assert [app.file_menu.entrycget(index, "underline")
-            for index in range(app.file_menu.index("end") + 1)] == [0, 0]
+            for index in entries] == [0, 0, 0]
     press(app, keysym, state)
     clone = app.root.tk.eval("set tk::Priv(window)")
     try:
@@ -1966,3 +1971,181 @@ def test_alt_f_then_o_chooses_a_directory(app, monkeypatch):
     app.root.tk.call("tk::MenuUnpost", "")
     settle(app.root)
     assert chosen == [1]
+
+
+# Where the focus can be when a shortcut is pressed: every area.
+AREAS = {
+    "search": lambda app: app.search.entry,
+    "list": lambda app: app.record_tree.tree,
+    "details": lambda app: app.details.text,
+    "diagnostics": lambda app: app.diagnostics.tree,
+}
+CONTROL, LOCK = 0x4, 0x2
+
+
+def focus_in(app, area):
+    """Give area the focus, the window first, as the user's click would."""
+    app.root.focus_force()
+    settle(app.root)
+    widget = AREAS[area](app)
+    widget.focus_force()
+    settle(app.root)
+    assert app.root.focus_get() is widget
+    return widget
+
+
+def letter(app, char, caps):
+    """Ctrl+char, with Caps Lock on or off, as X11 sends it."""
+    press(app, char.upper() if caps else char,
+          CONTROL | (LOCK if caps else 0))
+
+
+@pytest.mark.parametrize("caps", [False, True])
+@pytest.mark.parametrize("area", AREAS)
+def test_ctrl_f_focuses_the_search_with_its_text_selected(app, project,
+                                                         area, caps):
+    # lobster-trace: TRLC_GUI.Standard_Shortcuts
+    app.swap_in(ProjectLoader().load(project("all_value_kinds")))
+    app.search.set_text("level")
+    focus_in(app, area)
+    letter(app, "f", caps)
+    entry = app.search.entry
+    assert app.root.focus_get() is entry
+    assert entry.selection_present()
+    assert entry.selection_get() == "level"
+    # Selected, so typing replaces it.
+    press(app, "x")
+    assert app.search.text() == "x"
+
+
+@pytest.mark.parametrize("area", AREAS)
+def test_escape_clears_the_search_wherever_the_focus_is(app, project, area):
+    # lobster-trace: TRLC_GUI.Standard_Shortcuts
+    # State diagram 3: Filtering -> NoFilter on Escape.
+    app.swap_in(ProjectLoader().load(project("all_value_kinds")))
+    type_search(app, "level.high")
+    widget = focus_in(app, area)
+    press(app, "Escape")
+    assert app.search.text() == ""
+    assert len(listed(app)) == 4
+    # The focus stays where it was.
+    assert app.root.focus_get() is widget
+
+
+def test_escape_with_no_search_changes_nothing(app, project, monkeypatch):
+    # lobster-trace: TRLC_GUI.Standard_Shortcuts
+    app.swap_in(ProjectLoader().load(project("all_value_kinds")))
+    app.show_record("Values.Every")
+    focus_in(app, "list")
+    rebuilt = []
+    monkeypatch.setattr(app.record_tree, "show",
+                        lambda *args: rebuilt.append(args))
+    monkeypatch.setattr(app.search, "clear", lambda: rebuilt.append("clear"))
+    press(app, "Escape")
+    assert rebuilt == []
+    assert app.record_tree.selected() == "Values.Every"
+
+
+def test_escape_closing_the_menu_keeps_the_search(app, project):
+    # lobster-trace: TRLC_GUI.Standard_Shortcuts
+    # The menu's own Escape closes it. A menu's bindtags don't include the
+    # window, so this passes by construction today: it guards against
+    # Escape ever being bound on "all".
+    app.swap_in(ProjectLoader().load(project("all_value_kinds")))
+    type_search(app, "level.high")
+    focus_in(app, "list")
+    press(app, "F10")
+    menu = app.root.tk.eval("set tk::Priv(window)")
+    try:
+        app.root.tk.call("event", "generate", menu, "<KeyPress>",
+                         "-keysym", "Escape")
+        settle(app.root)
+        assert app.search.text() == "level.high"
+    finally:
+        app.root.tk.call("tk::MenuUnpost", "")
+        settle(app.root)
+
+
+@pytest.mark.parametrize("caps", [False, True])
+@pytest.mark.parametrize("area", AREAS)
+def test_ctrl_o_and_f5_work_wherever_the_focus_is(opened, dialog, area,
+                                                  caps):
+    # lobster-trace: TRLC_GUI.Standard_Shortcuts
+    loads = []
+    real = opened.load
+    opened.load = lambda directory: (loads.append(directory),
+                                     real(directory))
+    focus_in(opened, area)
+    letter(opened, "o", caps)
+    assert len(dialog.asked) == 1
+    press(opened, "F5", LOCK if caps else 0)
+    wait_for_load(opened)
+    assert loads == [opened.project.directory]
+
+
+@pytest.mark.parametrize("caps", [False, True])
+@pytest.mark.parametrize("area", AREAS)
+def test_ctrl_q_closes_the_window(app, project, area, caps):
+    # lobster-trace: TRLC_GUI.Standard_Shortcuts
+    app.swap_in(ProjectLoader().load(project("minimal")))
+    widget = focus_in(app, area)
+    # Not letter(): it runs the window on afterwards, which is gone.
+    widget.event_generate("<KeyPress>", keysym="Q" if caps else "q",
+                          state=CONTROL | (LOCK if caps else 0))
+    with pytest.raises(tkinter.TclError):
+        app.root.winfo_exists()
+
+
+def test_ctrl_q_closes_the_window_while_a_load_runs(opened, project):
+    # lobster-trace: TRLC_GUI.Standard_Shortcuts
+    # State diagram 1: Ctrl+Q in every state; the load's thread is a
+    # daemon, so it doesn't hold the process open.
+    loader = scripted(opened, project=opened.project, hold=True)
+    directory = opened.project.directory
+    opened.load(directory)
+    assert loader.event(loader.started, directory).wait(5)
+    focus_in(opened, "details").event_generate("<KeyPress>", keysym="q",
+                                               state=CONTROL)
+    with pytest.raises(tkinter.TclError):
+        opened.root.winfo_exists()
+    loads = [thread for thread in threading.enumerate()
+             if thread.name.startswith("load-") and thread.is_alive()]
+    assert loads and all(thread.daemon for thread in loads)
+    loader.release()  # so the thread ends with this test
+
+
+def test_escape_on_the_reload_button_clears_the_search_not_the_banner(
+        tk_root, project):
+    # lobster-trace: TRLC_GUI.Standard_Shortcuts
+    # The banner's button is in the tab order too; Escape there clears
+    # the search, and the banner, which can't be dismissed, stays.
+    app = stale_app(tk_root)
+    answer(app, True)
+    type_search(app, "x")
+    button = app.stale_banner.button
+    app.root.focus_force()
+    settle(app.root)
+    button.focus_force()
+    settle(app.root)
+    press(app, "Escape")
+    assert app.search.text() == ""
+    assert banner_shown(app)
+    assert app.root.focus_get() is button
+
+
+def test_file_quit_closes_the_window(app):
+    # lobster-trace: TRLC_GUI.Standard_Shortcuts
+    assert app.file_menu.entrycget("Quit", "accelerator") == "Ctrl+Q"
+    app.file_menu.invoke("Quit")
+    with pytest.raises(tkinter.TclError):
+        app.root.winfo_exists()
+
+
+def test_closing_the_window_quits_the_same_way(app):
+    # lobster-trace: TRLC_GUI.Standard_Shortcuts
+    # One way out: whatever quit() does, closing the window does too.
+    command = app.root.protocol("WM_DELETE_WINDOW")
+    assert command
+    app.root.tk.call(command)
+    with pytest.raises(tkinter.TclError):
+        app.root.winfo_exists()

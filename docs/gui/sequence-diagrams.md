@@ -283,7 +283,7 @@ sequenceDiagram
     participant GUI as TRLC GUI
 
     User->>GUI: Ctrl+F
-    GUI-->>User: focus search field
+    GUI-->>User: focus search field, its text selected
     loop each keystroke
         User->>GUI: type text
         GUI->>GUI: keep records whose name or any<br/>field value contains the text

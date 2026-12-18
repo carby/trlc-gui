@@ -41,7 +41,6 @@ work is done. **Close it in the same branch as the code**, so it moves to
 ```mermaid
 flowchart LR
   subgraph b_next ["Next"]
-    i_standard_shortcuts["17 · Implement and test Standard_Shortcuts"]
     i_fatal_crash_trace["18 · Implement and test Fatal_Crash_Trace"]
     i_debug_option["19 · Implement and test Debug_Option"]
     i_local_build_and_install["20 · Implement and test…"]
@@ -56,7 +55,7 @@ flowchart LR
   b_next ~~~ b_later
   i_local_build_and_install --> i_readme
   classDef ready stroke-width: 3px
-  class i_standard_shortcuts,i_fatal_crash_trace,i_debug_option,i_local_build_and_install ready
+  class i_fatal_crash_trace,i_debug_option,i_local_build_and_install ready
   classDef later stroke-dasharray: 5 5
   class i_supported_platforms_plain_linux,i_python_3_15,i_installable_with_default_python,i_packaging_requirements later
 ```
@@ -65,9 +64,8 @@ flowchart LR
 
 *Empty.*
 
-### Next (5)
+### Next (4)
 
-17. [Implement and test Standard_Shortcuts](items/standard-shortcuts.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Standard_Shortcuts` passes in CI<br>  **Depends on:** [Implement and test Reload](archive/reload.md) (shipped), [Implement and test Select_Directory](archive/select-directory.md) (shipped), [Implement and test Search](archive/search.md) (shipped), [Implement and test Follow_References](archive/follow-references.md) (shipped)
 18. [Implement and test Fatal_Crash_Trace](items/fatal-crash-trace.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Fatal_Crash_Trace` passes in CI<br>  **Depends on:** [Implement and test Errors_To_Stderr](archive/errors-to-stderr.md) (shipped)
 19. [Implement and test Debug_Option](items/debug-option.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Debug_Option` passes in CI<br>  **Depends on:** [Implement and test Command_Line_Launch](archive/command-line-launch.md) (shipped)
 20. [Implement and test Local_Build_And_Install](items/local-build-and-install.md) — filed 2026-12-18<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Local_Build_And_Install` passes in CI
