@@ -2,6 +2,7 @@
 section 4.3). Needs a display: see tk_root."""
 
 import dataclasses
+import itertools
 import tkinter
 import tkinter.font
 from pathlib import Path
@@ -9,8 +10,9 @@ from pathlib import Path
 import pytest
 
 from trlc_gui.model.loader import ProjectLoader
-from trlc_gui.model.project import FieldValue
-from trlc_gui.ui.details_pane import DetailsPane, details
+from trlc_gui.model.project import (FieldValue, ListValue, MarkupValue,
+                                    ReferenceValue, TupleValue)
+from trlc_gui.ui.details_pane import DetailsPane, details, markup_chunks
 
 
 @pytest.fixture
@@ -20,7 +22,7 @@ def loaded(project):
 
 @pytest.fixture
 def pane(tk_root):
-    pane = DetailsPane(tk_root)
+    pane = DetailsPane(tk_root, on_follow=lambda fqn: None)
     pane.frame.pack(fill="both", expand=True)
     tk_root.update()
     return pane
@@ -86,7 +88,8 @@ def test_a_file_outside_the_directory_is_shown_in_full(loaded):
     # lobster-trace: TRLC_GUI.Record_Details
     # Never from the loader, which only reads inside the directory.
     record = loaded.records["Values.Base"]
-    text = "".join(text for text, _ in details(record, Path("/elsewhere")))
+    text = "".join(chunk.text
+                   for chunk in details(record, Path("/elsewhere")))
     assert f"File: {record.file}, line {record.line}" in text
 
 
@@ -152,7 +155,7 @@ def test_the_details_are_in_the_tab_order(tk_root):
     # Tk leaves a disabled widget out of the tab order unless takefocus.
     # The order is the order the widgets were made in.
     before = tkinter.Entry(tk_root)
-    pane = DetailsPane(tk_root)
+    pane = DetailsPane(tk_root, on_follow=lambda fqn: None)
     after = tkinter.Entry(tk_root)
     for widget in (before, pane.frame, after):
         widget.pack()
@@ -185,3 +188,227 @@ def test_a_record_whose_checks_stopped_says_so(pane, project):
     ]
     pane.show(loaded.records["Checked.Large"], loaded.directory)
     assert not any(line.startswith("Checks:") for line in shown(pane))
+
+
+def link_texts(pane):
+    """(text, full name) of each link, in the order shown."""
+    return [(pane.text.get(*pane.text.tag_ranges(tag)), target)
+            for tag, target in pane.links]
+
+
+CLICK_TIMES = itertools.count(1_000_000, 1000)
+
+
+def click(pane, index):
+    """Click the middle of the character at index, as the mouse would."""
+    pane.text.see(index)
+    pane.text.update()
+    x, y, width, height = pane.text.bbox(index)
+    x, y = x + width // 2, y + height // 2
+    # Tk finds the tags under the mouse from where it last moved to. Each
+    # click a second after the last, so Tk never sees a double click.
+    time = next(CLICK_TIMES)
+    pane.text.event_generate("<Motion>", x=x, y=y)
+    pane.text.event_generate("<Button-1>", x=x, y=y, time=time)
+    pane.text.event_generate("<ButtonRelease-1>", x=x, y=y, time=time + 5)
+    pane.text.update()
+
+
+def test_every_resolved_reference_is_a_link(pane, loaded):
+    # lobster-trace: TRLC_GUI.Follow_References
+    # In markup, a list, a tuple and a reference field, in order.
+    pane.show(loaded.records["Values.Every"], loaded.directory)
+    assert link_texts(pane) == [
+        ("Base", "Values.Base"),
+        ("Values.Other", "Values.Other"),
+        ("Values.Base", "Values.Base"),
+        ("Values.Other", "Values.Other"),
+        ("Values.Base", "Values.Base"),
+        ("Values.Base", "Values.Base"),
+    ]
+    # Inside a list of mixed references and tuples too.
+    pane.show(loaded.records["Values.Derived"], loaded.directory)
+    assert link_texts(pane) == [("Values.Base", "Values.Base"),
+                                ("Values.Other", "Values.Other")]
+    # Underlined, so a link doesn't rely on colour.
+    assert int(pane.text.tag_cget("link", "underline")) == 1
+
+
+def test_a_click_on_a_link_follows_it(follower):
+    # lobster-trace: TRLC_GUI.Follow_References
+    pane, followed = follower
+    tag, _ = pane.links[1]
+    click(pane, f"{tag}.first")
+    assert followed == ["Values.Other"]
+    # Text that isn't a link follows nothing, and has no link.
+    click(pane, "1.0")
+    assert followed == ["Values.Other"]
+    assert pane.link_at("1.0") is None
+    assert pane.link_at(f"{tag}.first") == "Values.Other"
+
+
+def test_markup_links_keep_the_text_and_its_indent(pane, project):
+    # lobster-trace: TRLC_GUI.Follow_References
+    loaded = ProjectLoader().load(project("markup_links"))
+    pane.show(loaded.records["Marked.Links"], loaded.directory)
+    assert shown(pane)[5:] == [
+        "text: First [[A]] and [[ Marked . B ]],",
+        "    then [[A, B, Links]] [[Marked.A]].",
+    ]
+    assert link_texts(pane) == [
+        ("A", "Marked.A"), ("Marked . B", "Marked.B"), ("A", "Marked.A"),
+        ("B", "Marked.B"), ("Links", "Marked.Links"),
+        ("Marked.A", "Marked.A")]
+
+
+def test_markup_with_no_spans_has_no_links():
+    # lobster-trace: TRLC_GUI.Follow_References
+    # The loader gives none when it can't match names to references.
+    value = MarkupValue("[[A]] and [[B]]",
+                        (ReferenceValue("X.A", resolved=True),))
+    chunks = markup_chunks(value, "")
+    assert "".join(chunk.text for chunk in chunks) == "[[A]] and [[B]]"
+    assert not [chunk for chunk in chunks if chunk.target]
+
+
+@pytest.fixture
+def follower(tk_root, project):
+    """A pane showing Values.Every, and the names it followed."""
+    followed = []
+    pane = DetailsPane(tk_root, on_follow=followed.append)
+    pane.frame.pack(fill="both", expand=True)
+    tk_root.geometry("600x600")
+    tk_root.update()
+    loaded = ProjectLoader().load(project("all_value_kinds"))
+    pane.show(loaded.records["Values.Every"], loaded.directory)
+    return pane, followed
+
+
+def point(pane, index):
+    """The middle of the character at index, in the text's coordinates."""
+    pane.text.see(index)
+    pane.text.update()
+    x, y, width, height = pane.text.bbox(index)
+    return x + width // 2, y + height // 2
+
+
+def test_leaving_a_link_brings_back_the_text_cursor(follower):
+    # lobster-trace: TRLC_GUI.Follow_References
+    pane, _ = follower
+    before = pane.text.cget("cursor")
+    tag, _ = pane.links[0]
+    x, y = point(pane, f"{tag}.first")
+    pane.text.event_generate("<Motion>", x=x, y=y)
+    assert pane.text.cget("cursor") == "hand2"
+    x, y = point(pane, "1.0")
+    pane.text.event_generate("<Motion>", x=x, y=y)
+    assert pane.text.cget("cursor") == before
+
+
+def test_a_double_click_follows_once(follower):
+    # lobster-trace: TRLC_GUI.Follow_References
+    # Here the text stays as it was, so the second press is on the same
+    # link; in the window it would be on whatever the follow showed.
+    pane, followed = follower
+    tag, _ = pane.links[1]
+    x, y = point(pane, f"{tag}.first")
+    pane.text.event_generate("<Motion>", x=x, y=y)
+    start = next(CLICK_TIMES)
+    for time in (start, start + 10):
+        pane.text.event_generate("<Button-1>", x=x, y=y, time=time)
+        pane.text.event_generate("<ButtonRelease-1>", x=x, y=y,
+                                 time=time + 5)
+    pane.text.update()
+    assert followed == ["Values.Other"]
+
+
+@pytest.mark.parametrize("state", [0x1, 0x4])
+def test_a_click_with_shift_or_control_follows_nothing(follower, state):
+    # lobster-trace: TRLC_GUI.Follow_References
+    # Those extend or adjust a selection.
+    pane, followed = follower
+    tag, _ = pane.links[1]
+    x, y = point(pane, f"{tag}.first")
+    pane.text.event_generate("<Motion>", x=x, y=y)
+    time = next(CLICK_TIMES)
+    pane.text.event_generate("<Button-1>", x=x, y=y, state=state,
+                             time=time)
+    pane.text.event_generate("<ButtonRelease-1>", x=x, y=y,
+                             state=state | 0x100, time=time + 5)
+    pane.text.update()
+    assert followed == []
+
+
+def test_a_link_can_be_selected_by_dragging(follower):
+    # lobster-trace: TRLC_GUI.Follow_References
+    # Pressed on a link, dragged across it and released: text selected,
+    # to copy, and nothing followed.
+    pane, followed = follower
+    tag, _ = pane.links[1]
+    x, y = point(pane, f"{tag}.first")
+    x2, _ = point(pane, f"{tag}.last - 1c")
+    pane.text.event_generate("<Motion>", x=x, y=y)
+    time = next(CLICK_TIMES)
+    pane.text.event_generate("<Button-1>", x=x, y=y, time=time)
+    pane.text.event_generate("<B1-Motion>", x=x2, y=y, state=0x100,
+                             time=time + 100)
+    pane.text.event_generate("<ButtonRelease-1>", x=x2, y=y, state=0x100,
+                             time=time + 200)
+    pane.text.update()
+    assert pane.text.tag_ranges("sel")
+    assert followed == []
+
+
+def test_a_press_released_off_the_link_follows_nothing(follower):
+    # lobster-trace: TRLC_GUI.Follow_References
+    pane, followed = follower
+    tag, _ = pane.links[1]
+    x, y = point(pane, f"{tag}.first")
+    x2, y2 = point(pane, "1.0")
+    pane.text.event_generate("<Motion>", x=x, y=y)
+    time = next(CLICK_TIMES)
+    pane.text.event_generate("<Button-1>", x=x, y=y, time=time)
+    pane.text.tag_remove("sel", "1.0", "end")
+    pane.text.event_generate("<ButtonRelease-1>", x=x2, y=y2, state=0x100,
+                             time=time + 5)
+    pane.text.update()
+    assert followed == []
+
+
+def test_old_link_tags_are_deleted(pane, loaded):
+    # lobster-trace: TRLC_GUI.Follow_References
+    pane.show(loaded.records["Values.Every"], loaded.directory)
+    pane.show(loaded.records["Values.Derived"], loaded.directory)
+    assert sorted(tag for tag in pane.text.tag_names()
+                  if tag.startswith("link") and tag != "link") == [
+        "link0", "link1"]
+
+
+def test_an_unresolved_reference_is_not_a_link(pane, loaded):
+    # lobster-trace: TRLC_GUI.Follow_References
+    # Every kind of reference, each marked unresolved, as the loader marks
+    # one to a record that isn't in the project.
+    def unresolve(value):
+        if isinstance(value, ReferenceValue):
+            return dataclasses.replace(value, resolved=False)
+        if isinstance(value, MarkupValue):
+            return dataclasses.replace(value, references=tuple(
+                map(unresolve, value.references)))
+        if isinstance(value, ListValue):
+            return dataclasses.replace(value, items=tuple(
+                map(unresolve, value.items)))
+        if isinstance(value, TupleValue):
+            return dataclasses.replace(value, fields=tuple(
+                dataclasses.replace(field, value=unresolve(field.value))
+                for field in value.fields))
+        return value
+    record = loaded.records["Values.Every"]
+    pane.show(record, loaded.directory)
+    before = shown(pane)
+    unresolved = dataclasses.replace(record, fields=tuple(
+        dataclasses.replace(field, value=unresolve(field.value))
+        for field in record.fields))
+    pane.show(unresolved, loaded.directory)
+    assert shown(pane) == before
+    assert pane.links == []
+    assert not pane.text.tag_ranges("link")

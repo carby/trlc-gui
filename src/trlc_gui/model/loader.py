@@ -5,6 +5,7 @@ it's the one module to change, and the rest of the application only ever
 sees the Project snapshot.
 """
 
+import re
 import sys
 import traceback
 from dataclasses import replace
@@ -340,9 +341,11 @@ class ProjectLoader:
             return ReferenceValue(reference_fqn(expression))
         if (isinstance(expression, ast.String_Literal)
                 and expression.has_references):
-            return MarkupValue(expression.value, tuple(
-                ReferenceValue(reference_fqn(reference))
-                for reference in expression.references))
+            references = tuple(ReferenceValue(reference_fqn(reference))
+                               for reference in expression.references)
+            return MarkupValue(expression.value, references,
+                               markup_spans(expression.value,
+                                            len(references)))
         if isinstance(expression, ast.Array_Aggregate):
             return ListValue(tuple(ProjectLoader.snapshot_value(item)
                                    for item in expression.value))
@@ -378,6 +381,28 @@ def literal_text(expression):
     if isinstance(expression, (ast.Integer_Literal, ast.String_Literal)):
         return str(expression.value)
     raise TypeError(f"unexpected field value {type(expression).__name__}")
+
+
+# A markup string's reference lists, and each name in one, as trlc's
+# Markup_Lexer reads them: an ASCII identifier, optionally qualified by its
+# package, with whitespace (str.isspace(), as trlc skips it) around the dot.
+REFLIST = re.compile(r"\[\[(.*?)\]\]", re.DOTALL)
+NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]*(?:\s*\.\s*[A-Za-z][A-Za-z0-9_]*)?")
+
+
+def markup_spans(text, count):
+    """The (start, end) in a markup string's text of each name in its
+    [[...]] lists, in order, as trlc lists their references. trlc's
+    Record_Reference locations point into the source literal, which
+    differs from text by escapes and a triple-quoted string's indent, so
+    the names are found in text itself. Should they not number count,
+    which a string trlc accepted can't give, there are none: no link
+    beats a wrong one."""
+    spans = tuple((reflist.start(1) + name.start(),
+                   reflist.start(1) + name.end())
+                  for reflist in REFLIST.finditer(text)
+                  for name in NAME.finditer(reflist.group(1)))
+    return spans if len(spans) == count else ()
 
 
 def decimal_text(fraction):

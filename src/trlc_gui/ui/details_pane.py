@@ -9,23 +9,40 @@ otherwise skips for a disabled widget (Keyboard_Navigation).
 Each field is a line with its name and value. A list puts each item, and a
 tuple each of its fields, on a line of its own, indented under the field;
 a line that wraps keeps its indent.
+
+Each resolved reference is a link: in a reference field, a list, a tuple,
+or a name in a markup string's [[...]]. A click on it calls on_follow with
+the record's full name (Follow_References). An unresolved reference is
+plain text, so it can't be followed (Unresolved_References).
 """
 
 import tkinter as tk
 import tkinter.font
 import tkinter.ttk as ttk
 from pathlib import Path
+from typing import NamedTuple
 
 from trlc_gui.model.project import (ListValue, MarkupValue, NullValue,
                                     ReferenceValue, TextValue, TupleValue)
 
 INDENT = "    "
+# Event.state bits.
+SHIFT = 0x1
+CONTROL = 0x4
+
+class Chunk(NamedTuple):
+    """A piece of the details' text, its Tk tags, and the full name of the
+    record it links to, if it is a link: then it also gets the link tags."""
+    text: str
+    tags: tuple = ()
+    target: str | None = None
 
 
 class DetailsPane:
     """Shows one record, or nothing."""
 
-    def __init__(self, parent):
+    def __init__(self, parent, on_follow):
+        self.on_follow = on_follow
         self.frame = ttk.Frame(parent)
         self.text = tk.Text(self.frame, state="disabled", takefocus=1,
                             wrap="word", width=1, height=1,
@@ -51,7 +68,28 @@ class DetailsPane:
         self.text.tag_configure("title", font=title, spacing3=4)
         self.text.tag_configure("label", font=bold)
         self.text.tag_configure("null", font=italic)
+        # Underlined as well as coloured, so a link doesn't rely on colour.
+        self.text.tag_configure("link", foreground="blue", underline=True)
+        # The Text's own cursor, the I-beam, back when the mouse leaves a
+        # link: "" would be the parent's, an arrow.
+        self.idle_cursor = self.text.cget("cursor")
+        self.text.tag_bind("link", "<Enter>",
+                           lambda event: self.text.configure(cursor="hand2"))
+        self.text.tag_bind(
+            "link", "<Leave>",
+            lambda event: self.text.configure(cursor=self.idle_cursor))
+        self.text.tag_bind("link", "<Button-1>", self._press)
+        # The second and third press of a double or triple click land on
+        # the record a first click followed to: they follow nothing.
+        for clicks in ("Double", "Triple"):
+            self.text.tag_bind("link", f"<{clicks}-Button-1>",
+                               lambda event: None)
+        self.text.bind("<ButtonRelease-1>", self._release, add="+")
         self.margins = set()
+        # (tag, full name) of each link, in the order shown.
+        self.links = []
+        # The link a press of the mouse button started on, or None.
+        self.pressed = None
 
     def show(self, record, directory):
         """Show record, its file relative to the project's directory."""
@@ -63,7 +101,15 @@ class DetailsPane:
     def _replace(self, chunks):
         self.text.configure(state="normal")
         self.text.delete("1.0", "end")
-        for text, tags in chunks:
+        if self.links:
+            self.text.tag_delete(*(tag for tag, _ in self.links))
+        self.links = []
+        self.pressed = None
+        for text, tags, target in chunks:
+            if target is not None:
+                tag = f"link{len(self.links)}"
+                self.links.append((tag, target))
+                tags = tags + ("link", tag)
             self.text.insert("end", text, tags)
         self._keep_indents()
         self.text.configure(state="disabled")
@@ -82,6 +128,34 @@ class DetailsPane:
                         tag, lmargin2=self.font.measure(" " * spaces))
                 self.text.tag_add(tag, f"{number}.0", f"{number}.end")
 
+    def _press(self, event):
+        """Note the link a press starts on. Tk calls this for the
+        character at the current mark, the one it found under the mouse.
+        The Text's own press still runs after this: it gives the details
+        the focus and starts a selection, as anywhere in them."""
+        self.pressed = self.link_at("current")
+
+    def _release(self, event):
+        """Follow a link clicked: pressed and released on it, with no
+        Shift or Control and no text selected by dragging, so the user
+        can still select a link's text to copy it (Follow_References).
+        By position: Tk doesn't move the current mark while a button is
+        held."""
+        pressed, self.pressed = self.pressed, None
+        if (pressed is not None
+                and not event.state & (SHIFT | CONTROL)
+                and not self.text.tag_ranges("sel")
+                and self.link_at(f"@{event.x},{event.y}") == pressed):
+            self.on_follow(pressed)
+
+    def link_at(self, index):
+        """The full name the link at index leads to, or None."""
+        tags = set(self.text.tag_names(index))
+        for tag, target in self.links:
+            if tag in tags:
+                return target
+        return None
+
 
 def details(record, directory):
     """The text of record's details, as (text, tags) chunks."""
@@ -89,23 +163,24 @@ def details(record, directory):
         file = Path(record.file).relative_to(directory)
     except ValueError:
         file = Path(record.file)
-    chunks = [(record.fqn, ("title",)), ("\n", ()),
-              ("Type: ", ("label",)), (record.type_name + "\n", ()),
-              ("Name: ", ("label",)), (record.name + "\n", ()),
-              ("File: ", ("label",)), (f"{file}, line {record.line}\n", ())]
+    chunks = [Chunk(record.fqn, ("title",)), Chunk("\n"),
+              Chunk("Type: ", ("label",)), Chunk(record.type_name + "\n"),
+              Chunk("Name: ", ("label",)), Chunk(record.name + "\n"),
+              Chunk("File: ", ("label",)),
+              Chunk(f"{file}, line {record.line}\n")]
     if record.checks_stopped:
         # Record_Checks_Stopped: trlc reports nothing after that point.
-        chunks += [("Checks: ", ("label",)),
-                   ("stopped at a fatal error; any later checks were "
-                    "not run\n", ())]
-    chunks.append(("\n", ()))
+        chunks += [Chunk("Checks: ", ("label",)),
+                   Chunk("stopped at a fatal error; any later checks were "
+                         "not run\n")]
+    chunks.append(Chunk("\n"))
     for field in record.fields:
         chunks += field_chunks(field, "")
     return chunks
 
 
 def field_chunks(field, indent):
-    return ([(indent + field.name + ": ", ("label",))]
+    return ([Chunk(indent + field.name + ": ", ("label",))]
             + value_chunks(field.value, indent))
 
 
@@ -113,23 +188,49 @@ def value_chunks(value, indent):
     """value after its field's name, ending its last line."""
     if isinstance(value, ListValue):
         if not value.items:
-            return [("[]\n", ())]
-        chunks = [("\n", ())]
+            return [Chunk("[]\n")]
+        chunks = [Chunk("\n")]
         for item in value.items:
-            chunks.append((indent + INDENT + "- ", ()))
+            chunks.append(Chunk(indent + INDENT + "- "))
             chunks += value_chunks(item, indent + INDENT)
         return chunks
     if isinstance(value, TupleValue):
-        chunks = [(value.type_name + "\n", ())]
+        chunks = [Chunk(value.type_name + "\n")]
         for field in value.fields:
             chunks += field_chunks(field, indent + INDENT)
         return chunks
     if isinstance(value, NullValue):
-        return [("null\n", ("null",))]
+        return [Chunk("null\n", ("null",))]
     if isinstance(value, ReferenceValue):
-        return [(value.target_fqn + "\n", ())]
-    if isinstance(value, (TextValue, MarkupValue)):
-        # Later lines of a multi-line string line up under the first.
-        text = value.text.replace("\n", "\n" + indent + INDENT)
-        return [(text + "\n", ())]
+        return reference_chunks(value.target_fqn, value) + [Chunk("\n")]
+    if isinstance(value, TextValue):
+        return [Chunk(continued(value.text, indent) + "\n")]
+    if isinstance(value, MarkupValue):
+        return markup_chunks(value, indent) + [Chunk("\n")]
     raise TypeError(f"unexpected field value {type(value).__name__}")
+
+
+def continued(text, indent):
+    """text with its later lines lined up under the first."""
+    return text.replace("\n", "\n" + indent + INDENT)
+
+
+def reference_chunks(text, reference):
+    """text, a link to reference's record if it resolved."""
+    return [Chunk(text, target=reference.target_fqn if reference.resolved
+                  else None)]
+
+
+def markup_chunks(value, indent):
+    """A markup string's text, with each name in its [[...]] a link to the
+    reference it names: the model found where each name is (spans). With
+    no spans, the text has no links."""
+    chunks = []
+    end = 0
+    for (start, stop), reference in zip(value.spans, value.references):
+        chunks.append(Chunk(continued(value.text[end:start], indent)))
+        chunks += reference_chunks(
+            continued(value.text[start:stop], indent), reference)
+        end = stop
+    chunks.append(Chunk(continued(value.text[end:], indent)))
+    return [chunk for chunk in chunks if chunk.text]

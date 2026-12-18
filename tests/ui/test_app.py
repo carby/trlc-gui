@@ -1,6 +1,7 @@
 """App: the one main window (One_Window), and the record list in it
 (Record_List). Test plan, section 4.3. Needs a display: see tk_root."""
 
+import itertools
 import os
 import shutil
 import threading
@@ -1334,6 +1335,73 @@ def test_a_diagnostic_of_no_record_leaves_the_selection(app, project):
     assert details_title(app) == "Broken.Bad"
     assert app.record_tree.selected() == "Broken.Bad"
     assert app.search.text() == "broken.bad"
+
+
+CLICK_TIMES = itertools.count(1_000_000, 1000)
+
+
+def click_link(app, target):
+    """Click the first link to target in the details, as the mouse would."""
+    text = app.details.text
+    tag = next(tag for tag, fqn in app.details.links if fqn == target)
+    text.see(f"{tag}.first")
+    settle(app.root)
+    x, y, width, height = text.bbox(f"{tag}.first")
+    x, y = x + width // 2, y + height // 2
+    # Tk finds the tags under the mouse from where it last moved to. Each
+    # click a second after the last, so Tk never sees a double click.
+    time = next(CLICK_TIMES)
+    text.event_generate("<Motion>", x=x, y=y)
+    text.event_generate("<Button-1>", x=x, y=y, time=time)
+    text.event_generate("<ButtonRelease-1>", x=x, y=y, time=time + 5)
+    settle(app.root)
+
+
+def test_clicking_a_link_shows_and_selects_its_record(app, project):
+    # lobster-trace: TRLC_GUI.Follow_References
+    app.swap_in(ProjectLoader().load(project("all_value_kinds")))
+    app.record_tree.tree.selection_set("Values.Every")
+    settle(app.root)
+    click_link(app, "Values.Other")
+    assert details_title(app) == "Values.Other"
+    assert app.current == "Values.Other"
+    assert app.record_tree.selected() == "Values.Other"
+    # The new record's links replace the old ones: Other has none.
+    assert app.details.links == []
+
+
+def test_following_a_link_clears_the_search_only_if_it_hides_the_record(
+        app, project):
+    # lobster-trace: TRLC_GUI.Follow_References
+    # State diagram 3: Filtering -> NoFilter on following a link to a
+    # record the search hides; a search that lists it is kept.
+    app.swap_in(ProjectLoader().load(project("all_value_kinds")))
+    type_search(app, "values.")
+    app.show_record("Values.Every")
+    click_link(app, "Values.Base")
+    assert app.search.text() == "values."
+    assert app.record_tree.selected() == "Values.Base"
+    app.show_record("Values.Every")
+    type_search(app, "level.high")
+    assert app.record_tree.selected() == "Values.Every"
+    click_link(app, "Values.Other")
+    assert app.search.text() == ""
+    assert app.record_tree.selected() == "Values.Other"
+    assert details_title(app) == "Values.Other"
+
+
+def test_following_a_link_from_a_hidden_record_selects_the_target(
+        app, project):
+    # lobster-trace: TRLC_GUI.Follow_References
+    # State diagram 3: Hidden -> Selected by following a link.
+    app.swap_in(ProjectLoader().load(project("all_value_kinds")))
+    app.show_record("Values.Every")
+    type_search(app, "level.low")
+    assert app.record_tree.selected() is None
+    click_link(app, "Values.Base")
+    assert app.search.text() == "level.low"
+    assert app.record_tree.selected() == "Values.Base"
+    assert details_title(app) == "Values.Base"
 
 
 def test_a_record_hidden_without_clearing_has_no_row_selected(app,

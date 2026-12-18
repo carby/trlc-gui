@@ -91,9 +91,15 @@ class ReferenceValue(FieldValue):
 
 @dataclass(frozen=True)
 class MarkupValue(FieldValue):
-    """A markup string, with every reference in it, in order."""
+    """A markup string, with every reference in it, in order.
+
+    spans holds, for each reference, the (start, end) of its name in text:
+    the nth name written in a [[...]] is the nth reference. It is empty
+    when the names can't be matched to the references, so a view shows
+    the text with no links rather than with wrong ones."""
     text: str
     references: tuple[ReferenceValue, ...]
+    spans: tuple[tuple[int, int], ...] = ()
 
 
 @dataclass(frozen=True)

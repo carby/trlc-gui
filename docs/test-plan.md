@@ -468,6 +468,7 @@ how `Read_Only` is checked.
 | `layout` | Nested directories, a `bazel-out` directory, a symlinked directory, unrelated files, a `.trlc.md` file |
 | `parse_errors` | An error in a section header between records; errors on a record's first line (a record with no fields), on its last field value's line, one line past it, and on a closing brace directly above the next record; and a reference to a record declared later in the file, which trlc leaves without a target after a parse error |
 | `unresolved` | A reference to a record that doesn't exist |
+| `markup_links` | Markup strings as trlc gives their values: a triple-quoted one on two lines, one with an escaped quote, several names in one `[[...]]`, two lists on one line, a name with its package and one with spaces around the dot |
 | `sections` | Two packages, records inside and outside sections, a nested section, and a section that two files add to |
 | `model_error` | An error in the `.rsl`, so the checks don't run |
 | `check_results` | A failing warning, error and fatal check, a check that evaluates to null and one with a null operand, each of the last three followed by a check that would fail if it ran |

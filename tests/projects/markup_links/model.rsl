@@ -1,0 +1,5 @@
+package Marked
+
+type Item {
+  text optional Markup_String
+}
