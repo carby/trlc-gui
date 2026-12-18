@@ -10,7 +10,8 @@
 #     tip of master isn't an ancestor of, is refused: scripts/merge rebases
 #     the branch onto master first (Rebase_Before_Merge).
 #   - While a merge is in progress (MERGE_HEAD exists), it checks each commit
-#     the merge brings onto master that has no CI note yet, oldest first, and
+#     the merge brings onto master that has no CI note made with the current
+#     master's check command yet, oldest first, and
 #     records the result as a note on that commit under refs/notes/ci. Then it
 #     checks the merge result, which is about to become the merge commit.
 #     A merge that could have been a fast-forward, of a commit whose CI note
@@ -66,9 +67,10 @@ if [ -n "$stale" ]; then
 Refused: master's tip isn't an ancestor of$stale, so the merge would bring
 in commits checked against an older master (Rebase_Before_Merge). Abort this
 merge, then merge each branch with scripts/merge, which rebases it onto
-master first:
+master first. Use scripts/merge from the start, rather than git merge, so a
+conflict isn't resolved here for nothing:
     git merge --abort
-    scripts/merge <branch>
+    "\$(git rev-parse --show-toplevel)"/scripts/merge <branch>
 MSG
     exit 1
 fi
@@ -148,14 +150,22 @@ MSG
     exit 1
 }
 
-has_note() {
-    git -C "$top" notes --ref=ci show "$1" >/dev/null 2>&1
+# current_note COMMIT: succeed if COMMIT's CI note was made with the current
+# master's check command. Only such a note is reused. Another one, such as a
+# note a rebase copied from the commit's pre-rebase original (git's
+# notes.rewriteRef), one from an older master, or one written by hand, says
+# nothing about this commit against this master, so the commit is run again.
+current_note() {
+    cn_by=$(git -C "$top" notes --ref=ci show "$1" 2>/dev/null |
+        sed -n "s/^check command: master's, at //p" | head -n 1)
+    [ -n "$cn_by" ] &&
+        [ "$(git -C "$top" rev-parse -q --verify "$cn_by^{commit}")" = "$(git -C "$top" rev-parse refs/heads/master)" ]
 }
 
 failed_commits=""
 for commit in $brought; do
     title=$(git -C "$top" log -1 --format='%h %s' "$commit")
-    if has_note "$commit"; then
+    if current_note "$commit"; then
         noted=$(git -C "$top" notes --ref=ci show "$commit" | head -n 1)
         echo "Already checked: $title ($noted)"
         [ "$noted" = "result: fail" ] && failed_commits="$failed_commits $(git -C "$top" rev-parse --short "$commit")"

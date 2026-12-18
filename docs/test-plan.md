@@ -571,7 +571,8 @@ hand before merging (`Run_CI_Locally`), so the two can't drift apart.
 A local gate catches mistakes, but can be got round: `--no-verify` skips
 neither hook, but a clone without `scripts/setup-hooks` has no hooks,
 `git -c core.hooksPath= ...` turns them off for one command, and a note
-written by hand with `git notes --ref=ci add` counts as a pass, and on the
+written by hand with `git notes --ref=ci add`, naming the current master's
+check command, counts as a pass, and on the
 head of a merge that could have been a fast-forward it can even skip the
 run of the merge result. Process
 diagram 1 lists them all. Closing those gaps is the job of the later hosted

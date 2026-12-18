@@ -8,7 +8,7 @@ gate = "a merge of a branch based on an older master was seen to rebase the bran
 depends_on = ["merge-gate-skip-ff-run"]
 
 [refs]
-files = ["requirements/process.trlc", ".githooks/ci-gate", ".githooks/reference-transaction", "docs/test-plan.md", "docs/process/activity-diagrams.md"]
+files = ["requirements/process.trlc", "scripts/merge", ".githooks/ci-gate", "docs/test-plan.md", "docs/process/activity-diagrams.md"]
 +++
 
 Implement and verify `TRLC_GUI.Rebase_Before_Merge` (Must), from `requirements/process.trlc`:
