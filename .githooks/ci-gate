@@ -6,8 +6,12 @@
 #
 #   - A commit that doesn't conclude a merge is refused: changes reach
 #     master only through a merge from another branch.
+#   - A merge of a head based on an older master, one that the commit at the
+#     tip of master isn't an ancestor of, is refused: scripts/merge rebases
+#     the branch onto master first (Rebase_Before_Merge).
 #   - While a merge is in progress (MERGE_HEAD exists), it checks each commit
-#     the merge brings onto master that has no CI note yet, oldest first, and
+#     the merge brings onto master that has no CI note made with the current
+#     master's check command yet, oldest first, and
 #     records the result as a note on that commit under refs/notes/ci. Then it
 #     checks the merge result, which is about to become the merge commit.
 #     A merge that could have been a fast-forward, of a commit whose CI note
@@ -34,7 +38,7 @@ Refused: commits on master aren't allowed (Merge_Gate). Commit on a branch
 and merge it, so the CI run checks it first:
     git switch -c <branch>      # your changes come along
     git commit ...
-    git switch master && git merge <branch>
+    git switch master && scripts/merge <branch>
 MSG
     exit 1
 fi
@@ -47,6 +51,29 @@ rm -f "$pending"
 top=$(git rev-parse --show-toplevel) || exit 1
 master=$(git rev-parse --short refs/heads/master) || exit 1
 heads=$(cat "$git_dir/MERGE_HEAD")
+
+# A head that the commit at the tip of master isn't an ancestor of is based
+# on an older master, so its commits were checked against code master no
+# longer has. It must be rebased first (Rebase_Before_Merge). The merge in
+# progress can't be given other commits from here, so scripts/merge does
+# the rebase before it merges, and this refuses any merge that skipped it.
+stale=""
+for head in $heads; do
+    git merge-base --is-ancestor HEAD "$head" ||
+        stale="$stale $(git rev-parse --short "$head")"
+done
+if [ -n "$stale" ]; then
+    cat >&2 <<MSG
+Refused: master's tip isn't an ancestor of$stale, so the merge would bring
+in commits checked against an older master (Rebase_Before_Merge). Abort this
+merge, then merge each branch with scripts/merge, which rebases it onto
+master first. Use scripts/merge from the start, rather than git merge, so a
+conflict isn't resolved here for nothing:
+    git merge --abort
+    "\$(git rev-parse --show-toplevel)"/scripts/merge <branch>
+MSG
+    exit 1
+fi
 
 # The commits the merge brings onto master, oldest first.
 # shellcheck disable=SC2086 # $heads is a list of commits
@@ -123,14 +150,22 @@ MSG
     exit 1
 }
 
-has_note() {
-    git -C "$top" notes --ref=ci show "$1" >/dev/null 2>&1
+# current_note COMMIT: succeed if COMMIT's CI note was made with the current
+# master's check command. Only such a note is reused. Another one, such as a
+# note a rebase copied from the commit's pre-rebase original (git's
+# notes.rewriteRef), one from an older master, or one written by hand, says
+# nothing about this commit against this master, so the commit is run again.
+current_note() {
+    cn_by=$(git -C "$top" notes --ref=ci show "$1" 2>/dev/null |
+        sed -n "s/^check command: master's, at //p" | head -n 1)
+    [ -n "$cn_by" ] &&
+        [ "$(git -C "$top" rev-parse -q --verify "$cn_by^{commit}")" = "$(git -C "$top" rev-parse refs/heads/master)" ]
 }
 
 failed_commits=""
 for commit in $brought; do
     title=$(git -C "$top" log -1 --format='%h %s' "$commit")
-    if has_note "$commit"; then
+    if current_note "$commit"; then
         noted=$(git -C "$top" notes --ref=ci show "$commit" | head -n 1)
         echo "Already checked: $title ($noted)"
         [ "$noted" = "result: fail" ] && failed_commits="$failed_commits $(git -C "$top" rev-parse --short "$commit")"

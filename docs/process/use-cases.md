@@ -56,7 +56,9 @@ flowchart LR
   *Check one commit* both include it, which is what keeps the local and CI
   checks from drifting apart (`Run_CI_Locally`).
 - **Merge a branch into master** is the only way a change reaches master. A
-  commit made directly on master is refused (`Merge_Gate`).
+  commit made directly on master is refused (`Merge_Gate`). A branch based
+  on an older master is rebased onto master first, with `scripts/merge`
+  (`Rebase_Before_Merge`).
 - **Pass the merge gate** runs *Check one commit* for every commit the merge
   brings onto master, and for the merge result. The merge only completes if
   all of them passed (`Merge_Gate`, `Test_Every_Master_Commit`).
@@ -71,7 +73,7 @@ flowchart LR
 | Use case | Requirements |
 |---|---|
 | Run checks locally | `Run_CI_Locally` |
-| Merge a branch into master | `Merge_Gate` |
+| Merge a branch into master | `Merge_Gate`, `Rebase_Before_Merge` |
 | Pass the merge gate | `Merge_Gate`, `Continuous_Integration`, `Test_Every_Master_Commit` |
 | Check one commit | `Test_Every_Master_Commit` |
 | Run the check suite | `Continuous_Integration`, `Run_CI_Locally` |

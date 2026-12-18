@@ -1,0 +1,173 @@
+#!/bin/sh
+# Merges a branch into master through the merge gate, rebasing it onto
+# master first if it is based on an older master (Rebase_Before_Merge).
+#
+#   scripts/merge <branch>
+#
+# Run it in the worktree that has master checked out, with no changes in
+# its working tree or index, from any directory in it.
+#
+# - If the commit at the tip of master is an ancestor of the branch's tip,
+#   it runs git merge --no-ff <branch>, and the merge gate checks it as usual.
+# - Otherwise it rebases the branch onto master in a clean worktree of its
+#   own, so the developer's working tree is left out of it. If the rebase
+#   stops on a conflict, it is aborted: master and the branch are left as
+#   they were, and this says how to rebase by hand. If it completes, the
+#   branch is moved to the rebased commits, and git merge --no-ff <branch>
+#   then runs the merge gate: each rebased commit is a new commit with no CI
+#   note, so it gets a CI run, and the merge could now have been a
+#   fast-forward, so the merge result takes over the tip's note.
+#
+# It merges one branch, named as a branch. A commit or several branches have
+# no single branch to move: rebase them by hand, then merge them.
+#
+# The merge gate (.githooks/ci-gate) refuses a merge into master of a head
+# that master's tip isn't an ancestor of, so a plain git merge of an
+# out-of-date branch points here. See docs/process/activity-diagrams.md,
+# diagram 1.
+
+usage() {
+    echo "usage: scripts/merge <branch>" >&2
+    exit 2
+}
+[ $# -eq 1 ] || usage
+case $1 in
+    -*) usage ;;
+esac
+branch=$1
+
+top=$(git rev-parse --show-toplevel) || exit 2
+cd "$top" || exit 2
+git_dir=$(git rev-parse --absolute-git-dir) || exit 2
+
+if [ "$(git symbolic-ref --short -q HEAD)" != master ]; then
+    echo "scripts/merge merges into master: run it on master (git switch master)." >&2
+    exit 1
+fi
+for state in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD rebase-merge rebase-apply; do
+    if [ -e "$git_dir/$state" ]; then
+        echo "A merge, cherry-pick, revert or rebase is in progress here: finish or abort it first." >&2
+        exit 1
+    fi
+done
+if ! git diff --quiet || ! git diff --cached --quiet; then
+    echo "The working tree or the index has changes: commit or stash them first." >&2
+    exit 1
+fi
+
+if ! git show-ref --verify -q "refs/heads/$branch"; then
+    cat >&2 <<MSG
+'$branch' isn't a branch here. scripts/merge merges one branch, so that it
+can move the branch if it rebases it. To merge a commit, put it on a branch
+first: git branch <name> $branch
+MSG
+    exit 1
+fi
+if [ "$branch" = master ]; then
+    echo "Can't merge master into itself." >&2
+    exit 1
+fi
+
+master=$(git rev-parse refs/heads/master) || exit 1
+old=$(git rev-parse "refs/heads/$branch") || exit 1
+
+# merge BRANCH: git merge, of the branch by its full ref name, since a tag
+# or other ref with the same short name would win over it.
+merge() {
+    exec git merge --no-ff -m "Merge branch '$branch'" "refs/heads/$branch"
+}
+
+if git merge-base --is-ancestor "$master" "$old"; then
+    merge
+fi
+if git merge-base --is-ancestor "$old" "$master"; then
+    echo "Already up to date: $branch is already on master."
+    exit 0
+fi
+
+# Moving a branch that is checked out in another worktree, or being rebased
+# there, would leave that worktree's files behind the branch, or have the
+# other rebase overwrite this one.
+busy=""
+git worktree list --porcelain | grep -Fqx "branch refs/heads/$branch" && busy=yes
+common=$(git rev-parse --path-format=absolute --git-common-dir) || exit 1
+for gd in "$common" "$common"/worktrees/*; do
+    for state in rebase-merge rebase-apply; do
+        [ "$(cat "$gd/$state/head-name" 2>/dev/null)" = "refs/heads/$branch" ] && busy=yes
+    done
+done
+if [ -n "$busy" ]; then
+    cat >&2 <<MSG
+$branch is checked out, or being rebased, in another worktree, so it can't
+be moved here.
+Switch that worktree to another branch, or rebase there by hand:
+    git rebase master
+then run scripts/merge $branch again.
+MSG
+    exit 1
+fi
+
+echo "$branch is based on an older master: rebasing it onto master first (Rebase_Before_Merge)"
+
+work=$(mktemp -d "${TMPDIR:-/tmp}/trlc-gui-rebase.XXXXXX") || exit 1
+cleanup() {
+    git -C "$top" worktree remove --force "$work/tree" 2>/dev/null
+    rm -rf "$work"
+}
+# Clean up on any exit, and make an interrupt or hang-up exit at once: in sh,
+# a trapped signal would otherwise run the trap and carry on.
+trap cleanup EXIT
+trap 'exit 130' INT TERM HUP
+git worktree prune
+
+# A detached worktree at the branch's tip, so the branch itself only moves
+# once the rebase has completed. The settings keep the rebase to the
+# branch's own commits, whatever the clone's configuration: no CI note is
+# copied onto a rebased commit, which must get a run of its own
+# (notes.rewrite.rebase), no other branch is moved with it
+# (rebase.updateRefs), no recorded resolution answers a conflict for the
+# developer (rerere), no fixup! commit is squashed, merge commits in the
+# branch are flattened, and a commit already on master is dropped.
+git worktree add --quiet --detach "$work/tree" "$old" || exit 1
+tree_git=$(git -C "$work/tree" rev-parse --absolute-git-dir) || exit 1
+if ! GIT_NOTES_REWRITE_REF= git -C "$work/tree" -c notes.rewrite.rebase=false \
+    -c rerere.enabled=false -c rebase.updateRefs=false \
+    rebase --no-autosquash --no-autostash --no-rebase-merges --empty=drop "$master"; then
+    if [ ! -d "$tree_git/rebase-merge" ] && [ ! -d "$tree_git/rebase-apply" ]; then
+        cat >&2 <<MSG
+
+The rebase of $branch onto master failed (see above) before it got going,
+so nothing was merged. Master and $branch are as they were.
+MSG
+        exit 1
+    fi
+    git -C "$work/tree" rebase --abort 2>/dev/null
+    cat >&2 <<MSG
+
+The rebase of $branch onto master stopped on a conflict, so nothing was
+merged. Master and $branch are as they were. Rebase it by hand, resolving
+the conflicts, then merge it:
+    git switch $branch
+    git rebase master          # then git add <files>; git rebase --continue
+    git switch master
+    scripts/merge $branch
+MSG
+    exit 1
+fi
+new=$(git -C "$work/tree" rev-parse HEAD) || exit 1
+git -C "$top" worktree remove --force "$work/tree" || exit 1
+
+# Moves the branch only if it still points where the rebase started.
+git update-ref -m "scripts/merge: rebase onto master $(git rev-parse --short "$master")" \
+    "refs/heads/$branch" "$new" "$old" || exit 1
+echo "Rebased $branch onto master: $(git rev-parse --short "$old") -> $(git rev-parse --short "$new")"
+echo "(the old tip stays in the reflog: git reflog $branch)"
+echo
+
+if [ "$new" = "$master" ]; then
+    echo "Every commit of $branch is already on master, so there is nothing to merge."
+    exit 0
+fi
+cleanup
+trap - EXIT
+merge

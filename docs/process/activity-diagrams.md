@@ -21,7 +21,47 @@ merge gate (test plan, section 7). The notation is the same as in
 
 ## 1. Gate a commit or merge on master
 
-Covers `Merge_Gate`, `Continuous_Integration` and `Test_Every_Master_Commit`.
+Covers `Merge_Gate`, `Continuous_Integration`, `Test_Every_Master_Commit`
+and `Rebase_Before_Merge`.
+
+A branch is merged with `scripts/merge <branch>`, on master. It brings an
+out-of-date branch up to date before the gate sees it, since a hook can't
+swap the commits of a merge already in progress:
+
+```mermaid
+flowchart TD
+    start((" ")):::initial --> ready{"on master, nothing in progress,<br/>no changes, and the argument<br/>names one branch?"}
+    ready -->|"[no]"| no("refuse and say why")
+    no --> end0(((" "))):::final
+    ready -->|"[yes]"| based{"master's tip an ancestor<br/>of the branch's tip?"}
+    based -->|"[yes]"| m1{" "}
+    based -->|"[no]"| onmaster{"the branch's tip already<br/>in master's history?"}
+    onmaster -->|"[yes]"| uptodate("say: already up to date")
+    uptodate --> end3(((" "))):::final
+    onmaster -->|"[no]"| elsewhere{"the branch checked out, or being<br/>rebased, in another worktree?"}
+    elsewhere -->|"[yes]"| no
+    subgraph rebase ["Rebase the branch"]
+        direction TB
+        wt("create a clean worktree,<br/>detached at the branch's tip")
+        wt --> rb("rebase it onto master's tip")
+        rb --> conflict{"stopped on a conflict?"}
+        conflict -->|"[no]"| move("move the branch to the rebased tip,<br/>only if it hasn't moved meanwhile")
+    end
+    elsewhere -->|"[no]"| wt
+    conflict -->|"[yes]"| abort("abort the rebase: master and the<br/>branch are as they were; say how<br/>to rebase by hand")
+    abort --> end1(((" "))):::final
+    move --> nothing{"the rebased tip is<br/>master's tip?"}
+    nothing -->|"[yes]"| none("say: every commit is already<br/>on master, nothing to merge")
+    none --> end4(((" "))):::final
+    nothing -->|"[no]"| m1
+    m1 --> merge("git merge --no-ff &lt;branch&gt;:<br/>the gate below")
+    merge --> end2(((" "))):::final
+
+    classDef initial fill:#000,stroke:#000
+    classDef final fill:#000,stroke:#000
+```
+
+Then the gate itself.
 The `prepare-commit-msg` hook runs this before every commit, including the
 merge commit `git merge` makes and the one `git commit` makes to conclude a
 merge that stopped on a conflict. A hook that exits non-zero stops the
@@ -41,11 +81,15 @@ flowchart TD
     refuse --> exit1a("exit 1")
     exit1a --> end1(((" "))):::final
 
-    merging -->|"[yes]"| list("list the commits the merge brings<br/>onto master (master..MERGE_HEAD),<br/>oldest first")
+    merging -->|"[yes]"| stale{"a head based on an older master?<br/>(master's tip not its ancestor)"}
+    stale -->|"[yes]"| refuse2("refuse: abort the merge and<br/>merge with scripts/merge,<br/>which rebases first")
+    refuse2 --> exit1d("exit 1")
+    exit1d --> end5(((" "))):::final
+    stale -->|"[no]"| list("list the commits the merge brings<br/>onto master (master..MERGE_HEAD),<br/>oldest first")
     list --> m1{" "}
     m1 --> more{"a commit left?"}
     more -->|"[yes]"| next("take the next one")
-    next --> noted{"has a CI note?"}
+    next --> noted{"has a CI note made with<br/>master's check command?"}
     noted -->|"[yes]"| reuse("keep the note's result:<br/>an earlier fail still counts")
     reuse --> m1
     subgraph one ["Check one commit"]
@@ -92,11 +136,48 @@ flowchart TD
   every merge creates a merge commit and the hook runs. A merge that stops on a conflict is
   concluded with `git commit`, which runs the same hook, so it's gated
   through the same steps.
+- **A branch based on an older master is rebased first.** Its commits were
+  checked against code master no longer has (`Rebase_Before_Merge`).
+  `scripts/merge` rebases it onto master's tip in a clean, detached worktree
+  of its own, so the developer's working tree stays out of it, and only
+  then moves the branch to the rebased commits. The rebased commits are new
+  commits with no CI notes, so the gate below runs each of them, and the
+  merge is one that could have been a fast-forward, so the merge result
+  takes over the tip's note instead of a run of its own. Git can copy a
+  commit's notes onto its rebased copy (`notes.rewriteRef`); the rebase
+  turns that off, and the gate ignores a note made with another master's
+  check command anyway, so a rebased commit always gets its own run. A rebase that
+  stops on a conflict is aborted, leaving master and the branch as they
+  were: the developer rebases by hand and merges again. The rebase doesn't
+  use recorded resolutions (rerere), move other branches
+  (`rebase.updateRefs`) or squash `fixup!` commits, whatever the clone's
+  settings, flattens merge commits inside the branch, and drops a commit
+  whose change is already on master. The branch only moves if it still
+  points where the rebase started, and one checked out or being rebased in
+  another worktree isn't moved. It is merged by its full ref name, so a tag
+  with the same name can't be merged instead. Any other failure of the rebase
+  is reported as such, not as a conflict. The clone's hooks run inside the
+  rebase's worktree too, but HEAD is detached there, so the gate lets them
+  through. A rebased
+  commit that fails its run stops the merge with the branch already rebased;
+  the old tip stays in the branch's reflog.
+- **A merge that skipped the rebase is refused.** A plain `git merge`, or
+  `git commit` concluding one, of a head that master's tip isn't an
+  ancestor of is refused before any run, pointing at `scripts/merge`. Git
+  only runs the hook when the merge commit is made, so after a conflict the
+  refusal comes once the conflicts are resolved: use `scripts/merge` from the
+  start. That
+  covers a commit named instead of a branch, and an octopus merge with an
+  out-of-date head, which have no single branch to move: they are rebased
+  by hand first.
 - **Every commit that lands is checked.** A merge brings the branch's own
   commits onto master too, so each one gets its own run in a clean worktree
   at exactly that commit, as `Test_Every_Master_Commit` asks. A commit that
-  already has a note isn't run again, so retrying a merge only checks what's
-  new. A commit with a failed note can't be fixed, since commits don't
+  already has a note made with the current master's check command isn't
+  run again, so retrying a merge only checks what's new. A note made with
+  another master's check command, such as one git copied onto a rebased
+  commit, or one written without a `check command:` line, is run again and
+  replaced. A commit with a failed note can't be fixed, since commits don't
   change: the branch has to be rewritten without it before the merge can
   pass.
 - **The merge result is checked before it exists.** The merged files are in
@@ -147,11 +228,12 @@ flowchart TD
   getting round it. `--no-verify` skips neither hook, but:
   - a clone without `scripts/setup-hooks` has no hooks;
   - `git -c core.hooksPath= ...` turns them off for one command;
-  - the notes aren't protected: `git notes --ref=ci add -m "result: pass"`
-    marks a commit as passed without a check, and the gate then reuses that
-    note. Written with a `check command: master's, at <master>` line on the
-    head of a merge that could have been a fast-forward, it even skips the run
-    of the merge result, so the code lands with no run at all;
+  - the notes aren't protected: a note written by hand with
+    `git notes --ref=ci add`, with a `check command: master's, at <master>`
+    line naming the current master, marks a commit as passed without a
+    check, and the gate then reuses that note. On the head of a merge that
+    could have been a fast-forward, it even skips the run of the merge
+    result, so the code lands with no run at all;
   - the wrappers `scripts/setup-hooks` put in the git directory can be
     edited or replaced.
 
@@ -235,6 +317,10 @@ flowchart TD
 | How is the merge result checked before it's committed? | As a temporary commit of the index's tree with the same parents. The real merge commit gets the pass note afterwards. | Diagram 1 |
 | Run the merge result when the merge could have been a fast-forward? | No, when the head's CI note says pass and the result has the head's tree: the merge commit takes over that note, with a `taken from:` line. A head with no note is run first, among the brought-in commits, and that run counts. | `Merge_Gate`, `Test_Every_Master_Commit`, diagram 1 |
 | Skip on a head's note made with another check command? | No. The note's `check command:` line must name the current master, otherwise the merge result is run. A head based on master's tip is noted with that master's check command anyway, so this costs nothing in the normal flow, and a note from a branch's own check command or written by hand can't skip the run. Found in the architecture review. | `Merge_Gate`, diagram 1 |
+| Bring an out-of-date branch up to date, or merge it as it is? | Rebase it onto master first (`Rebase_Before_Merge`), in `scripts/merge` rather than a hook: `prepare-commit-msg` runs inside a merge whose heads git already holds, so it can't swap in the rebased commits. The gate refuses an out-of-date head, so the rebase can't be skipped. | `Rebase_Before_Merge`, diagram 1 |
+| Where does the rebase happen? | In a clean worktree detached at the branch's tip, so the developer's working tree isn't touched and a conflict leaves the branch as it was. | Diagram 1 |
+| Merge a commit, or several branches at once, that are out of date? | Refused by the gate: there is no single branch to move. Rebase by hand, then merge. | Diagram 1 |
+| Reuse a brought-in commit's note made with another master's check command? | No: the commit is run again. Such a note may have been copied by a rebase from the commit's pre-rebase original, which was checked against an older master. Found in the DevOps review of `Rebase_Before_Merge`. | `Rebase_Before_Merge`, diagram 1 |
 | Check old history? | No. Only the commits a merge brings onto master are checked. | Diagram 1 |
 | A check that can't run on this machine? | Exit 2 before any step, and the gate records nothing and stops the merge. Found in the first architecture review: a missing tool was noted as the commit's failure, and the gate reuses notes. | Diagram 2 |
 | Stop the suite at the first failure? | No. Every step runs, and the command fails if any did. | Diagram 2 |

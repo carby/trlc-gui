@@ -159,7 +159,7 @@ trlc-gui/
 │   └── process/             diagrams of the build and check process
 ├── roadmap/                 one Markdown file per roadmap item
 ├── lobster/                 LOBSTER configuration for the traceability report
-├── scripts/                 check (the CI run), setup-hooks, traceability.py
+├── scripts/                 check (the CI run), merge, setup-hooks, traceability.py
 ├── .githooks/               the merge gate's git hooks
 ├── src/
 │   └── trlc_gui/
