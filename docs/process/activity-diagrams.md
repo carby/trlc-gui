@@ -358,7 +358,9 @@ flowchart TD
   releases begin, so running the install again after `git pull` says the
   tool is installed and keeps the old code; `uv tool upgrade trlc-gui`
   rebuilds it from the clone. `uv tool uninstall trlc-gui` removes it.
-  Both checked on 2026-12-18.
+  Both checked on 2026-12-18, and every merge since by
+  `tests/system/test_local_install.py`, which runs this diagram's build,
+  install, update and uninstall from a clone.
 - **Known problems come from the install or the first start.** Each one
   the README lists has the error the user sees and the command that fixes
   it, an install command, after which the flow checks the install again

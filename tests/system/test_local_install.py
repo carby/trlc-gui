@@ -1,0 +1,259 @@
+"""Install trlc-gui from a clone, as a user would (Local_Build_And_Install;
+process activity diagram 3; test plan, section 4.5).
+
+From a git clone of the commit under test, with uv's commands only:
+`uv build` gives the wheel and the sdist; `uv tool install
+--managed-python --python 3.11 <clone>` installs the trlc-gui command with
+one of uv's own Pythons, whose Tkinter and Tcl/Tk are uv's; after a
+`git pull`, `uv tool upgrade trlc-gui` installs the new code; `uv tool
+uninstall trlc-gui` removes it.
+
+Unlike test_install.py, the install isn't held to uv.lock: it resolves
+from the package index within pyproject.toml's ranges, as an install from
+PyPI will, so this test needs the network unless uv's cache has the index
+pages. It uses uv's own store of Pythons, as the user's install would, so
+the first run on a machine may download CPython 3.11 into it. Tools and
+their commands go to a temporary directory. The environment is cleared of
+what would steer uv or git away from what the user runs; the user's uv
+configuration file, like their choice of index, is trusted.
+
+The clone is of the committed HEAD: changes not committed aren't in it,
+as they wouldn't be in a user's clone. HEAD may be on no branch, as in the
+merge gate, so the stand-in for the repository the user pulls from puts
+it on one. The whole flow runs once, in the fixture, which records what
+each step gave; each test checks one step. Written against uv 0.11.
+"""
+
+import json
+import os
+import shutil
+import subprocess
+import tarfile
+import tomllib
+import zipfile
+from pathlib import Path
+
+import pytest
+from packaging.requirements import Requirement
+
+ROOT = Path(__file__).resolve().parents[2]
+
+# What could steer uv away from the command the user runs: an active
+# environment, and settings for the Python, the resolution and the build.
+# The user's index and cache settings stay. And what could steer git away
+# from the repositories the test makes.
+STEERING = (
+    "VIRTUAL_ENV", "PYTHONPATH", "PYTHONHOME",
+    "UV_PYTHON", "UV_MANAGED_PYTHON", "UV_NO_MANAGED_PYTHON",
+    "UV_PYTHON_PREFERENCE", "UV_PYTHON_DOWNLOADS",
+    "UV_CONSTRAINT", "UV_OVERRIDE", "UV_BUILD_CONSTRAINT",
+    "UV_RESOLUTION", "UV_PRERELEASE", "UV_EXCLUDE_NEWER",
+    "UV_INDEX_STRATEGY", "UV_NO_SOURCES",
+    "UV_NO_BINARY", "UV_NO_BUILD", "UV_NO_BUILD_ISOLATION",
+    "UV_PROJECT", "UV_CONFIG_FILE", "UV_OFFLINE", "UV_FROZEN", "UV_LOCKED",
+    "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX",
+    "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT",
+)
+
+INSTALL = ["tool", "install", "--managed-python", "--python", "3.11"]
+
+# Run with -I, so nothing in the environment or the current directory can
+# stand in for the installed package. Tcl's library is where the Tcl/Tk
+# that _tkinter loaded lives; no display needed.
+PROBE = ("import importlib.metadata as m, json, sys, tkinter, trlc_gui\n"
+         "print(json.dumps({'version': sys.version_info[:2],"
+         " 'base': sys.base_prefix, 'tk': tkinter.TkVersion,"
+         " 'tcl': tkinter.Tcl().eval('info library'),"
+         " 'trlc': m.version('trlc'),"
+         " 'marker': hasattr(trlc_gui, 'PULLED')}))\n")
+
+QUICK, SLOW = 60, 600  # seconds: git and probes; builds and installs
+
+
+@pytest.fixture(scope="module")
+def flow(tmp_path_factory):
+    """Clone, build, install, pull a change, install again, upgrade and
+    uninstall, as process activity diagram 3 has them. Returns what each
+    step gave."""
+    uv = shutil.which("uv")
+    if uv is None:
+        pytest.fail("the local install test needs uv on the PATH",
+                    pytrace=False)
+    where = tmp_path_factory.mktemp("local-install")
+    env = {name: value for name, value in os.environ.items()
+           if name not in STEERING}
+    env.update(UV_TOOL_DIR=str(where / "tools"),
+               UV_TOOL_BIN_DIR=str(where / "bin"),
+               GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
+               GIT_AUTHOR_NAME="test", GIT_AUTHOR_EMAIL="test@example.com",
+               GIT_COMMITTER_NAME="test",
+               GIT_COMMITTER_EMAIL="test@example.com")
+    uv_version = subprocess.run([uv, "--version"], capture_output=True,
+                                text=True, env=env).stdout.strip()
+
+    def step(*args, cwd=where, timeout=QUICK):
+        """Run one step; if it fails, say which, with its stderr and the
+        uv version, as a newer uv may behave differently."""
+        done = subprocess.run(args, cwd=cwd, env=env, capture_output=True,
+                              text=True, timeout=timeout)
+        if done.returncode != 0:
+            pytest.fail(f"{' '.join(map(str, args))} failed, with"
+                        f" {uv_version}:\n{done.stderr}", pytrace=False)
+        return done
+
+    def uv_step(*args, timeout=SLOW):
+        return step(uv, *args, timeout=timeout)
+
+    # "upstream" stands for the repository the user clones and pulls from:
+    # its HEAD on a branch, which the gate's commit is not.
+    upstream, clone = where / "upstream", where / "clone"
+    step("git", "clone", "--quiet", str(ROOT), str(upstream))
+    step("git", "checkout", "--quiet", "-B", "main", cwd=upstream)
+    step("git", "clone", "--quiet", "--branch", "main", str(upstream),
+         str(clone))
+    seen = {"head": step("git", "rev-parse", "HEAD", cwd=clone).stdout,
+            "root_head": step("git", "rev-parse", "HEAD", cwd=ROOT).stdout}
+
+    uv_step("build", "--quiet", "--out-dir", str(where / "dist"), str(clone))
+    # uv also writes a .gitignore there.
+    seen["dist"] = sorted(path.name for path in (where / "dist").iterdir()
+                          if path.name.endswith((".whl", ".tar.gz")))
+
+    tool_python = where / "tools" / "trlc-gui" / "bin" / "python"
+
+    def probe():
+        return json.loads(step(str(tool_python), "-I", "-c", PROBE).stdout)
+
+    uv_step(*INSTALL, str(clone))
+    seen["installed"] = probe()
+    seen["receipt"] = tomllib.loads(
+        (where / "tools" / "trlc-gui" / "uv-receipt.toml").read_text())
+    seen["python_dir"] = Path(
+        uv_step("python", "dir", timeout=QUICK).stdout.strip()).resolve()
+    seen["help"] = subprocess.run(
+        ["trlc-gui", "--help"], cwd=where, capture_output=True, text=True,
+        env={"PATH": os.pathsep.join([str(where / "bin"), "/usr/bin",
+                                      "/bin"])},
+        timeout=QUICK)
+
+    # A change upstream, pulled into the clone.
+    init = upstream / "src" / "trlc_gui" / "__init__.py"
+    init.write_text(init.read_text() + "\nPULLED = True\n")
+    step("git", "-c", "commit.gpgsign=false", "commit", "--quiet",
+         "--no-verify", "--all", "--message", "a change", cwd=upstream)
+    step("git", "pull", "--quiet", "--ff-only", cwd=clone)
+    uv_step(*INSTALL, str(clone))
+    seen["installed_again"] = probe()
+    uv_step("tool", "upgrade", "trlc-gui")
+    seen["upgraded"] = probe()
+
+    uv_step("tool", "uninstall", "trlc-gui")
+    seen["left"] = {"bin": sorted(p.name for p in (where / "bin").iterdir()),
+                    "tool": (where / "tools" / "trlc-gui").exists()}
+    seen["where"] = where
+    return seen
+
+
+def uv_managed(installed, python_dir):
+    """The Python is one of uv's, and its Tcl/Tk came with it, not from a
+    system package."""
+    base = Path(installed["base"]).resolve()
+    return (base.is_relative_to(python_dir)
+            and Path(installed["tcl"]).resolve().is_relative_to(base))
+
+
+def test_the_clone_is_of_the_commit_under_test(flow):
+    # lobster-trace: TRLC_GUI.Local_Build_And_Install
+    assert flow["head"] == flow["root_head"]
+
+
+def test_uv_build_gives_a_wheel_and_an_sdist(flow):
+    # lobster-trace: TRLC_GUI.Local_Build_And_Install
+    version = tomllib.loads(
+        (ROOT / "pyproject.toml").read_text())["project"]["version"]
+    assert flow["dist"] == [f"trlc_gui-{version}-py3-none-any.whl",
+                            f"trlc_gui-{version}.tar.gz"]
+
+
+def test_both_distributions_hold_the_whole_application(flow):
+    # lobster-trace: TRLC_GUI.Local_Build_And_Install
+    # Every module in the clone, in both; no tests in the wheel (package
+    # diagrams); the wheel names its command.
+    dist = flow["where"] / "dist"
+    clone = flow["where"] / "clone"
+    modules = sorted(str(path.relative_to(clone / "src"))
+                     for path in (clone / "src").rglob("*.py"))
+    assert "trlc_gui/cli.py" in modules
+    wheel, = dist.glob("*.whl")
+    with zipfile.ZipFile(wheel) as archive:
+        names = archive.namelist()
+        entry_points, = [n for n in names if n.endswith("entry_points.txt")]
+        scripts = archive.read(entry_points).decode()
+    assert sorted(n for n in names if n.endswith(".py")) == modules
+    assert "trlc-gui = trlc_gui.cli:main" in scripts
+    sdist, = dist.glob("*.tar.gz")
+    with tarfile.open(sdist) as archive:
+        top = archive.getnames()[0].split("/")[0]
+        names = archive.getnames()
+    assert f"{top}/pyproject.toml" in names
+    assert sorted(n.removeprefix(f"{top}/src/") for n in names
+                  if n.startswith(f"{top}/src/") and n.endswith(".py")
+                  ) == modules
+
+
+def test_the_install_uses_a_uv_managed_python_311_with_its_tk(flow):
+    # lobster-trace: TRLC_GUI.Local_Build_And_Install
+    # lobster-trace: TRLC_GUI.Python_With_Tk
+    # No system package: the interpreter and the Tcl/Tk it loads are both
+    # in uv's store.
+    installed = flow["installed"]
+    assert installed["version"] == [3, 11]
+    assert uv_managed(installed, flow["python_dir"])
+    assert installed["tk"] >= 8.6
+
+
+def test_the_install_resolves_from_the_index_not_the_lock(flow):
+    # lobster-trace: TRLC_GUI.Local_Build_And_Install
+    # The receipt is what uv tool upgrade installs again: the clone, with
+    # no constraints or overrides, so trlc comes from pyproject.toml's
+    # range.
+    tool = flow["receipt"]["tool"]
+    assert tool["requirements"] == [
+        {"name": "trlc-gui", "directory": str(flow["where"] / "clone")}]
+    assert not {"constraints", "overrides"} & set(tool)
+    dependencies = tomllib.loads(
+        (ROOT / "pyproject.toml").read_text())["project"]["dependencies"]
+    trlc, = [requirement for requirement in map(Requirement, dependencies)
+             if requirement.name == "trlc"]
+    assert flow["installed"]["trlc"] in trlc.specifier
+
+
+def test_the_installed_command_runs_by_name(flow):
+    # lobster-trace: TRLC_GUI.Local_Build_And_Install
+    done = flow["help"]
+    assert (done.returncode, done.stderr) == (0, "")
+    assert done.stdout.startswith("usage: trlc-gui")
+
+
+def test_uv_tool_upgrade_installs_the_pulled_change(flow):
+    # lobster-trace: TRLC_GUI.Local_Build_And_Install
+    # On the same uv-managed Python 3.11.
+    assert not flow["installed"]["marker"]
+    assert flow["upgraded"]["marker"]
+    assert flow["upgraded"]["version"] == [3, 11]
+    assert uv_managed(flow["upgraded"], flow["python_dir"])
+
+
+def test_installing_again_keeps_the_old_code(flow):
+    # lobster-trace: TRLC_GUI.Getting_Started_Guide
+    # Not the requirement, which asks only for one command that updates:
+    # this guards the advice in process activity diagram 3, and the
+    # README's, that installing again after a pull isn't enough while the
+    # version stays the same. If a newer uv rebuilds here, update that
+    # advice; the install itself isn't broken.
+    assert not flow["installed_again"]["marker"]
+
+
+def test_uv_tool_uninstall_removes_the_command(flow):
+    # lobster-trace: TRLC_GUI.Local_Build_And_Install
+    assert flow["left"] == {"bin": [], "tool": False}
