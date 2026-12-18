@@ -433,6 +433,7 @@ Inspection (I), Analysis (A) and Demonstration (D, a manual check).
 | `Run_CI_Locally` | I, D | Review that the git hooks only call the command; run by hand, the command runs every automated test, UI and system tests included (under Xvfb), and gives the same result as the CI run of the same commit |
 | `Test_Every_Master_Commit` | I, D | Review of the git hooks; a merge that brings two commits onto master is seen to give each of them, and the merge commit, a full test run, with the result in each commit's git note; a merge that could have been a fast-forward is seen to give its merge commit the merged commit's note, with a `taken from:` line |
 | `Merge_Gate` | I, D | Review of the git hooks; a direct commit on master is seen to be refused, and a merge with one failing commit is seen not to complete; a merge that could have been a fast-forward, of a commit with a passing CI note, is seen to complete without a new run |
+| `Rebase_Before_Merge` | I, D | Review of `scripts/merge` and the git hooks; a merge of a branch based on an older master is seen to rebase the branch, run each rebased commit and complete with the rebased commits on master; a merge whose rebase conflicts is seen not to complete, with the branch unchanged; a plain `git merge` of an out-of-date branch is seen to be refused |
 | `Code_Coverage` | I, D | Review of `scripts/check` and the coverage settings; code added without a test is seen to fail the CI run |
 | `Requirements_Traceability` | I, D | Review of the LOBSTER configuration; removing a requirement's only test is seen to fail the CI run |
 
@@ -517,6 +518,13 @@ run happens there, as a merge gate (`Merge_Gate`):
   with a `taken from:` line naming the commit. The note must have been made
   with the current master's check command, so a note written by hand or by
   a branch's own check command doesn't skip the run.
+- A branch is merged with `scripts/merge <branch>`, on master. A branch
+  based on an older master is rebased onto master first
+  (`Rebase_Before_Merge`), in a clean worktree of its own, and moved to the
+  rebased commits, which the gate then runs one by one; the merge result
+  takes over the tip's note. A rebase that stops on a conflict is aborted,
+  with master and the branch as they were. The gate refuses a plain
+  `git merge` of an out-of-date head, so the rebase can't be skipped.
 - The `prepare-commit-msg` hook does this, through `.githooks/ci-gate`. A
   `reference-transaction` hook also refuses any other forward move of
   master, such as a fast-forward, `git reset` or `git update-ref`.

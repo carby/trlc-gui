@@ -6,6 +6,9 @@
 #
 #   - A commit that doesn't conclude a merge is refused: changes reach
 #     master only through a merge from another branch.
+#   - A merge of a head based on an older master, one that the commit at the
+#     tip of master isn't an ancestor of, is refused: scripts/merge rebases
+#     the branch onto master first (Rebase_Before_Merge).
 #   - While a merge is in progress (MERGE_HEAD exists), it checks each commit
 #     the merge brings onto master that has no CI note yet, oldest first, and
 #     records the result as a note on that commit under refs/notes/ci. Then it
@@ -34,7 +37,7 @@ Refused: commits on master aren't allowed (Merge_Gate). Commit on a branch
 and merge it, so the CI run checks it first:
     git switch -c <branch>      # your changes come along
     git commit ...
-    git switch master && git merge <branch>
+    git switch master && scripts/merge <branch>
 MSG
     exit 1
 fi
@@ -47,6 +50,28 @@ rm -f "$pending"
 top=$(git rev-parse --show-toplevel) || exit 1
 master=$(git rev-parse --short refs/heads/master) || exit 1
 heads=$(cat "$git_dir/MERGE_HEAD")
+
+# A head that the commit at the tip of master isn't an ancestor of is based
+# on an older master, so its commits were checked against code master no
+# longer has. It must be rebased first (Rebase_Before_Merge). The merge in
+# progress can't be given other commits from here, so scripts/merge does
+# the rebase before it merges, and this refuses any merge that skipped it.
+stale=""
+for head in $heads; do
+    git merge-base --is-ancestor HEAD "$head" ||
+        stale="$stale $(git rev-parse --short "$head")"
+done
+if [ -n "$stale" ]; then
+    cat >&2 <<MSG
+Refused: master's tip isn't an ancestor of$stale, so the merge would bring
+in commits checked against an older master (Rebase_Before_Merge). Abort this
+merge, then merge each branch with scripts/merge, which rebases it onto
+master first:
+    git merge --abort
+    scripts/merge <branch>
+MSG
+    exit 1
+fi
 
 # The commits the merge brings onto master, oldest first.
 # shellcheck disable=SC2086 # $heads is a list of commits

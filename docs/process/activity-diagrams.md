@@ -21,7 +21,41 @@ merge gate (test plan, section 7). The notation is the same as in
 
 ## 1. Gate a commit or merge on master
 
-Covers `Merge_Gate`, `Continuous_Integration` and `Test_Every_Master_Commit`.
+Covers `Merge_Gate`, `Continuous_Integration`, `Test_Every_Master_Commit`
+and `Rebase_Before_Merge`.
+
+A branch is merged with `scripts/merge <branch>`, on master. It brings an
+out-of-date branch up to date before the gate sees it, since a hook can't
+swap the commits of a merge already in progress:
+
+```mermaid
+flowchart TD
+    start((" ")):::initial --> ready{"on master, nothing in progress,<br/>no changes, and the argument<br/>names one branch?"}
+    ready -->|"[no]"| no("refuse and say why")
+    no --> end0(((" "))):::final
+    ready -->|"[yes]"| based{"master's tip an ancestor<br/>of the branch's tip?"}
+    based -->|"[yes]"| m1{" "}
+    based -->|"[no]"| elsewhere{"the branch checked out<br/>in another worktree?"}
+    elsewhere -->|"[yes]"| no
+    subgraph rebase ["Rebase the branch"]
+        direction TB
+        wt("create a clean worktree,<br/>detached at the branch's tip")
+        wt --> rb("rebase it onto master's tip")
+        rb --> conflict{"stopped on a conflict?"}
+        conflict -->|"[no]"| move("move the branch to the rebased tip,<br/>only if it hasn't moved meanwhile")
+    end
+    elsewhere -->|"[no]"| wt
+    conflict -->|"[yes]"| abort("abort the rebase: master and the<br/>branch are as they were; say how<br/>to rebase by hand")
+    abort --> end1(((" "))):::final
+    move --> m1
+    m1 --> merge("git merge --no-ff &lt;branch&gt;:<br/>the gate below")
+    merge --> end2(((" "))):::final
+
+    classDef initial fill:#000,stroke:#000
+    classDef final fill:#000,stroke:#000
+```
+
+Then the gate itself.
 The `prepare-commit-msg` hook runs this before every commit, including the
 merge commit `git merge` makes and the one `git commit` makes to conclude a
 merge that stopped on a conflict. A hook that exits non-zero stops the
@@ -41,7 +75,11 @@ flowchart TD
     refuse --> exit1a("exit 1")
     exit1a --> end1(((" "))):::final
 
-    merging -->|"[yes]"| list("list the commits the merge brings<br/>onto master (master..MERGE_HEAD),<br/>oldest first")
+    merging -->|"[yes]"| stale{"a head based on an older master?<br/>(master's tip not its ancestor)"}
+    stale -->|"[yes]"| refuse2("refuse: abort the merge and<br/>merge with scripts/merge,<br/>which rebases first")
+    refuse2 --> exit1d("exit 1")
+    exit1d --> end5(((" "))):::final
+    stale -->|"[no]"| list("list the commits the merge brings<br/>onto master (master..MERGE_HEAD),<br/>oldest first")
     list --> m1{" "}
     m1 --> more{"a commit left?"}
     more -->|"[yes]"| next("take the next one")
@@ -92,6 +130,28 @@ flowchart TD
   every merge creates a merge commit and the hook runs. A merge that stops on a conflict is
   concluded with `git commit`, which runs the same hook, so it's gated
   through the same steps.
+- **A branch based on an older master is rebased first.** Its commits were
+  checked against code master no longer has (`Rebase_Before_Merge`).
+  `scripts/merge` rebases it onto master's tip in a clean, detached worktree
+  of its own, so the developer's working tree stays out of it, and only
+  then moves the branch to the rebased commits. The rebased commits are new
+  commits with no CI notes, so the gate below runs each of them, and the
+  merge is one that could have been a fast-forward, so the merge result
+  takes over the tip's note instead of a run of its own. A rebase that
+  stops on a conflict is aborted, leaving master and the branch as they
+  were: the developer rebases by hand and merges again. The rebase doesn't
+  use recorded resolutions (rerere), move other branches
+  (`rebase.updateRefs`) or squash `fixup!` commits, whatever the clone's
+  settings, and the branch only moves if it still points where the rebase
+  started. A branch checked out in another worktree isn't moved. A rebased
+  commit that fails its run stops the merge with the branch already rebased;
+  the old tip stays in the branch's reflog.
+- **A merge that skipped the rebase is refused.** A plain `git merge`, or
+  `git commit` concluding one, of a head that master's tip isn't an
+  ancestor of is refused before any run, pointing at `scripts/merge`. That
+  covers a commit named instead of a branch, and an octopus merge with an
+  out-of-date head, which have no single branch to move: they are rebased
+  by hand first.
 - **Every commit that lands is checked.** A merge brings the branch's own
   commits onto master too, so each one gets its own run in a clean worktree
   at exactly that commit, as `Test_Every_Master_Commit` asks. A commit that
@@ -235,6 +295,9 @@ flowchart TD
 | How is the merge result checked before it's committed? | As a temporary commit of the index's tree with the same parents. The real merge commit gets the pass note afterwards. | Diagram 1 |
 | Run the merge result when the merge could have been a fast-forward? | No, when the head's CI note says pass and the result has the head's tree: the merge commit takes over that note, with a `taken from:` line. A head with no note is run first, among the brought-in commits, and that run counts. | `Merge_Gate`, `Test_Every_Master_Commit`, diagram 1 |
 | Skip on a head's note made with another check command? | No. The note's `check command:` line must name the current master, otherwise the merge result is run. A head based on master's tip is noted with that master's check command anyway, so this costs nothing in the normal flow, and a note from a branch's own check command or written by hand can't skip the run. Found in the architecture review. | `Merge_Gate`, diagram 1 |
+| Bring an out-of-date branch up to date, or merge it as it is? | Rebase it onto master first (`Rebase_Before_Merge`), in `scripts/merge` rather than a hook: `prepare-commit-msg` runs inside a merge whose heads git already holds, so it can't swap in the rebased commits. The gate refuses an out-of-date head, so the rebase can't be skipped. | `Rebase_Before_Merge`, diagram 1 |
+| Where does the rebase happen? | In a clean worktree detached at the branch's tip, so the developer's working tree isn't touched and a conflict leaves the branch as it was. | Diagram 1 |
+| Merge a commit, or several branches at once, that are out of date? | Refused by the gate: there is no single branch to move. Rebase by hand, then merge. | Diagram 1 |
 | Check old history? | No. Only the commits a merge brings onto master are checked. | Diagram 1 |
 | A check that can't run on this machine? | Exit 2 before any step, and the gate records nothing and stops the merge. Found in the first architecture review: a missing tool was noted as the commit's failure, and the gate reuses notes. | Diagram 2 |
 | Stop the suite at the first failure? | No. Every step runs, and the command fails if any did. | Diagram 2 |
