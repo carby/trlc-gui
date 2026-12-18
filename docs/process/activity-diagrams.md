@@ -24,9 +24,11 @@ merge gate (test plan, section 7). The notation is the same as in
 Covers `Merge_Gate`, `Continuous_Integration`, `Test_Every_Master_Commit`
 and `Rebase_Before_Merge`.
 
-A branch is merged with `scripts/merge <branch>`, on master. It brings an
-out-of-date branch up to date before the gate sees it, since a hook can't
-swap the commits of a merge already in progress:
+The gate has two parts: the merge command, `scripts/merge`, and the git
+hooks. A branch is merged with `scripts/merge <branch>`, on master. It
+brings an out-of-date branch up to date before the hooks see the merge,
+since a hook can't swap the commits of a merge already in progress
+(`Rebase_Before_Merge`):
 
 ```mermaid
 flowchart TD
