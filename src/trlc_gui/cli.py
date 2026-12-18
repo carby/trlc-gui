@@ -6,10 +6,12 @@ the whole flow; the steps not here yet come with their roadmap items.
 
 Tkinter, trlc and the UI are imported only after the arguments are
 parsed, so --help and --version work without a display, and quickly
-(Command_Line_Options).
+(Command_Line_Options). faulthandler is turned on once they are parsed
+(Fatal_Crash_Trace).
 """
 
 import argparse
+import faulthandler
 import sys
 from importlib.metadata import version
 from pathlib import Path
@@ -25,6 +27,10 @@ def main(argv=None):
         # returned, as activity diagram 1 has it, so main() always returns
         # the status.
         return stop.code
+
+    # Fatal_Crash_Trace: from here on, a fatal signal prints every thread's
+    # Python stack to stderr before the process ends.
+    enable_crash_trace()
 
     # Directory_Argument: DIR, or Default_To_Current_Directory: the current
     # directory. No dialog either way. DIR is only made absolute here: a
@@ -61,6 +67,27 @@ def main(argv=None):
     app = App(root, loader=BackgroundLoader(), watcher=FileWatcher())
     app.run(directory)
     return 0
+
+
+def enable_crash_trace():
+    """Turn on faulthandler, so a fatal signal, such as a segmentation
+    fault in Tk or another native library, prints the Python stack trace
+    of every thread to stderr (Fatal_Crash_Trace): Python never sees those
+    crashes, and would print nothing. True if it is on.
+
+    faulthandler writes to stderr's file descriptor. With none, as when
+    stderr is closed or replaced by something that isn't a file, there is
+    nowhere to print to: the GUI starts anyway, rather than fail for a
+    trace it couldn't print."""
+    try:
+        faulthandler.enable(all_threads=True)
+    except (RuntimeError, ValueError, OSError):
+        # RuntimeError: sys.stderr is None, or installing the handlers
+        # failed. ValueError and OSError, among them
+        # io.UnsupportedOperation: it has no usable fileno(), or flushing
+        # it failed.
+        return False
+    return True
 
 
 def parse_args(argv):
