@@ -65,6 +65,7 @@ class RecordTree:
         scrollbar.pack(side="right", fill="y")
         self.tree.pack(side="left", fill="both", expand=True)
         self.tree.bind("<<TreeviewSelect>>", self._selected)
+        self.tree.bind("<FocusIn>", self._keep_focus_row, add="+")
 
     def show(self, project, records=None):
         """Replace the rows with project's records, every group open.
@@ -92,6 +93,7 @@ class RecordTree:
             self.tree.configure(displaycolumns=("type",))
         for package in project.tree():
             self._insert("", package, "package", records)
+        self._keep_focus_row()
 
     def fit(self, texts, heading, most):
         """The width of a column holding texts under heading: the widest
@@ -109,6 +111,8 @@ class RecordTree:
             self.tree.selection_set(())
             return False
         self.tree.selection_set(fqn)
+        # The arrow keys go on from here, not from a row chosen before.
+        self.tree.focus(fqn)
         self.tree.see(fqn)
         return True
 
@@ -125,6 +129,18 @@ class RecordTree:
         for row in self.tree.selection():
             if "record" in self.tree.item(row, "tags"):
                 self.on_select(row)
+
+    def _keep_focus_row(self, event=None):
+        """Give the tree a focus row, the one the arrow keys move from,
+        if it has none: the selected row, else the first. ttk ignores the
+        arrow keys while there is none, as when the user tabs into the
+        list or show() has deleted the row (Keyboard_Navigation)."""
+        focus = self.tree.focus()
+        if focus and self.tree.exists(focus):
+            return
+        rows = self.tree.selection() or self.tree.get_children()
+        if rows:
+            self.tree.focus(rows[0])
 
     def _insert(self, parent, node, kind, records):
         """Insert node's row and its children; drop the row again if the

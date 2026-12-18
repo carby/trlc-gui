@@ -1017,11 +1017,24 @@ classDiagram
     details keep the focus.
   - The mouse pointer is a hand over a link, and the Text's own I-beam
     again when it leaves.
-  - Tab and Shift+Tab, bound on the Text widget, call `next_link()`. That
-    moves `current_link` and highlights it. Past the last link, Tab moves the
-    focus to the next widget.
-  - Enter calls `follow_current()` (`Follow_References`,
-    `Standard_Shortcuts`).
+  - Tab and Shift+Tab, bound on the Text widget as Tk's `<<NextWindow>>`
+    and `<<PrevWindow>>` (so Shift+Tab sent as `ISO_Left_Tab` counts too),
+    call `next_link()` (`Keyboard_Navigation`). That moves
+    `current_link`, from none to the first or the last link, and marks it
+    with the `current-link` tag: boxed (`relief="solid"`) as well as in
+    the selection colours, so it doesn't rely on colour, raised over the
+    link's own tags and scrolled into view. Past the last link, or before
+    the first, the focus moves to the next or previous widget, as Tab
+    does anywhere else; a record with no links is passed straight
+    through. Tabbing into the details, either way, lands on the Text
+    with no current link; the next Tab or Shift+Tab picks the first or
+    the last.
+  - Enter and keypad Enter call `follow_current()`, which follows the
+    current link and does nothing without one (`Follow_References`,
+    `Standard_Shortcuts`). `show()` resets `current_link`, so after
+    Enter the next Tab moves to the first link of the record followed
+    to. Losing the focus resets it too, so nothing stays highlighted
+    where Enter wouldn't follow it.
   - Key events are bound on the widget, not on the tags, so they don't depend
     on how Tk routes key events to tags.
   - An unresolved reference is plain text and isn't in `links`
@@ -1036,6 +1049,15 @@ classDiagram
 - **`RecordTree` calls `on_select(fqn)`** when the user selects a record's
   row, and nothing for a package or section row: the details keep showing
   the last record.
+- **A Treeview always has a focus row** (`Keyboard_Navigation`). ttk
+  ignores the arrow keys in a Treeview whose `focus()` is empty, as it is
+  when the user tabs into a list nothing was clicked in, or after
+  `show()` deleted the row. So `RecordTree` and `DiagnosticsPane` each
+  give theirs one on `<FocusIn>` and after `show()`: the selected row,
+  else the first. That selects nothing, so tabbing in leaves the details
+  as they are; the arrow keys then go on from that row. `RecordTree.select()`
+  makes the row it selects the focus row too, so after a jump or a link
+  the arrows go on from the record shown.
 - **`App.show_record(fqn, clear_search)`** is the one place that selects a
   record. It is used by a row selection, `on_follow()`,
   `on_diagnostic_selected()` and `swap_in()`. `current` is the record in the

@@ -57,6 +57,7 @@ class DiagnosticsPane:
         # so Left or a double-click mustn't hide an explanation.
         self.tree.bind("<<TreeviewClose>>", self._keep_open)
         self.tree.bind("<<TreeviewSelect>>", self._selected)
+        self.tree.bind("<FocusIn>", self._keep_focus_row, add="+")
 
         # The tree's own Tk, and kept: see DetailsPane.
         italic = tkinter.font.nametofont("TkDefaultFont",
@@ -79,6 +80,7 @@ class DiagnosticsPane:
                 self.tree.insert(row, "end",
                                  values=("", "", "", "", "", line),
                                  tags=("explanation",))
+        self._keep_focus_row()
 
     def select(self, diagnostic):
         """Select diagnostic's row, scroll it into view and give the list
@@ -100,6 +102,18 @@ class DiagnosticsPane:
             # stands for the diagnostic above it.
             self.on_select(self.rows.get(row)
                            or self.rows[self.tree.parent(row)])
+
+    def _keep_focus_row(self, event=None):
+        """Give the tree a focus row, the one the arrow keys move from,
+        if it has none: the selected row, else the first. ttk ignores the
+        arrow keys while there is none, as when the user tabs into the
+        list or show() has deleted the row (Keyboard_Navigation)."""
+        focus = self.tree.focus()
+        if focus and self.tree.exists(focus):
+            return
+        rows = self.tree.selection() or self.tree.get_children()
+        if rows:
+            self.tree.focus(rows[0])
 
     def _keep_open(self, event):
         # Fired after the focused row was closed.

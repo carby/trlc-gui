@@ -15,6 +15,12 @@ or a name in a markup string's [[...]]. A click on it calls on_follow with
 the record's full name (Follow_References). An unresolved reference is
 plain text, so it can't be followed: its name, then "(unresolved)" in
 italics, so the mark doesn't rely on colour (Unresolved_References).
+
+From the keyboard (Keyboard_Navigation), Tab and Shift+Tab move from link
+to link, boxed and highlighted, and on to the next or previous widget past
+the last or first; Enter follows the link (Follow_References). The keys
+are bound on the widget, not on the tags, so they don't depend on how Tk
+routes key events to tags.
 """
 
 import tkinter as tk
@@ -80,6 +86,21 @@ class DetailsPane:
                                 font=italic)
         # Underlined as well as coloured, so a link doesn't rely on colour.
         self.text.tag_configure("link", foreground="blue", underline=True)
+        # The link Tab moved to: boxed as well as highlighted, so it
+        # doesn't rely on colour. Raised over the link's own tags.
+        self.text.tag_configure(
+            "current-link", relief="solid", borderwidth=1,
+            background=self.text.cget("selectbackground"),
+            foreground=self.text.cget("selectforeground"))
+        for sequence, step in (("<<NextWindow>>", 1), ("<<PrevWindow>>", -1)):
+            self.text.bind(sequence,
+                           lambda event, step=step: self.next_link(step))
+        for key in ("<Return>", "<KP_Enter>"):
+            self.text.bind(key, lambda event: self.follow_current())
+        # Back in, Tab starts again at the first link, Shift+Tab at the
+        # last.
+        self.text.bind("<FocusOut>", lambda event: self._set_current(None),
+                       add="+")
         # The Text's own cursor, the I-beam, back when the mouse leaves a
         # link: "" would be the parent's, an arrow.
         self.idle_cursor = self.text.cget("cursor")
@@ -100,6 +121,8 @@ class DetailsPane:
         self.links = []
         # The link a press of the mouse button started on, or None.
         self.pressed = None
+        # The index in links of the link Tab moved to, or None.
+        self.current_link = None
 
     def show(self, record, directory):
         """Show record, its file relative to the project's directory."""
@@ -115,6 +138,7 @@ class DetailsPane:
             self.text.tag_delete(*(tag for tag, _ in self.links))
         self.links = []
         self.pressed = None
+        self._set_current(None)
         for text, tags, target in chunks:
             if target is not None:
                 tag = f"link{len(self.links)}"
@@ -157,6 +181,43 @@ class DetailsPane:
                 and not self.text.tag_ranges("sel")
                 and self.link_at(f"@{event.x},{event.y}") == pressed):
             self.on_follow(pressed)
+
+    def next_link(self, step):
+        """Move to the next link, step 1, or the previous, step -1, from
+        the current one; from none, to the first or the last. Past either
+        end, the focus moves on to the next or previous widget, as Tab
+        does anywhere else. "break": Tk's own Tab must not run too."""
+        if self.current_link is None:
+            wanted = 0 if step > 0 else len(self.links) - 1
+        else:
+            wanted = self.current_link + step
+        if 0 <= wanted < len(self.links):
+            self._set_current(wanted)
+        else:
+            # Tk's tab order is a cycle, so there is always one: at worst
+            # the details themselves.
+            (self.text.tk_focusNext() if step > 0
+             else self.text.tk_focusPrev()).focus_set()
+        return "break"
+
+    def follow_current(self):
+        """Follow the link Tab moved to, if any (Follow_References). The
+        details keep the focus, and show() resets the current link, so the
+        next Tab moves to the first link of the record followed to."""
+        if self.current_link is not None:
+            self.on_follow(self.links[self.current_link][1])
+        return "break"
+
+    def _set_current(self, index):
+        """Make links[index] the current link, highlighted and scrolled
+        into view; None for none."""
+        self.text.tag_remove("current-link", "1.0", "end")
+        self.current_link = index
+        if index is not None:
+            tag, _ = self.links[index]
+            self.text.tag_add("current-link", f"{tag}.first", f"{tag}.last")
+            self.text.tag_raise("current-link")
+            self.text.see(f"{tag}.first")
 
     def link_at(self, index):
         """The full name the link at index leads to, or None."""

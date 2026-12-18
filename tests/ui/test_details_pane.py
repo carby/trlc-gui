@@ -479,3 +479,121 @@ def test_a_reference_to_a_record_later_in_a_broken_file_is_a_link(
     assert "later: Broken.Last" in shown(pane)
     assert link_texts(pane) == [("Broken.Last", "Broken.Last")]
     assert not pane.text.tag_ranges("unresolved")
+
+
+def key(widget, keysym, state=0):
+    """Press keysym in widget, which has the focus, as the user would."""
+    widget.event_generate("<KeyPress>", keysym=keysym, state=state)
+    widget.update()
+
+
+def current(pane):
+    """The text of the current link, highlighted, or None."""
+    ranges = pane.text.tag_ranges("current-link")
+    return pane.text.get(*ranges) if ranges else None
+
+
+@pytest.fixture
+def keyed(tk_root, project):
+    """Entries before and after a pane showing Values.Every, the pane
+    focused, and the names it followed."""
+    followed = []
+    before = tkinter.Entry(tk_root)
+    pane = DetailsPane(tk_root, on_follow=followed.append)
+    after = tkinter.Entry(tk_root)
+    for widget in (before, pane.frame, after):
+        widget.pack()
+    loaded = ProjectLoader().load(project("all_value_kinds"))
+    pane.show(loaded.records["Values.Every"], loaded.directory)
+    # The window first gets the focus, as from the window manager: Xvfb
+    # runs none, and Tk sends key events only to a focused window.
+    tk_root.focus_force()
+    tk_root.update()
+    pane.text.focus_force()
+    tk_root.update()
+    assert tk_root.focus_get() is pane.text
+    return pane, followed, before, after, loaded
+
+
+def test_tab_moves_from_link_to_link_and_on(keyed):
+    # lobster-trace: TRLC_GUI.Keyboard_Navigation
+    pane, _, _, after, _ = keyed
+    seen = []
+    for _ in pane.links:
+        key(pane.text, "Tab")
+        seen.append((pane.current_link, current(pane)))
+    assert seen == [(index, link) for index, (link, _) in
+                    enumerate(link_texts(pane))]
+    assert pane.text.focus_get() is pane.text
+    key(pane.text, "Tab")  # past the last link
+    assert pane.text.focus_get() is after
+    # Leaving forgets the link, so nothing stays highlighted.
+    assert pane.current_link is None and current(pane) is None
+
+
+def test_shift_tab_moves_back_from_the_last_link_and_on(keyed):
+    # lobster-trace: TRLC_GUI.Keyboard_Navigation
+    pane, _, before, _, _ = keyed
+    last = len(pane.links) - 1
+    key(pane.text, "Tab", state=0x1)
+    assert pane.current_link == last
+    # Shift+Tab as X11 often sends it.
+    key(pane.text, "ISO_Left_Tab", state=0x1)
+    assert pane.current_link == last - 1
+    for _ in range(last - 1):
+        key(pane.text, "Tab", state=0x1)
+    assert pane.current_link == 0
+    key(pane.text, "Tab", state=0x1)
+    assert pane.text.focus_get() is before
+
+
+def test_the_current_link_is_boxed_and_scrolled_into_view(keyed):
+    # lobster-trace: TRLC_GUI.Keyboard_Navigation
+    # Boxed, not only coloured, and on top of the link's own colours.
+    pane, _, _, _, _ = keyed
+    pane.text.configure(height=3)
+    pane.text.update()
+    key(pane.text, "Tab", state=0x1)  # the last link, far down
+    tag, _ = pane.links[-1]
+    assert pane.text.bbox(f"{tag}.first") is not None
+    assert pane.text.tag_cget("current-link", "relief") == "solid"
+    assert pane.text.tag_names(f"{tag}.first")[-1] == "current-link"
+
+
+def test_enter_follows_the_current_link(keyed):
+    # lobster-trace: TRLC_GUI.Keyboard_Navigation
+    # lobster-trace: TRLC_GUI.Follow_References
+    pane, followed, _, _, _ = keyed
+    key(pane.text, "Return")  # no current link: nothing
+    assert followed == []
+    key(pane.text, "Tab")
+    key(pane.text, "Tab")
+    key(pane.text, "Return")
+    key(pane.text, "KP_Enter")
+    assert followed == ["Values.Other", "Values.Other"]
+    # Enter never edits the text.
+    assert shown(pane)[0] == "Values.Every"
+
+
+def test_showing_a_record_starts_again_at_its_first_link(keyed):
+    # lobster-trace: TRLC_GUI.Keyboard_Navigation
+    pane, _, _, _, loaded = keyed
+    key(pane.text, "Tab")
+    key(pane.text, "Tab")
+    pane.show(loaded.records["Values.Derived"], loaded.directory)
+    assert pane.current_link is None and current(pane) is None
+    key(pane.text, "Tab")
+    assert current(pane) == "Values.Base"
+
+
+def test_with_no_links_tab_moves_straight_on(keyed):
+    # lobster-trace: TRLC_GUI.Keyboard_Navigation
+    pane, _, before, after, loaded = keyed
+    pane.show(loaded.records["Values.Other"], loaded.directory)
+    assert pane.links == []
+    key(pane.text, "Tab")
+    assert pane.text.focus_get() is after
+    pane.text.focus_set()
+    pane.text.update()
+    key(pane.text, "Tab", state=0x1)
+    assert pane.text.focus_get() is before
