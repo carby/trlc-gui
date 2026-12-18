@@ -1,6 +1,7 @@
 #!/bin/sh
-# Merges a branch into master through the merge gate, rebasing it onto
-# master first if it is based on an older master (Rebase_Before_Merge).
+# The merge command, the part of the merge gate that a developer runs:
+# merges a branch into master, rebasing it onto master first if it is based
+# on an older master (Rebase_Before_Merge). The git hooks are the other part.
 #
 #   scripts/merge <branch>
 #
