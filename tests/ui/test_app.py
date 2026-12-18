@@ -1814,6 +1814,21 @@ def test_arrow_keys_go_on_from_the_record_shown(app, project):
     assert details_title(app) == "Values.Every"
 
 
+def test_arrow_keys_still_work_after_a_rebuild_with_nothing_shown(
+        app, project):
+    # lobster-trace: TRLC_GUI.Keyboard_Navigation
+    # The rows the arrows went on from are gone: the first row is the
+    # focus row now.
+    keyboard(app, project, "all_value_kinds")
+    app.record_tree.tree.focus_set()
+    settle(app.root)
+    type_search(app, "level.low")
+    app.record_tree.tree.focus_set()
+    settle(app.root)
+    press(app, "Down")
+    assert details_title(app) == "Values.Base"
+
+
 def test_arrow_keys_still_work_after_a_reload_rebuilds_the_list(app,
                                                                 project):
     # lobster-trace: TRLC_GUI.Keyboard_Navigation

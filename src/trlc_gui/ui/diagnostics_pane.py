@@ -57,7 +57,6 @@ class DiagnosticsPane:
         # so Left or a double-click mustn't hide an explanation.
         self.tree.bind("<<TreeviewClose>>", self._keep_open)
         self.tree.bind("<<TreeviewSelect>>", self._selected)
-        self.tree.bind("<FocusIn>", self._keep_focus_row, add="+")
 
         # The tree's own Tk, and kept: see DetailsPane.
         italic = tkinter.font.nametofont("TkDefaultFont",
@@ -103,11 +102,12 @@ class DiagnosticsPane:
             self.on_select(self.rows.get(row)
                            or self.rows[self.tree.parent(row)])
 
-    def _keep_focus_row(self, event=None):
+    def _keep_focus_row(self):
         """Give the tree a focus row, the one the arrow keys move from,
         if it has none: the selected row, else the first. ttk ignores the
-        arrow keys while there is none, as when the user tabs into the
-        list or show() has deleted the row (Keyboard_Navigation)."""
+        arrow keys while there is none, so a list the user tabs into,
+        rebuilt by show(), would ignore them (Keyboard_Navigation). Only
+        show() deletes rows, so it is the one place that needs this."""
         focus = self.tree.focus()
         if focus and self.tree.exists(focus):
             return
