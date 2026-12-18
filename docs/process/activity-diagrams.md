@@ -312,15 +312,18 @@ flowchart TD
     what -->|"[build]"| build("uv build: the wheel and the<br/>sdist in dist/")
     build --> e0(((" "))):::final
     what -->|"[update]"| pull("git pull in the clone")
-    pull --> upg("uv tool upgrade trlc-gui")
+    pull --> upg("uv tool upgrade --reinstall trlc-gui")
     upg --> e3(((" "))):::final
     what -->|"[install]"| inst("uv tool install --managed-python<br/>--python 3.11 &lt;clone&gt;")
     inst --> m1{" "}
     m1 --> ok{"did it install?"}
     ok -->|"[no]"| m3{" "}
     m3 --> known{"is the error one the<br/>README lists?"}
-    known -->|"[yes]"| fix("run the fix the README gives:<br/>an install command")
+    known -->|"[yes]"| fixkind{"an install problem?"}
+    fixkind -->|"[yes]"| fix("run the fix the README gives:<br/>update uv, or install again<br/>as given")
     fix --> m1
+    fixkind -->|"[no: no display]"| fixdisp("start it from a desktop,<br/>or over ssh -X")
+    fixdisp --> run
     known -->|"[no]"| report("report it, with the<br/>error output")
     report --> e1(((" "))):::final
     ok -->|"[yes]"| path{"is trlc-gui on the PATH?"}
@@ -354,22 +357,35 @@ flowchart TD
   install from PyPI will, so the user may get a newer trlc 4.x than the
   one the tests ran with. Holding the user to the lock would make the
   local install differ from the published one (`Local_Build_And_Install`).
-- **Updating is its own command.** The version is fixed at 0.1.0 until
-  releases begin, so running the install again after `git pull` says the
-  tool is installed and keeps the old code; `uv tool upgrade trlc-gui`
-  rebuilds it from the clone. `uv tool uninstall trlc-gui` removes it.
-  Both checked on 2026-12-18, and every merge since by
+- **Updating is its own command, with `--reinstall`.** The version is
+  fixed at 0.1.0 until releases begin, so uv may keep the code it built
+  before. `uv tool upgrade --reinstall trlc-gui` rebuilds it from the
+  clone every time. Without `--reinstall`, `uv tool upgrade` picked up
+  only the first pull, and later ones said "Nothing to upgrade"; running
+  the install again kept the old code with uv 0.11 and updated with uv
+  0.14. Checked with uv 0.11.0, 0.11.14 and 0.14.0 on 2026-12-18, three
+  pulls each. `uv tool uninstall trlc-gui` removes it. Update and
+  uninstall checked on 2026-12-18, and every merge since by
   `tests/system/test_local_install.py`, which runs this diagram's build,
   install, update and uninstall from a clone.
 - **Known problems come from the install or the first start.** Each one
   the README lists has the error the user sees and the command that fixes
-  it, an install command, after which the flow checks the install again
-  (`Getting_Started_Guide`). With the command as given, the known ones
-  come from changing it. Without `--python`, the install fails: no cvc5
-  wheel for a free-threaded Python. Without `--managed-python`, on a
-  system Python with no Tkinter, the install succeeds and the first start
-  fails with `ModuleNotFoundError: No module named 'tkinter'`; the fix
-  reinstalls with `--reinstall --managed-python`.
+  it (`Getting_Started_Guide`). Five, each seen and its fix run on
+  2026-12-19:
+  - without `--python`, the install fails: no cvc5 wheel for a
+    free-threaded Python; the fix is the install command as given;
+  - a uv older than 0.6.8 doesn't know `--managed-python`; the fix is
+    `uv self update`, then the install again;
+  - without `--managed-python`, on a system Python with no Tkinter, the
+    install succeeds and the first start fails with
+    `ModuleNotFoundError: No module named 'tkinter'`; the fix reinstalls
+    with `--reinstall --managed-python`;
+  - `trlc-gui` isn't on the PATH: `uv tool update-shell`, below;
+  - no display, as over SSH: `cannot open a window`; the fix is in the
+    environment, a desktop session or `ssh -X`, and then the flow starts
+    trlc-gui again, without installing.
+
+  After an install fix, the flow checks the install again.
 - **A command that isn't on the PATH isn't a failed install.** uv puts
   tools in `~/.local/bin` and warns when that isn't on the PATH, as it
   did when this diagram was checked on 2026-12-18.
@@ -459,7 +475,7 @@ flowchart TD
 | Which Python does the install command name? | 3.11, with `--managed-python`: the version `.python-version` pins, and one of uv's own builds, with Tkinter. Checked on 2026-12-18: Python 3.11.15, Tk 9.0. | `Local_Build_And_Install`, `Python_With_Tk`, diagram 3 |
 | An install error the README doesn't list? | Reported, with uv's output, rather than guessed at. Each one found becomes a known problem in the README. | `Getting_Started_Guide`, diagram 3 |
 | Install with the dependencies in `uv.lock`, or from the index? | From the index, within `pyproject.toml`'s ranges, as an install from PyPI will; the lock holds the project's own environment. Found in the DevOps review: the diagram first claimed the user ran what the tests ran. | `Local_Build_And_Install`, diagram 3 |
-| How does a user get newer code into an installed trlc-gui? | `git pull`, then `uv tool upgrade trlc-gui`. Running the install again keeps the old code while the version stays 0.1.0. Found in the DevOps review. | `Local_Build_And_Install`, diagram 3 |
+| How does a user get newer code into an installed trlc-gui? | `git pull`, then `uv tool upgrade --reinstall trlc-gui`. Running the install again keeps the old code with uv 0.11 while the version stays 0.1.0, found in the DevOps review; plain `uv tool upgrade` picks up only the first pull, found while writing the README. | `Local_Build_And_Install`, diagram 3 |
 | Where does a missing Tkinter show? | At the first start, not the install, which succeeds on a system Python. So the flow checks that the window opened. Found in the DevOps review. | `Getting_Started_Guide`, diagram 3 |
 | A clone with no local master branch? | `git switch master` before `scripts/setup-hooks`: without it the hooks do nothing. Found in the DevOps review. | `Developer_Guide`, diagram 4 |
 | Turn on the merge gate before or after the first check? | Before: the check doesn't need it, but a commit made before it is on isn't refused on master. | `Developer_Guide`, diagram 4 |

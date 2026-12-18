@@ -44,9 +44,9 @@ work is done. **Close it in the same branch as the code**, so it moves to
 
 *Empty.*
 
-### Next (1)
+### Next (0)
 
-21. [Write README.md (Getting_Started_Guide, Developer_Guide)](items/readme.md) — filed 2026-12-18<br>  **Gate:** README.md is merged, and both requirements' inspection and demonstration are recorded in the closing note<br>  **Depends on:** [Implement and test Local_Build_And_Install](archive/local-build-and-install.md) (shipped)
+*Empty.*
 
 ### Later (4)
 

@@ -5,8 +5,8 @@ From a git clone of the commit under test, with uv's commands only:
 `uv build` gives the wheel and the sdist; `uv tool install
 --managed-python --python 3.11 <clone>` installs the trlc-gui command with
 one of uv's own Pythons, whose Tkinter and Tcl/Tk are uv's; after a
-`git pull`, `uv tool upgrade trlc-gui` installs the new code; `uv tool
-uninstall trlc-gui` removes it.
+`git pull`, `uv tool upgrade --reinstall trlc-gui` installs the new code,
+each time; `uv tool uninstall trlc-gui` removes it.
 
 Unlike test_install.py, the install isn't held to uv.lock: it resolves
 from the package index within pyproject.toml's ranges, as an install from
@@ -55,7 +55,9 @@ STEERING = (
     "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT",
 )
 
+# The README's commands.
 INSTALL = ["tool", "install", "--managed-python", "--python", "3.11"]
+UPGRADE = ["tool", "upgrade", "--reinstall"]
 
 # Run with -I, so nothing in the environment or the current directory can
 # stand in for the installed package. Tcl's library is where the Tcl/Tk
@@ -65,14 +67,14 @@ PROBE = ("import importlib.metadata as m, json, sys, tkinter, trlc_gui\n"
          " 'base': sys.base_prefix, 'tk': tkinter.TkVersion,"
          " 'tcl': tkinter.Tcl().eval('info library'),"
          " 'trlc': m.version('trlc'),"
-         " 'marker': hasattr(trlc_gui, 'PULLED')}))\n")
+         " 'pulled': getattr(trlc_gui, 'PULLED', 0)}))\n")
 
 QUICK, SLOW = 60, 600  # seconds: git and probes; builds and installs
 
 
 @pytest.fixture(scope="module")
 def flow(tmp_path_factory):
-    """Clone, build, install, pull a change, install again, upgrade and
+    """Clone, build, install, pull a change and upgrade, twice, and
     uninstall, as process activity diagram 3 has them. Returns what each
     step gave."""
     uv = shutil.which("uv")
@@ -136,16 +138,18 @@ def flow(tmp_path_factory):
                                       "/bin"])},
         timeout=QUICK)
 
-    # A change upstream, pulled into the clone.
+    # A change upstream, pulled into the clone and installed; twice, as
+    # uv tool upgrade without --reinstall installs only the first.
     init = upstream / "src" / "trlc_gui" / "__init__.py"
-    init.write_text(init.read_text() + "\nPULLED = True\n")
-    step("git", "-c", "commit.gpgsign=false", "commit", "--quiet",
-         "--no-verify", "--all", "--message", "a change", cwd=upstream)
-    step("git", "pull", "--quiet", "--ff-only", cwd=clone)
-    uv_step(*INSTALL, str(clone))
-    seen["installed_again"] = probe()
-    uv_step("tool", "upgrade", "trlc-gui")
-    seen["upgraded"] = probe()
+    seen["upgraded"] = []
+    for pull in (1, 2):
+        init.write_text(init.read_text() + f"\nPULLED = {pull}\n")
+        step("git", "-c", "commit.gpgsign=false", "commit", "--quiet",
+             "--no-verify", "--all", "--message", f"change {pull}",
+             cwd=upstream)
+        step("git", "pull", "--quiet", "--ff-only", cwd=clone)
+        uv_step(*UPGRADE, "trlc-gui")
+        seen["upgraded"].append(probe())
 
     uv_step("tool", "uninstall", "trlc-gui")
     seen["left"] = {"bin": sorted(p.name for p in (where / "bin").iterdir()),
@@ -235,23 +239,15 @@ def test_the_installed_command_runs_by_name(flow):
     assert done.stdout.startswith("usage: trlc-gui")
 
 
-def test_uv_tool_upgrade_installs_the_pulled_change(flow):
+def test_uv_tool_upgrade_reinstall_installs_each_pulled_change(flow):
     # lobster-trace: TRLC_GUI.Local_Build_And_Install
-    # On the same uv-managed Python 3.11.
-    assert not flow["installed"]["marker"]
-    assert flow["upgraded"]["marker"]
-    assert flow["upgraded"]["version"] == [3, 11]
-    assert uv_managed(flow["upgraded"], flow["python_dir"])
-
-
-def test_installing_again_keeps_the_old_code(flow):
     # lobster-trace: TRLC_GUI.Getting_Started_Guide
-    # Not the requirement, which asks only for one command that updates:
-    # this guards the advice in process activity diagram 3, and the
-    # README's, that installing again after a pull isn't enough while the
-    # version stays the same. If a newer uv rebuilds here, update that
-    # advice; the install itself isn't broken.
-    assert not flow["installed_again"]["marker"]
+    # The README's update command, on the same uv-managed Python 3.11.
+    assert flow["installed"]["pulled"] == 0
+    assert [upgraded["pulled"] for upgraded in flow["upgraded"]] == [1, 2]
+    for upgraded in flow["upgraded"]:
+        assert upgraded["version"] == [3, 11]
+        assert uv_managed(upgraded, flow["python_dir"])
 
 
 def test_uv_tool_uninstall_removes_the_command(flow):

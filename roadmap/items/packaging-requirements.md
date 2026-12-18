@@ -30,3 +30,5 @@ Decided on 2026-12-18 (decisions.md): trlc-gui is published on PyPI, once the re
 Architecture: the local install is drawn in `docs/process/use-cases.md`, diagram 2, and `docs/process/activity-diagrams.md`, diagram 3. Installing from PyPI belongs beside them: a use case in diagram 2 and a flow next to diagram 3, which the README then switches to. Publishing from a hosted CI would extend the check pipeline in diagram 1 of the use cases.
 
 Done when those requirements are filed in `requirements/`, the test plan says how each is verified, and each requirement that needs work has its own roadmap item. `installable-with-default-python` may be folded into one of them.
+
+When the repository is public: replace the README's `git clone <repository> trlc-gui` placeholder with its URL, and switch its install commands to PyPI.

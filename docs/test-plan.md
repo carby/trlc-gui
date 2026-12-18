@@ -418,11 +418,12 @@ doesn't stop reading.
   Python 3.11 from uv's own store whose Tcl/Tk library is in that
   Python too: no system package. Its receipt names only the clone, with
   no constraints, trlc is within `pyproject.toml`'s range, and
-  `trlc-gui --help` runs by name. After a change is pulled into the
-  clone, `uv tool upgrade trlc-gui` installs it on the same Python; `uv
-  tool uninstall trlc-gui` leaves no command and no tool. Separately,
-  tagged `Getting_Started_Guide`: the same install run again keeps the
-  old code, the advice diagram 3 gives. It resolves from the index, so
+  `trlc-gui --help` runs by name. A change pulled into the clone, twice,
+  is installed each time by `uv tool upgrade --reinstall trlc-gui`, the
+  command the README gives, on the same Python; that test is also
+  tagged `Getting_Started_Guide`, for the README's update command (without `--reinstall`,
+  the second is missed); `uv tool uninstall trlc-gui` leaves no command
+  and no tool. It resolves from the index, so
   it needs the network unless uv's cache has the index pages, and the
   first run on a machine may download CPython 3.11 into uv's store. A
   failed step names itself, its stderr and the uv version: the test is
@@ -502,7 +503,7 @@ Inspection (I), Analysis (A) and Demonstration (D, a manual check).
 | `Python_Project`, `Python_With_Tk` | I, T | Review of `pyproject.toml` and `.python-version`. Static tests repeat what a machine can check: the 3.11 pin, `uv.lock` and the `uv_build` backend, `python-preference = "only-managed"`, and that the tests themselves run on one of uv's own Pythons, which has Tkinter |
 | `Supported_Platforms` | T, I | All automated tests run on Linux and under WSL |
 | `Command_Line_Launch` | T | System (installability) |
-| `Local_Build_And_Install` | T | System (section 4.5, install from a clone): `uv build` of a clone gives a wheel and an sdist with every module; `uv tool install --managed-python --python 3.11 <clone>` (no `uv.lock` constraints, so it needs the network) gives a `trlc-gui` that runs by name, on a uv-managed Python 3.11 whose Tcl/Tk is uv's too, with trlc within `pyproject.toml`'s range; after `git pull`, `uv tool upgrade trlc-gui` installs the change; `uv tool uninstall trlc-gui` removes it |
+| `Local_Build_And_Install` | T | System (section 4.5, install from a clone): `uv build` of a clone gives a wheel and an sdist with every module; `uv tool install --managed-python --python 3.11 <clone>` (no `uv.lock` constraints, so it needs the network) gives a `trlc-gui` that runs by name, on a uv-managed Python 3.11 whose Tcl/Tk is uv's too, with trlc within `pyproject.toml`'s range; after each of two `git pull`s, `uv tool upgrade --reinstall trlc-gui` installs the change; `uv tool uninstall trlc-gui` removes it |
 | `Continuous_Integration` | I, D | Review of the git hooks; a merge that breaks each check in turn is seen to fail the CI run |
 | `Run_CI_Locally` | I, D | Review that the git hooks only call the command; run by hand, the command runs every automated test, UI and system tests included (under Xvfb), and gives the same result as the CI run of the same commit |
 | `Test_Every_Master_Commit` | I, D | Review of the git hooks; a merge that brings two commits onto master is seen to give each of them, and the merge commit, a full test run, with the result in each commit's git note; a merge that could have been a fast-forward is seen to give its merge commit the merged commit's note, with a `taken from:` line |

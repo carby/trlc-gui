@@ -135,14 +135,14 @@ flowchart LR
 - **Build the wheel and sdist** is one `uv build`, the same distributions
   PyPI will later get (`Local_Build_And_Install`).
 - **Update or uninstall trlc-gui**: after `git pull`, `uv tool upgrade
-  trlc-gui` installs the clone's new code, which running the install
-  again doesn't while the version stays 0.1.0; `uv tool uninstall
-  trlc-gui` removes it (`Local_Build_And_Install`).
+  --reinstall trlc-gui` installs the clone's new code, every time; `uv
+  tool uninstall trlc-gui` removes it (`Local_Build_And_Install`).
 - **Fix a known installation problem** extends the install when it, or
   the first start, fails in a known way: a free-threaded default Python
-  that trlc's cvc5 dependency has no wheels for fails the install, and a
-  Python with no Tkinter fails the first start. The README gives the
-  error the user sees and the command that fixes it
+  that trlc's cvc5 dependency has no wheels for, or a uv too old for
+  `--managed-python`, fails the install; a Python with no Tkinter, a
+  `trlc-gui` not on the PATH, or no display fails the first start. The
+  README gives the error the user sees and the command that fixes it
   (`Getting_Started_Guide`).
 - **Set up a clone for development** follows the README's developer part:
   the tools to install, `scripts/setup-hooks` to turn on the merge gate,
