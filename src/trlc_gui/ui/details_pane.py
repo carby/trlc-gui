@@ -16,7 +16,6 @@ the record's full name (Follow_References). An unresolved reference is
 plain text, so it can't be followed (Unresolved_References).
 """
 
-import re
 import tkinter as tk
 import tkinter.font
 import tkinter.ttk as ttk
@@ -27,18 +26,13 @@ from trlc_gui.model.project import (ListValue, MarkupValue, NullValue,
                                     ReferenceValue, TextValue, TupleValue)
 
 INDENT = "    "
-
-# A markup string's reference lists, and each name in one, as trlc's
-# Markup_Lexer reads them: an ASCII identifier, optionally qualified by its
-# package, with spaces allowed around the dot.
-REFLIST = re.compile(r"\[\[(.*?)\]\]", re.DOTALL)
-NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]*(?:\s*\.\s*[A-Za-z][A-Za-z0-9_]*)?",
-                  re.ASCII)
-
+# Event.state bits.
+SHIFT = 0x1
+CONTROL = 0x4
 
 class Chunk(NamedTuple):
     """A piece of the details' text, its Tk tags, and the full name of the
-    record it links to, if it is a link."""
+    record it links to, if it is a link: then it also gets the link tags."""
     text: str
     tags: tuple = ()
     target: str | None = None
@@ -76,14 +70,26 @@ class DetailsPane:
         self.text.tag_configure("null", font=italic)
         # Underlined as well as coloured, so a link doesn't rely on colour.
         self.text.tag_configure("link", foreground="blue", underline=True)
+        # The Text's own cursor, the I-beam, back when the mouse leaves a
+        # link: "" would be the parent's, an arrow.
+        self.idle_cursor = self.text.cget("cursor")
         self.text.tag_bind("link", "<Enter>",
                            lambda event: self.text.configure(cursor="hand2"))
-        self.text.tag_bind("link", "<Leave>",
-                           lambda event: self.text.configure(cursor=""))
-        self.text.tag_bind("link", "<Button-1>", self._click)
+        self.text.tag_bind(
+            "link", "<Leave>",
+            lambda event: self.text.configure(cursor=self.idle_cursor))
+        self.text.tag_bind("link", "<Button-1>", self._press)
+        # The second and third press of a double or triple click land on
+        # the record a first click followed to: they follow nothing.
+        for clicks in ("Double", "Triple"):
+            self.text.tag_bind("link", f"<{clicks}-Button-1>",
+                               lambda event: None)
+        self.text.bind("<ButtonRelease-1>", self._release, add="+")
         self.margins = set()
         # (tag, full name) of each link, in the order shown.
         self.links = []
+        # The link a press of the mouse button started on, or None.
+        self.pressed = None
 
     def show(self, record, directory):
         """Show record, its file relative to the project's directory."""
@@ -95,12 +101,15 @@ class DetailsPane:
     def _replace(self, chunks):
         self.text.configure(state="normal")
         self.text.delete("1.0", "end")
+        if self.links:
+            self.text.tag_delete(*(tag for tag, _ in self.links))
         self.links = []
+        self.pressed = None
         for text, tags, target in chunks:
             if target is not None:
                 tag = f"link{len(self.links)}"
                 self.links.append((tag, target))
-                tags = tags + (tag,)
+                tags = tags + ("link", tag)
             self.text.insert("end", text, tags)
         self._keep_indents()
         self.text.configure(state="disabled")
@@ -119,15 +128,25 @@ class DetailsPane:
                         tag, lmargin2=self.font.measure(" " * spaces))
                 self.text.tag_add(tag, f"{number}.0", f"{number}.end")
 
-    def _click(self, event):
-        """Follow the link under the mouse (Follow_References). Tk calls
-        this for the character at the current mark, the one it found
-        under the mouse, so that is the link clicked."""
-        target = self.link_at("current")
-        if target is not None:
-            # The Text's own click still runs after this, and gives the
-            # details the focus, as a click anywhere in them does.
-            self.on_follow(target)
+    def _press(self, event):
+        """Note the link a press starts on. Tk calls this for the
+        character at the current mark, the one it found under the mouse.
+        The Text's own press still runs after this: it gives the details
+        the focus and starts a selection, as anywhere in them."""
+        self.pressed = self.link_at("current")
+
+    def _release(self, event):
+        """Follow a link clicked: pressed and released on it, with no
+        Shift or Control and no text selected by dragging, so the user
+        can still select a link's text to copy it (Follow_References).
+        By position: Tk doesn't move the current mark while a button is
+        held."""
+        pressed, self.pressed = self.pressed, None
+        if (pressed is not None
+                and not event.state & (SHIFT | CONTROL)
+                and not self.text.tag_ranges("sel")
+                and self.link_at(f"@{event.x},{event.y}") == pressed):
+            self.on_follow(pressed)
 
     def link_at(self, index):
         """The full name the link at index leads to, or None."""
@@ -183,7 +202,7 @@ def value_chunks(value, indent):
     if isinstance(value, NullValue):
         return [Chunk("null\n", ("null",))]
     if isinstance(value, ReferenceValue):
-        return [reference_chunk(value.target_fqn, value), Chunk("\n")]
+        return reference_chunks(value.target_fqn, value) + [Chunk("\n")]
     if isinstance(value, TextValue):
         return [Chunk(continued(value.text, indent) + "\n")]
     if isinstance(value, MarkupValue):
@@ -196,29 +215,22 @@ def continued(text, indent):
     return text.replace("\n", "\n" + indent + INDENT)
 
 
-def reference_chunk(text, reference):
+def reference_chunks(text, reference):
     """text, a link to reference's record if it resolved."""
-    return Chunk(text, ("link",), reference.target_fqn) if (
-        reference.resolved) else Chunk(text)
+    return [Chunk(text, target=reference.target_fqn if reference.resolved
+                  else None)]
 
 
 def markup_chunks(value, indent):
     """A markup string's text, with each name in its [[...]] a link to the
-    reference it names. trlc lists the references in the order they are
-    written, so the nth name is the nth reference. Should the two ever
-    disagree in number, which a valid markup string can't, the text is
-    shown with no links rather than with wrong ones."""
-    spans = [(reflist.start(1) + name.start(), reflist.start(1) + name.end())
-             for reflist in REFLIST.finditer(value.text)
-             for name in NAME.finditer(reflist.group(1))]
-    if len(spans) != len(value.references):
-        spans = []
+    reference it names: the model found where each name is (spans). With
+    no spans, the text has no links."""
     chunks = []
     end = 0
-    for (start, stop), reference in zip(spans, value.references):
+    for (start, stop), reference in zip(value.spans, value.references):
         chunks.append(Chunk(continued(value.text[end:start], indent)))
-        chunks.append(reference_chunk(
-            continued(value.text[start:stop], indent), reference))
+        chunks += reference_chunks(
+            continued(value.text[start:stop], indent), reference)
         end = stop
     chunks.append(Chunk(continued(value.text[end:], indent)))
     return [chunk for chunk in chunks if chunk.text]

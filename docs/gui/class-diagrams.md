@@ -240,6 +240,7 @@ classDiagram
     class MarkupValue {
         +text: str
         +references: tuple[ReferenceValue]
+        +spans: tuple[tuple[int, int]]
     }
     class ListValue {
         +items: tuple[FieldValue]
@@ -475,7 +476,7 @@ classDiagram
   | trlc expression | FieldValue |
   |---|---|
   | `Record_Reference` | `ReferenceValue(target_fqn=package.name + "." + name)`; `resolved` is set afterwards, see below (`Unresolved_References`) |
-  | `String_Literal` with `references` (markup strings) | `MarkupValue`, keeping every embedded reference |
+  | `String_Literal` with `references` (markup strings) | `MarkupValue`, keeping every embedded reference, and in `spans` where each one's name is in the text (see below) |
   | `Array_Aggregate` | `ListValue` |
   | `Tuple_Aggregate` | `TupleValue`, so references inside tuples stay followable |
   | `Null_Literal`, `Implicit_Null`, a missing optional field | `NullValue` |
@@ -493,6 +494,16 @@ classDiagram
     type's components, set or not, inherited ones first; a frozen field
     has its frozen value. An optional tuple part left out is `NullValue`. A tuple's fields follow
     `Tuple_Type.iter_components()`: its `value` dict is in name order.
+  - **Where each markup reference's name is.** `markup_spans()` finds
+    each name inside the text's `[[...]]` lists as trlc's markup lexer
+    reads it: an ASCII identifier, optionally qualified by its package,
+    with whitespace around the dot. trlc lists the references in the
+    order they are written, so the nth name is the nth reference. The
+    names are found in the value, not from trlc's token locations: those
+    point into the source literal, which differs from the value by
+    escapes and a triple-quoted string's indent. Should the names and the
+    references ever differ in number, `spans` is empty, so the string
+    shows with no links rather than wrong ones (`Follow_References`).
   - **A markup string is a `MarkupValue`** whether or not it has references
     in it.
   - **Any other expression is a bug.** `snapshot_value()` raises
@@ -733,7 +744,7 @@ classDiagram
     class DetailsPane {
         +frame: ttk.Frame
         -text: tk.Text
-        -links: list[tuple[str, str]]
+        +links: list[tuple[str, str]]
         -current_link: int | None
         +__init__(parent, on_follow)
         +show(record, directory)
@@ -991,15 +1002,20 @@ classDiagram
     `links` lists them in order, as `(tag, full name)`: every link also
     has the shared `link` tag, which underlines it as well as colouring
     it, so a link doesn't rely on colour.
-  - In a `MarkupValue`, the link is the name as written inside its
-    `[[...]]`, found as trlc's markup lexer reads it: an ASCII identifier,
-    optionally qualified by its package. trlc lists the references in the
-    order they are written, so the nth name is the nth reference. Should
-    the counts ever differ, the string is shown with no links rather than
-    with wrong ones.
-  - A click on a link calls `on_follow(fqn)`, bound on the `link` tag:
-    `link_at()` finds which link is under the mouse. The Text's own click
-    still runs after it, so the details keep the focus.
+  - In a `MarkupValue`, each link is the name as written inside its
+    `[[...]]`, at the `spans` the loader found; with none, the string has
+    no links.
+  - A click on a link calls `on_follow(fqn)`: pressed on a link, on the
+    `link` tag's `<Button-1>`, and released on the same one, found by
+    position with `link_at()`, as Tk doesn't move the `current` mark
+    while a button is held. A press with Shift or Control, or a drag that
+    selected text, follows nothing, so the user can still select a
+    link's text to copy it. The second and third press of a double or
+    triple click land on the record the first followed to, so the `link`
+    tag binds them to nothing. The Text's own click still runs, so the
+    details keep the focus.
+  - The mouse pointer is a hand over a link, and the Text's own I-beam
+    again when it leaves.
   - Tab and Shift+Tab, bound on the Text widget, call `next_link()`. That
     moves `current_link` and highlights it. Past the last link, Tab moves the
     focus to the next widget.

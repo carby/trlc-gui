@@ -6,7 +6,7 @@ from fractions import Fraction
 
 import pytest
 
-from trlc_gui.model.loader import ProjectLoader, decimal_text
+from trlc_gui.model.loader import ProjectLoader, decimal_text, markup_spans
 from trlc_gui.model.project import (Field, ListValue, MarkupValue, NullValue,
                                     ReferenceValue, TextValue, TupleValue)
 
@@ -41,8 +41,8 @@ def test_a_markup_string_keeps_every_reference_in_it(every):
     # lobster-trace: TRLC_GUI.Record_Details
     # Other is declared after Every, with and without its package.
     assert every["text"] == MarkupValue(
-        "Builds on [[Base]] and [[Values.Other]].", (ref("Base"),
-                                                     ref("Other")))
+        "Builds on [[Base]] and [[Values.Other]].",
+        (ref("Base"), ref("Other")), ((12, 16), (25, 37)))
 
 
 def test_a_markup_string_without_references_is_still_markup(project):
@@ -156,3 +156,45 @@ def test_a_fraction_with_no_decimal_is_a_bug():
     # A decimal literal never is one; reported like any unknown value.
     with pytest.raises(ValueError, match="1/3 has no exact decimal"):
         decimal_text(Fraction(1, 3))
+
+
+def test_each_markup_reference_has_the_span_of_its_name(project):
+    # lobster-trace: TRLC_GUI.Follow_References
+    # As trlc gives them: a triple-quoted string dedented, an escaped
+    # quote unescaped, several names in one list, two lists on a line,
+    # and spaces around a package's dot.
+    loaded = ProjectLoader().load(project("markup_links"))
+    named = {}
+    for name in ("Marked.Links", "Marked.Quoted"):
+        value = loaded.records[name].fields[0].value
+        named[name] = [(value.text[start:end], reference.target_fqn)
+                       for (start, end), reference
+                       in zip(value.spans, value.references, strict=True)]
+    assert named == {
+        "Marked.Links": [("A", "Marked.A"), ("Marked . B", "Marked.B"),
+                         ("A", "Marked.A"), ("B", "Marked.B"),
+                         ("Links", "Marked.Links"),
+                         ("Marked.A", "Marked.A")],
+        "Marked.Quoted": [("A", "Marked.A"), ("B", "Marked.B")],
+    }
+
+
+@pytest.mark.parametrize("text, names", [
+    ("[[A]]", ["A"]),
+    ("See [[A, P.B]] and [[ C ]].", ["A", "P.B", "C"]),
+    ("[[P . B]]", ["P . B"]),
+    ("[[P\u00a0.\u00a0B]]", ["P\u00a0.\u00a0B"]),
+    ("[[A,\nB]]", ["A", "B"]),
+    ("no lists [here] ]] [", []),
+])
+def test_markup_names_are_found_as_trlc_reads_them(text, names):
+    # lobster-trace: TRLC_GUI.Follow_References
+    spans = markup_spans(text, len(names))
+    assert [text[start:end] for start, end in spans] == names
+
+
+def test_markup_names_that_do_not_match_the_references_have_no_spans():
+    # lobster-trace: TRLC_GUI.Follow_References
+    # Better no link than one to the wrong record.
+    assert markup_spans("[[A]] and [[B]]", 1) == ()
+    assert markup_spans("[[A]]", 2) == ()

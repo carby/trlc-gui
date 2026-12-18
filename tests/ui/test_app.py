@@ -1,6 +1,7 @@
 """App: the one main window (One_Window), and the record list in it
 (Record_List). Test plan, section 4.3. Needs a display: see tk_root."""
 
+import itertools
 import os
 import shutil
 import threading
@@ -1336,6 +1337,9 @@ def test_a_diagnostic_of_no_record_leaves_the_selection(app, project):
     assert app.search.text() == "broken.bad"
 
 
+CLICK_TIMES = itertools.count(1_000_000, 1000)
+
+
 def click_link(app, target):
     """Click the first link to target in the details, as the mouse would."""
     text = app.details.text
@@ -1344,10 +1348,12 @@ def click_link(app, target):
     settle(app.root)
     x, y, width, height = text.bbox(f"{tag}.first")
     x, y = x + width // 2, y + height // 2
-    # Tk finds the tags under the mouse from where it last moved to.
+    # Tk finds the tags under the mouse from where it last moved to. Each
+    # click a second after the last, so Tk never sees a double click.
+    time = next(CLICK_TIMES)
     text.event_generate("<Motion>", x=x, y=y)
-    text.event_generate("<Button-1>", x=x, y=y)
-    text.event_generate("<ButtonRelease-1>", x=x, y=y)
+    text.event_generate("<Button-1>", x=x, y=y, time=time)
+    text.event_generate("<ButtonRelease-1>", x=x, y=y, time=time + 5)
     settle(app.root)
 
 

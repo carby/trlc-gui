@@ -1,0 +1,16 @@
+package Marked
+
+Item A {
+}
+
+Item B {
+}
+
+Item Links {
+  text = '''First [[A]] and [[ Marked . B ]],
+            then [[A, B, Links]] [[Marked.A]].'''
+}
+
+Item Quoted {
+  text = "Say \"[[A]]\" and [[B]]"
+}

@@ -2,6 +2,7 @@
 section 4.3). Needs a display: see tk_root."""
 
 import dataclasses
+import itertools
 import tkinter
 import tkinter.font
 from pathlib import Path
@@ -195,16 +196,21 @@ def link_texts(pane):
             for tag, target in pane.links]
 
 
+CLICK_TIMES = itertools.count(1_000_000, 1000)
+
+
 def click(pane, index):
     """Click the middle of the character at index, as the mouse would."""
     pane.text.see(index)
     pane.text.update()
     x, y, width, height = pane.text.bbox(index)
     x, y = x + width // 2, y + height // 2
-    # Tk finds the tags under the mouse from where it last moved to.
+    # Tk finds the tags under the mouse from where it last moved to. Each
+    # click a second after the last, so Tk never sees a double click.
+    time = next(CLICK_TIMES)
     pane.text.event_generate("<Motion>", x=x, y=y)
-    pane.text.event_generate("<Button-1>", x=x, y=y)
-    pane.text.event_generate("<ButtonRelease-1>", x=x, y=y)
+    pane.text.event_generate("<Button-1>", x=x, y=y, time=time)
+    pane.text.event_generate("<ButtonRelease-1>", x=x, y=y, time=time + 5)
     pane.text.update()
 
 
@@ -228,15 +234,9 @@ def test_every_resolved_reference_is_a_link(pane, loaded):
     assert int(pane.text.tag_cget("link", "underline")) == 1
 
 
-def test_a_click_on_a_link_follows_it(tk_root, project):
+def test_a_click_on_a_link_follows_it(follower):
     # lobster-trace: TRLC_GUI.Follow_References
-    followed = []
-    pane = DetailsPane(tk_root, on_follow=followed.append)
-    pane.frame.pack(fill="both", expand=True)
-    tk_root.geometry("600x600")
-    tk_root.update()
-    loaded = ProjectLoader().load(project("all_value_kinds"))
-    pane.show(loaded.records["Values.Every"], loaded.directory)
+    pane, followed = follower
     tag, _ = pane.links[1]
     click(pane, f"{tag}.first")
     assert followed == ["Values.Other"]
@@ -247,48 +247,141 @@ def test_a_click_on_a_link_follows_it(tk_root, project):
     assert pane.link_at(f"{tag}.first") == "Values.Other"
 
 
-def test_markup_links_keep_the_text_and_its_indent(pane, loaded):
+def test_markup_links_keep_the_text_and_its_indent(pane, project):
     # lobster-trace: TRLC_GUI.Follow_References
-    pane.show(loaded.records["Values.Every"], loaded.directory)
-    assert "text: Builds on [[Base]] and [[Values.Other]]." in shown(pane)
+    loaded = ProjectLoader().load(project("markup_links"))
+    pane.show(loaded.records["Marked.Links"], loaded.directory)
+    assert shown(pane)[5:] == [
+        "text: First [[A]] and [[ Marked . B ]],",
+        "    then [[A, B, Links]] [[Marked.A]].",
+    ]
+    assert link_texts(pane) == [
+        ("A", "Marked.A"), ("Marked . B", "Marked.B"), ("A", "Marked.A"),
+        ("B", "Marked.B"), ("Links", "Marked.Links"),
+        ("Marked.A", "Marked.A")]
 
 
-@pytest.mark.parametrize("text, names", [
-    ("[[A]]", ["A"]),
-    ("See [[A, P.B]] and [[ C ]].", ["A", "P.B", "C"]),
-    ("[[P . B]]", ["P . B"]),
-    ("[[A,\n    B]]", ["A", "B"]),
-    ("no lists [here] ]] [", []),
-])
-def test_markup_names_are_found_as_trlc_reads_them(text, names):
+def test_markup_with_no_spans_has_no_links():
     # lobster-trace: TRLC_GUI.Follow_References
-    references = tuple(ReferenceValue(f"X.{n}", resolved=True)
-                       for n in range(len(names)))
-    chunks = markup_chunks(MarkupValue(text.replace("\n    ", "\n"),
-                                       references), "")
-    assert "".join(chunk.text for chunk in chunks) == text
-    assert [chunk.text for chunk in chunks if chunk.target] == names
-    assert [chunk.target for chunk in chunks if chunk.target] == [
-        reference.target_fqn for reference in references]
-
-
-def test_markup_whose_names_do_not_match_its_references_has_no_links():
-    # lobster-trace: TRLC_GUI.Follow_References
-    # Better no link than one to the wrong record.
+    # The loader gives none when it can't match names to references.
     value = MarkupValue("[[A]] and [[B]]",
                         (ReferenceValue("X.A", resolved=True),))
     chunks = markup_chunks(value, "")
-    assert "".join(chunk.text for chunk in chunks) == value.text
+    assert "".join(chunk.text for chunk in chunks) == "[[A]] and [[B]]"
     assert not [chunk for chunk in chunks if chunk.target]
 
 
-def test_a_markup_string_on_several_lines_keeps_its_indent():
+@pytest.fixture
+def follower(tk_root, project):
+    """A pane showing Values.Every, and the names it followed."""
+    followed = []
+    pane = DetailsPane(tk_root, on_follow=followed.append)
+    pane.frame.pack(fill="both", expand=True)
+    tk_root.geometry("600x600")
+    tk_root.update()
+    loaded = ProjectLoader().load(project("all_value_kinds"))
+    pane.show(loaded.records["Values.Every"], loaded.directory)
+    return pane, followed
+
+
+def point(pane, index):
+    """The middle of the character at index, in the text's coordinates."""
+    pane.text.see(index)
+    pane.text.update()
+    x, y, width, height = pane.text.bbox(index)
+    return x + width // 2, y + height // 2
+
+
+def test_leaving_a_link_brings_back_the_text_cursor(follower):
     # lobster-trace: TRLC_GUI.Follow_References
-    value = MarkupValue("one [[A]]\ntwo [[B]]",
-                        (ReferenceValue("X.A", resolved=True),
-                         ReferenceValue("X.B", resolved=True)))
-    assert "".join(chunk.text for chunk in markup_chunks(value, "  ")) == (
-        "one [[A]]\n      two [[B]]")
+    pane, _ = follower
+    before = pane.text.cget("cursor")
+    tag, _ = pane.links[0]
+    x, y = point(pane, f"{tag}.first")
+    pane.text.event_generate("<Motion>", x=x, y=y)
+    assert pane.text.cget("cursor") == "hand2"
+    x, y = point(pane, "1.0")
+    pane.text.event_generate("<Motion>", x=x, y=y)
+    assert pane.text.cget("cursor") == before
+
+
+def test_a_double_click_follows_once(follower):
+    # lobster-trace: TRLC_GUI.Follow_References
+    # Here the text stays as it was, so the second press is on the same
+    # link; in the window it would be on whatever the follow showed.
+    pane, followed = follower
+    tag, _ = pane.links[1]
+    x, y = point(pane, f"{tag}.first")
+    pane.text.event_generate("<Motion>", x=x, y=y)
+    start = next(CLICK_TIMES)
+    for time in (start, start + 10):
+        pane.text.event_generate("<Button-1>", x=x, y=y, time=time)
+        pane.text.event_generate("<ButtonRelease-1>", x=x, y=y,
+                                 time=time + 5)
+    pane.text.update()
+    assert followed == ["Values.Other"]
+
+
+@pytest.mark.parametrize("state", [0x1, 0x4])
+def test_a_click_with_shift_or_control_follows_nothing(follower, state):
+    # lobster-trace: TRLC_GUI.Follow_References
+    # Those extend or adjust a selection.
+    pane, followed = follower
+    tag, _ = pane.links[1]
+    x, y = point(pane, f"{tag}.first")
+    pane.text.event_generate("<Motion>", x=x, y=y)
+    time = next(CLICK_TIMES)
+    pane.text.event_generate("<Button-1>", x=x, y=y, state=state,
+                             time=time)
+    pane.text.event_generate("<ButtonRelease-1>", x=x, y=y,
+                             state=state | 0x100, time=time + 5)
+    pane.text.update()
+    assert followed == []
+
+
+def test_a_link_can_be_selected_by_dragging(follower):
+    # lobster-trace: TRLC_GUI.Follow_References
+    # Pressed on a link, dragged across it and released: text selected,
+    # to copy, and nothing followed.
+    pane, followed = follower
+    tag, _ = pane.links[1]
+    x, y = point(pane, f"{tag}.first")
+    x2, _ = point(pane, f"{tag}.last - 1c")
+    pane.text.event_generate("<Motion>", x=x, y=y)
+    time = next(CLICK_TIMES)
+    pane.text.event_generate("<Button-1>", x=x, y=y, time=time)
+    pane.text.event_generate("<B1-Motion>", x=x2, y=y, state=0x100,
+                             time=time + 100)
+    pane.text.event_generate("<ButtonRelease-1>", x=x2, y=y, state=0x100,
+                             time=time + 200)
+    pane.text.update()
+    assert pane.text.tag_ranges("sel")
+    assert followed == []
+
+
+def test_a_press_released_off_the_link_follows_nothing(follower):
+    # lobster-trace: TRLC_GUI.Follow_References
+    pane, followed = follower
+    tag, _ = pane.links[1]
+    x, y = point(pane, f"{tag}.first")
+    x2, y2 = point(pane, "1.0")
+    pane.text.event_generate("<Motion>", x=x, y=y)
+    time = next(CLICK_TIMES)
+    pane.text.event_generate("<Button-1>", x=x, y=y, time=time)
+    pane.text.tag_remove("sel", "1.0", "end")
+    pane.text.event_generate("<ButtonRelease-1>", x=x2, y=y2, state=0x100,
+                             time=time + 5)
+    pane.text.update()
+    assert followed == []
+
+
+def test_old_link_tags_are_deleted(pane, loaded):
+    # lobster-trace: TRLC_GUI.Follow_References
+    pane.show(loaded.records["Values.Every"], loaded.directory)
+    pane.show(loaded.records["Values.Derived"], loaded.directory)
+    assert sorted(tag for tag in pane.text.tag_names()
+                  if tag.startswith("link") and tag != "link") == [
+        "link0", "link1"]
 
 
 def test_an_unresolved_reference_is_not_a_link(pane, loaded):
