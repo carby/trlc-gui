@@ -5,8 +5,10 @@ it's the one module to change, and the rest of the application only ever
 sees the Project snapshot.
 """
 
+import logging
 import re
 import sys
+import time
 import traceback
 from dataclasses import replace
 from pathlib import Path
@@ -23,6 +25,10 @@ from trlc_gui.model.project import (ChecksStatus, Diagnostic,
                                     ListValue, MarkupValue, NullValue,
                                     Project, Record, ReferenceValue,
                                     TextValue, TupleValue)
+
+# Debug_Option: what each load found, for trlc-gui --debug. Silent unless
+# cli turns it on.
+log = logging.getLogger(__name__)
 
 KINDS = {
     Kind.SYS_ERROR: DiagnosticKind.ERROR,
@@ -177,10 +183,18 @@ class ProjectLoader:
     thread."""
 
     def load(self, directory):
+        start = time.perf_counter()
+        project = self.build(directory)
+        if log.isEnabledFor(logging.DEBUG):
+            log_load(project, time.perf_counter() - start)
+        return project
+
+    def build(self, directory):
         # Absolute, with symlinks resolved, so the same directory is always
         # the same project however it was named, and file names in
         # diagnostics don't depend on the current directory.
         directory = Path(directory).resolve()
+        log.debug("loading %s", directory)
         mh = CollectingMessageHandler()
 
         try:
@@ -194,6 +208,9 @@ class ProjectLoader:
                            checks=ChecksStatus.NOT_RUN,
                            checks_skipped_by=mh.diagnostics[0])
         stamps = stamp_files(paths)
+        log.debug("found %d files", len(paths))
+        for path in paths:
+            log.debug("file %s", path)
 
         sm = TrackingSourceManager(mh)
         self.register(sm, mh, paths)
@@ -358,6 +375,24 @@ class ProjectLoader:
         if isinstance(expression, (ast.Null_Literal, ast.Implicit_Null)):
             return NullValue()
         return TextValue(literal_text(expression))
+
+
+def log_load(project, seconds):
+    """Log what a load found (Debug_Option): its records, each diagnostic
+    with its location and kind, and how long it took. The files were
+    logged as they were found, so they show even if the load fails."""
+    for fqn in project.records:
+        log.debug("record %s", fqn)
+    for diagnostic in project.diagnostics:
+        location = diagnostic.shown_file(project.directory)
+        if diagnostic.line is not None:
+            location += f":{diagnostic.line}"
+        log.debug("%s: %s: %s", location, diagnostic.kind.value,
+                  diagnostic.message)
+    log.debug("loaded %s in %.3f s: %d records, %d diagnostics,"
+              " checks %s", project.directory, seconds,
+              len(project.records), len(project.diagnostics),
+              project.checks.value)
 
 
 def reference_fqn(reference):

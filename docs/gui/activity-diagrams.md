@@ -83,6 +83,8 @@ flowchart TD
   prints its stack trace and the process ends with status 1
   (`Errors_To_Stderr`). Once the main loop runs, Tkinter prints the trace and
   carries on (sequence diagram 7).
+- **`--debug`** sends the GUI's own DEBUG log to stderr from here on: what
+  each load found and how long it took (`Debug_Option`).
 - A fatal signal can end the process at any point after
   `faulthandler.enable()`. faulthandler then prints the stack trace of every
   thread (`Fatal_Crash_Trace`).

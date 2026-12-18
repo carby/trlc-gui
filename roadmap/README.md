@@ -41,7 +41,6 @@ work is done. **Close it in the same branch as the code**, so it moves to
 ```mermaid
 flowchart LR
   subgraph b_next ["Next"]
-    i_debug_option["19 · Implement and test Debug_Option"]
     i_local_build_and_install["20 · Implement and test…"]
     i_readme["21 · Write README.md…"]
   end
@@ -54,7 +53,7 @@ flowchart LR
   b_next ~~~ b_later
   i_local_build_and_install --> i_readme
   classDef ready stroke-width: 3px
-  class i_debug_option,i_local_build_and_install ready
+  class i_local_build_and_install ready
   classDef later stroke-dasharray: 5 5
   class i_supported_platforms_plain_linux,i_python_3_15,i_installable_with_default_python,i_packaging_requirements later
 ```
@@ -63,9 +62,8 @@ flowchart LR
 
 *Empty.*
 
-### Next (3)
+### Next (2)
 
-19. [Implement and test Debug_Option](items/debug-option.md) — filed 2026-12-14<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Debug_Option` passes in CI<br>  **Depends on:** [Implement and test Command_Line_Launch](archive/command-line-launch.md) (shipped)
 20. [Implement and test Local_Build_And_Install](items/local-build-and-install.md) — filed 2026-12-18<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Local_Build_And_Install` passes in CI
 21. [Write README.md (Getting_Started_Guide, Developer_Guide)](items/readme.md) — filed 2026-12-18<br>  **Gate:** README.md is merged, and both requirements' inspection and demonstration are recorded in the closing note<br>  **Depends on:** [Implement and test Local_Build_And_Install](items/local-build-and-install.md)
 

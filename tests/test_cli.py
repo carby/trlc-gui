@@ -2,6 +2,7 @@
 activity diagram 1)."""
 
 import os
+import re
 import subprocess
 import sys
 import tkinter
@@ -279,6 +280,7 @@ def test_help_names_the_options(capsys):
     out, err = capsys.readouterr()
     assert out.startswith("usage: trlc-gui") and err == ""
     assert "--help" in out and "--version" in out and "[DIR]" in out
+    assert "--debug" in out
 
 
 @pytest.mark.parametrize("option", ["--help", "--version"])
@@ -384,3 +386,96 @@ def test_crash_trace_covers_every_thread(monkeypatch):
                         lambda **options: calls.append(options))
     assert ENABLE_CRASH_TRACE() is True
     assert calls == [{"all_threads": True}]
+
+
+def run_and_close(tmp_path, argv):
+    """trlc-gui's main(argv) in a fresh process, as the user starts it,
+    with a main loop that closes the window once the first load is shown.
+    Returns the finished process."""
+    script = tmp_path / "run_and_close.py"
+    script.write_text(
+        "import sys, time, tkinter\n"
+        "from trlc_gui import cli\n"
+        "from trlc_gui.ui.app import App\n"
+        "shown = []\n"
+        "def swap_in(app, project, swap_in=App.swap_in):\n"
+        "    shown.append(project)\n"
+        "    swap_in(app, project)\n"
+        "def mainloop(root, n=0):\n"
+        "    while not shown:\n"
+        "        root.update()\n"
+        "        time.sleep(0.005)\n"
+        "    root.destroy()\n"
+        "App.swap_in = swap_in\n"
+        "tkinter.Tk.mainloop = mainloop\n"
+        f"sys.exit(cli.main({argv!r}))\n")
+    return subprocess.run([sys.executable, str(script)],
+                          capture_output=True, text=True, timeout=60)
+
+
+def test_debug_logs_the_load_to_stderr(tmp_path, tk_root, project):
+    # lobster-trace: TRLC_GUI.Debug_Option
+    # Activity diagram 1 and sequence diagram 7, through the real
+    # command's stderr: the files and records the load found, each
+    # diagnostic's location and kind, and how long the load took.
+    directory = project("check_results").resolve()
+    done = run_and_close(tmp_path, ["--debug", str(directory)])
+    assert (done.returncode, done.stdout) == (0, "")
+    lines = done.stderr.splitlines()
+    prefix = r"trlc-gui: \d{4}-\d\d-\d\d \d\d:\d\d:\d\d,\d{3} "
+    assert all(re.match(prefix, line) for line in lines), lines
+    body = [re.sub(prefix, "", line) for line in lines]
+    loaded = ProjectLoader().load(directory)
+    for line in (f"MainThread: load 1 started: {directory}",
+                 "load-1: found 2 files",
+                 f"load-1: file {directory / 'model.rsl'}",
+                 "load-1: record Checked.Fine",
+                 "load-1: items.trlc:12: check error: "
+                 + next(d.message for d in loaded.diagnostics
+                        if d.line == 12)):
+        assert line in body, line
+    assert re.fullmatch(r"load-1: loaded .* in \d+\.\d{3} s: .*",
+                        body[-1])
+
+
+def test_without_debug_nothing_is_logged(tmp_path, tk_root, project):
+    # lobster-trace: TRLC_GUI.Debug_Option
+    done = run_and_close(tmp_path, [str(project("check_results"))])
+    assert (done.returncode, done.stdout, done.stderr) == (0, "", "")
+
+
+@pytest.fixture
+def gui_logger():
+    """The trlc_gui logger, put back as it was when the test ends."""
+    import logging
+
+    logger = logging.getLogger("trlc_gui")
+    handlers, level = list(logger.handlers), logger.level
+    yield logger
+    logger.handlers[:] = handlers
+    logger.setLevel(level)
+
+
+def test_log_to_stderr_prints_the_guis_debug_messages_only(gui_logger,
+                                                         monkeypatch):
+    # lobster-trace: TRLC_GUI.Debug_Option
+    import io
+    import logging
+
+    err = io.StringIO()
+    monkeypatch.setattr(sys, "stderr", err)
+    cli.log_to_stderr()
+    logging.getLogger("trlc_gui.model.loader").debug("found %d files", 2)
+    logging.getLogger("elsewhere").warning("not ours")
+    assert re.fullmatch(r"trlc-gui: \S+ \S+ MainThread: found 2 files\n",
+                        err.getvalue())
+
+
+@pytest.mark.parametrize("argv, logs", [(["--debug"], True), ([], False)])
+def test_main_logs_only_with_debug(tk_root, monkeypatch, gui_logger,
+                                   tmp_path, argv, logs):
+    # lobster-trace: TRLC_GUI.Debug_Option
+    calls = []
+    monkeypatch.setattr(cli, "log_to_stderr", lambda: calls.append(1))
+    status, seen = run_main(monkeypatch, argv + [str(tmp_path)])
+    assert (status, calls) == (0, [1] if logs else [])

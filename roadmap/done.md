@@ -14,8 +14,9 @@ append-only. See [`README.md`](README.md).
 
 - **Minimal release: every Must requirement implemented and tested** — 2026-12-16: 26 shipped, 1 declined
 
-### 2026-12 (48)
+### 2026-12 (49)
 
+- **shipped** [Implement and test Debug_Option](archive/debug-option.md) — closed 2026-12-18 as `branch debug-option`
 - **shipped** [Implement and test Fatal_Crash_Trace](archive/fatal-crash-trace.md) — closed 2026-12-18 as `branch fatal-crash-trace`
 - **shipped** [Implement and test Follow_References](archive/follow-references.md) — closed 2026-12-18 as `branch follow-references`
 - **shipped** [Implement and test Keyboard_Navigation](archive/keyboard-navigation.md) — closed 2026-12-18 as `branch keyboard-navigation`

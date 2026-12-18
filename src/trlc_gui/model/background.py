@@ -14,6 +14,7 @@ GIL long enough to keep the window waiting (Responsive_While_Loading).
 """
 
 import gc
+import logging
 import queue
 import threading
 import traceback
@@ -21,6 +22,8 @@ from dataclasses import dataclass
 
 from trlc_gui.model.loader import ProjectLoader
 from trlc_gui.model.project import Project
+
+log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -111,6 +114,7 @@ class BackgroundLoader:
         older load keeps running, since a Python thread can't be
         cancelled, but its result will be dropped (Latest_Load_Wins)."""
         self.generation += 1
+        log.debug("load %d started: %s", self.generation, directory)
         # Daemon: Ctrl+Q ends the process even during a load.
         threading.Thread(target=self.run,
                          args=(directory, self.generation),
@@ -133,6 +137,8 @@ class BackgroundLoader:
             if result.generation == self.generation:
                 self.latest = result.generation
                 return result
+            log.debug("load %d dropped: load %d is newer", result.generation,
+                      self.generation)
 
     def run(self, directory, generation):
         """The load thread: always puts exactly one LoadResult, so busy()

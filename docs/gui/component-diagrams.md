@@ -199,7 +199,7 @@ flowchart LR
 | `Responsive_While_Loading` | Loads and scans run on their own threads; only frozen data and a small locked state cross over; the garbage collector is paused during loads |
 | `Latest_Load_Wins` | Each load thread has its own trlc objects |
 | `Discover_Files` | `loader` and `watcher` share `discovery` |
-| `Errors_To_Stderr`, `Fatal_Crash_Trace`, `Debug_Option` | `cli` sets up faulthandler and logging; Tkinter's default `report_callback_exception` prints errors in callbacks; `background` prints load failures; `loader` prints its internal errors |
+| `Errors_To_Stderr`, `Fatal_Crash_Trace`, `Debug_Option` | `cli` sets up faulthandler, and logging for `--debug`, which `loader` and `background` log to; Tkinter's default `report_callback_exception` prints errors in callbacks; `background` prints load failures; `loader` prints its internal errors |
 
 ## Decisions made while drawing
 

@@ -105,6 +105,7 @@ classDiagram
 
     class ProjectLoader {
         +load(directory) Project
+        -build(directory) Project
         -register(sm, mh, paths)
         -run_trlc(sm, mh, directory)
         -snapshot(stab, mh) dict[str, Record]
@@ -527,6 +528,24 @@ classDiagram
   same project when `App` compares directories (`Fresh_State_On_Open`,
   `Keep_State_On_Reload`). Found in the first architecture review.
 
+**The debug log** (`Debug_Option`)
+- **The model logs what each load found** to the `trlc_gui.model.*`
+  loggers, at DEBUG level. They print nothing unless `cli` turns them on
+  for `--debug`:
+  - **`ProjectLoader.load()`** times `build()`, which does the load and
+    logs the directory and each file as discovery finds them, so they
+    show even if a later step fails. Then `log_load()` logs each record,
+    each diagnostic as `FILE:LINE: kind: message` with the file as the
+    views show it, and a summary: the time, the counts and the checks
+    status. Without DEBUG on, `log_load()` doesn't run, so a large
+    project pays nothing for it.
+  - **`BackgroundLoader`** logs each load's start, with its generation
+    and directory, and each result `poll()` drops, so `Latest_Load_Wins`
+    can be followed.
+- **Each line is prefixed by `cli`** with `trlc-gui:`, the time and the
+  thread, `MainThread` or `load-N`, so overlapping loads can be told
+  apart.
+
 **The record list**
 - **`Project.tree()`** groups every record by package, then by its
   sections, nested as they are nested in the files (`Record_List`).
@@ -878,8 +897,11 @@ classDiagram
   - turns on `faulthandler` once the arguments are parsed, with
     `enable_crash_trace()`, so a fatal signal prints every thread's
     Python stack to stderr (`Fatal_Crash_Trace`); with no stderr file
-    descriptor to write to, it can't, and the GUI starts anyway. It
-    configures `logging` for `--debug` (`Debug_Option`);
+    descriptor to write to, it can't, and the GUI starts anyway;
+  - with `--debug`, `log_to_stderr()` gives the `trlc_gui` logger a
+    stderr handler and DEBUG level (`Debug_Option`). Only that logger, so
+    another library's messages can't bury the GUI's; without `--debug`,
+    nothing is configured, and the GUI's messages go nowhere;
   - starts `App` with `DIR` or the current directory (`Directory_Argument`,
     `Default_To_Current_Directory`); a relative `DIR` is made absolute
     against the current directory before `Tk()`;
