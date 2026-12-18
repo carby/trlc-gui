@@ -1177,11 +1177,10 @@ classDiagram
   there and means nothing elsewhere.
   - **`App.on_escape()`** clears the search, and the focus stays where it
     was. With no search text it changes nothing, so the list isn't
-    rebuilt. It ignores an Escape whose widget is a menu: Escape closes
-    a posted menu with the menu's own binding, and the window's binding
-    sees the same key, as the menu is the window's child. The widget's
-    class is read by name, as tkinter can't name a menu's clone. The
-    `StaleBanner` has no close button and Escape doesn't dismiss it.
+    rebuilt. Escape that closes a posted menu doesn't clear it: a menu
+    is a toplevel of its own, whose bindtags don't include the window,
+    so the window's binding never sees that key. The `StaleBanner` has
+    no close button and Escape doesn't dismiss it.
   - **`App.quit()`**, Ctrl+Q, destroys `root`, which ends the main loop,
     as closing the window does (activity diagram 1). A load or a scan
     still running is on a daemon thread, which ends with the process.

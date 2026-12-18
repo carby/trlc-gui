@@ -373,15 +373,11 @@ class App:
 
     def on_escape(self, event):
         """Escape clears the search, wherever the focus is in the window
-        (Standard_Shortcuts); with no search text it changes nothing. Not
-        when it closes a menu: the menu's own Escape does that, and the
-        window's binding sees the same key."""
-        # By name: tkinter can't name a menu's clone, so event.widget is
-        # then only its path.
-        widget_class = self.root.tk.call("winfo", "class", str(event.widget))
-        if widget_class == "Menu" or not self.search.text():
-            return
-        self.search.clear()
+        (Standard_Shortcuts); with no search text it changes nothing, so
+        the list isn't rebuilt. Escape that closes a menu never gets
+        here: a menu's bindtags don't include the window."""
+        if self.search.text():
+            self.search.clear()
 
     def show_checks_cause(self):
         """Select the error the ChecksBanner names in the diagnostics,
