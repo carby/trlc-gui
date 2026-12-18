@@ -306,32 +306,40 @@ this is the only way to install it.
 
 ```mermaid
 flowchart TD
-    start((" ")):::initial --> uv("install uv, if it isn't there:<br/>the README links uv's installer")
-    uv --> clone("git clone the repository")
-    clone --> what{"install the command,<br/>or only build the<br/>distributions?"}
+    start((" ")):::initial --> pre("install uv and git, if they aren't<br/>there: the README names the<br/>lowest uv version that works")
+    pre --> clone("git clone the repository")
+    clone --> what{"install the command,<br/>update it, or only build<br/>the distributions?"}
     what -->|"[build]"| build("uv build: the wheel and the<br/>sdist in dist/")
     build --> e0(((" "))):::final
-    what -->|"[install]"| m1{" "}
-    m1 --> inst("uv tool install --managed-python<br/>--python 3.11 &lt;clone&gt;")
-    inst --> ok{"did it install?"}
-    ok -->|"[no]"| known{"is the error one the<br/>README lists?"}
-    known -->|"[yes]"| fix("run the fix the README gives")
+    what -->|"[update]"| pull("git pull in the clone")
+    pull --> upg("uv tool upgrade trlc-gui")
+    upg --> e3(((" "))):::final
+    what -->|"[install]"| inst("uv tool install --managed-python<br/>--python 3.11 &lt;clone&gt;")
+    inst --> m1{" "}
+    m1 --> ok{"did it install?"}
+    ok -->|"[no]"| m3{" "}
+    m3 --> known{"is the error one the<br/>README lists?"}
+    known -->|"[yes]"| fix("run the fix the README gives:<br/>an install command")
     fix --> m1
-    known -->|"[no]"| report("report it, with<br/>uv's output")
+    known -->|"[no]"| report("report it, with the<br/>error output")
     report --> e1(((" "))):::final
     ok -->|"[yes]"| path{"is trlc-gui on the PATH?"}
     path -->|"[no]"| shell("uv tool update-shell,<br/>then open a new terminal")
     shell --> m2{" "}
     path -->|"[yes]"| m2
-    m2 --> run("trlc-gui DIR: the application's<br/>activity diagram 1")
-    run --> e2(((" "))):::final
+    m2 --> run("trlc-gui DIR")
+    run --> started{"did its window open?"}
+    started -->|"[no]"| m3
+    started -->|"[yes]"| app("the application's<br/>activity diagram 1")
+    app --> e2(((" "))):::final
 
     classDef initial fill:#000,stroke:#000
     classDef final fill:#000,stroke:#000
 ```
 
-- **One command installs, with nothing but uv.** `uv tool install` of the
-  clone builds the wheel itself, with the same `uv_build` backend as `uv
+- **One command installs, with uv and git.** It also needs the network,
+  for the dependencies and for uv's Python download; offline installs are
+  not covered. `uv tool install` of the clone builds the wheel itself, with the same `uv_build` backend as `uv
   build`, so a user never needs the build branch; it is there for
   packaging and for checking what PyPI will later get
   (`Local_Build_And_Install`).
@@ -339,13 +347,27 @@ flowchart TD
   own builds, which have Tkinter, because `uv tool install` ignores the
   project's `python-preference` (`Python_With_Tk`). `--python 3.11`
   avoids a free-threaded default, which trlc's cvc5 dependency has no
-  wheels for, and is the version `.python-version` pins, so what the user
-  runs is what the tests ran on.
-- **Known problems loop back to the install.** Each one the README lists
-  has the error the user sees and the command that fixes it
+  wheels for, and is the version `.python-version` pins, so the user runs
+  the Python the tests run on.
+- **The dependencies come from the package index, not from `uv.lock`.**
+  `uv tool install` resolves within the ranges in `pyproject.toml`, as an
+  install from PyPI will, so the user may get a newer trlc 4.x than the
+  one the tests ran with. Holding the user to the lock would make the
+  local install differ from the published one (`Local_Build_And_Install`).
+- **Updating is its own command.** The version is fixed at 0.1.0 until
+  releases begin, so running the install again after `git pull` says the
+  tool is installed and keeps the old code; `uv tool upgrade trlc-gui`
+  rebuilds it from the clone. `uv tool uninstall trlc-gui` removes it.
+  Both checked on 2026-12-18.
+- **Known problems come from the install or the first start.** Each one
+  the README lists has the error the user sees and the command that fixes
+  it, an install command, after which the flow checks the install again
   (`Getting_Started_Guide`). With the command as given, the known ones
-  come from changing it: no Tkinter without `--managed-python`, and no
-  cvc5 wheel without `--python`.
+  come from changing it. Without `--python`, the install fails: no cvc5
+  wheel for a free-threaded Python. Without `--managed-python`, on a
+  system Python with no Tkinter, the install succeeds and the first start
+  fails with `ModuleNotFoundError: No module named 'tkinter'`; the fix
+  reinstalls with `--reinstall --managed-python`.
 - **A command that isn't on the PATH isn't a failed install.** uv puts
   tools in `~/.local/bin` and warns when that isn't on the PATH, as it
   did when this diagram was checked on 2026-12-18.
@@ -357,9 +379,13 @@ which includes *Turn on the merge gate* and *Run checks locally*.
 
 ```mermaid
 flowchart TD
-    start((" ")):::initial --> tools("install the tools: uv, Xvfb (the<br/>xvfb package) and the roadmap CLI<br/>at the version roadmap.toml pins")
+    start((" ")):::initial --> tools("install the tools: uv, git, Xvfb<br/>(the xvfb package), Node.js with npm,<br/>and the roadmap CLI at the<br/>version roadmap.toml pins")
     tools --> clone("git clone the repository")
-    clone --> hooks("scripts/setup-hooks:<br/>turn on the merge gate")
+    clone --> master{"is there a local<br/>master branch?"}
+    master -->|"[no]"| sw("git switch master")
+    sw --> m0{" "}
+    master -->|"[yes]"| m0
+    m0 --> hooks("scripts/setup-hooks:<br/>turn on the merge gate")
     hooks --> m1{" "}
     m1 --> check("scripts/check: diagram 2")
     check --> status{"exit status?"}
@@ -378,6 +404,13 @@ flowchart TD
   `core.hooksPath` nor `branch.master.mergeOptions` with a clone, so until
   `scripts/setup-hooks` runs, a commit on master isn't refused
   (`Merge_Gate`, `Developer_Guide`).
+- **The gate needs a local master branch.** The hooks guard
+  `refs/heads/master`, and without it they treat the clone as having
+  nothing to protect and do nothing. A clone whose default branch is
+  another one has no local master until `git switch master` makes it.
+- **Node.js is a tool too.** The roadmap CLI is an npm package: installed
+  with `npm install -g`, or run through `npx` with the network
+  (diagram 2).
 - **A missing tool is found by the check itself.** scripts/check exits 2
   and names what is missing before running any step (diagram 2), so the
   README's tool list and the check can't disagree for long.
@@ -423,6 +456,10 @@ flowchart TD
 | Install from the clone, or from a wheel built first? | From the clone: one command, and `uv tool install` builds the wheel with the same backend. `uv build` is its own branch, for packaging. | `Local_Build_And_Install`, diagram 3 |
 | Which Python does the install command name? | 3.11, with `--managed-python`: the version `.python-version` pins, and one of uv's own builds, with Tkinter. Checked on 2026-12-18: Python 3.11.15, Tk 9.0. | `Local_Build_And_Install`, `Python_With_Tk`, diagram 3 |
 | An install error the README doesn't list? | Reported, with uv's output, rather than guessed at. Each one found becomes a known problem in the README. | `Getting_Started_Guide`, diagram 3 |
+| Install with the dependencies in `uv.lock`, or from the index? | From the index, within `pyproject.toml`'s ranges, as an install from PyPI will; the lock holds the project's own environment. Found in the DevOps review: the diagram first claimed the user ran what the tests ran. | `Local_Build_And_Install`, diagram 3 |
+| How does a user get newer code into an installed trlc-gui? | `git pull`, then `uv tool upgrade trlc-gui`. Running the install again keeps the old code while the version stays 0.1.0. Found in the DevOps review. | `Local_Build_And_Install`, diagram 3 |
+| Where does a missing Tkinter show? | At the first start, not the install, which succeeds on a system Python. So the flow checks that the window opened. Found in the DevOps review. | `Getting_Started_Guide`, diagram 3 |
+| A clone with no local master branch? | `git switch master` before `scripts/setup-hooks`: without it the hooks do nothing. Found in the DevOps review. | `Developer_Guide`, diagram 4 |
 | Turn on the merge gate before or after the first check? | Before: the check doesn't need it, but a commit made before it is on isn't refused on master. | `Developer_Guide`, diagram 4 |
 | Does the gate make the developer wait? | Yes. A merge only completes once its checks have passed. | Diagram 1 |
 | Requirements with no test yet, because they aren't implemented? | Pending while their roadmap item is open, read from the item's "Implement and verify `TRLC_GUI.<Name>`" line. They must have a test, or a `verified_without_test` justification, once the item closes. Found while implementing: a strict report would have failed every merge. | Diagram 2 |

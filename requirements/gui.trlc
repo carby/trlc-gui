@@ -258,7 +258,7 @@ section "Constraints" {
     description = "The application shall load and check files using the trlc Python package rather than its own parser."
     kind        = Kind.Constraint
     priority    = Priority.Must
-    rationale   = "Guarantees the GUI agrees with the trlc command-line tool. The trlc command line is no alternative: it prints only diagnostics meant for people, with no output another program could read records from."
+    rationale   = "Guarantees the GUI agrees with the trlc command-line tool. The trlc command line is no alternative: it has no stable output that another program could read records from. Its only machine-readable output, --debug-api-dump, is a debug aid with no promise of stability, and it leaves out the source locations, types and sections of records and doesn't tie diagnostics to them, all of which the GUI shows."
   }
 
   Requirement Python_Project {

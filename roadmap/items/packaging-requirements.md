@@ -20,7 +20,12 @@ The purpose is to write requirements, with their verification in the test plan, 
 - **Deployment in CI:** how a CI job installs and runs trlc-gui, or its checks, on a fresh machine.
 - **End-user guidance:** instructions that get a new user up and running, and a one-line error that names the fix when tkinter is missing.
 
-Decided on 2026-12-18 (decisions.md): trlc-gui is published on PyPI, once the repository is on GitHub. Until then, `Local_Build_And_Install` covers building and installing from a clone, and `Getting_Started_Guide` the end-user guidance; what is left here is publishing, installing from PyPI, deployment in CI, and the one-line error when tkinter is missing.
+Decided on 2026-12-18 (decisions.md): trlc-gui is published on PyPI, once the repository is on GitHub. Until then, `Local_Build_And_Install` covers building and installing from a clone, and `Getting_Started_Guide` the end-user guidance; what is left here is publishing, installing from PyPI, deployment in CI, and the one-line error when tkinter is missing. Publishing needs, found in the DevOps review of the branch that made the decision:
+- the license: GPLv3-compatible, since the loader copies part of trlc 4, which is GPLv3; today there is no LICENSE file, and the sdist has neither it nor the README;
+- package metadata in pyproject.toml: `description`, `license`, `readme = "README.md"` (so PyPI shows the README), project URLs and Python version classifiers;
+- a versioning and release-tag policy: the version is a static 0.1.0, and PyPI accepts each version only once;
+- PyPI trusted publishing from the hosted CI;
+- reserving the name trlc-gui on PyPI early, rather than relying on it being free.
 
 Architecture: the local install is drawn in `docs/process/use-cases.md`, diagram 2, and `docs/process/activity-diagrams.md`, diagram 3. Installing from PyPI belongs beside them: a use case in diagram 2 and a flow next to diagram 3, which the README then switches to. Publishing from a hosted CI would extend the check pipeline in diagram 1 of the use cases.
 

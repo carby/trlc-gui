@@ -431,7 +431,7 @@ Inspection (I), Analysis (A) and Demonstration (D, a manual check).
 | `Python_Project`, `Python_With_Tk` | I, T | Review of `pyproject.toml` and `.python-version`. Static tests repeat what a machine can check: the 3.11 pin, `uv.lock` and the `uv_build` backend, `python-preference = "only-managed"`, and that the tests themselves run on one of uv's own Pythons, which has Tkinter |
 | `Supported_Platforms` | T, I | All automated tests run on Linux and under WSL |
 | `Command_Line_Launch` | T | System (installability) |
-| `Local_Build_And_Install` | T | System: `uv build` on the repository gives a wheel and an sdist, and `uv tool install --managed-python --python 3.11` of the clone, into a temporary tool directory, gives a `trlc-gui` that reaches Tkinter |
+| `Local_Build_And_Install` | T | System: `uv build` on the repository gives a wheel and an sdist; `uv tool install --managed-python --python 3.11` of a clone, as the README gives it (no `uv.lock` constraints, so it needs the network), into a temporary tool directory, gives a `trlc-gui` that reaches Tkinter; after a change in the clone, `uv tool upgrade trlc-gui` installs it; `uv tool uninstall trlc-gui` removes the command |
 | `Continuous_Integration` | I, D | Review of the git hooks; a merge that breaks each check in turn is seen to fail the CI run |
 | `Run_CI_Locally` | I, D | Review that the git hooks only call the command; run by hand, the command runs every automated test, UI and system tests included (under Xvfb), and gives the same result as the CI run of the same commit |
 | `Test_Every_Master_Commit` | I, D | Review of the git hooks; a merge that brings two commits onto master is seen to give each of them, and the merge commit, a full test run, with the result in each commit's git note; a merge that could have been a fast-forward is seen to give its merge commit the merged commit's note, with a `taken from:` line |
@@ -439,8 +439,8 @@ Inspection (I), Analysis (A) and Demonstration (D, a manual check).
 | `Rebase_Before_Merge` | I, D | Review of `scripts/merge`, the merge command that is part of the gate, and the git hooks; a merge with `scripts/merge` of a branch based on an older master is seen to rebase the branch, run each rebased commit and complete with the rebased commits on master; one whose rebase conflicts is seen not to complete, with the branch unchanged; a plain `git merge` of an out-of-date branch is seen to be refused |
 | `Code_Coverage` | I, D | Review of `scripts/check` and the coverage settings; code added without a test is seen to fail the CI run |
 | `Requirements_Traceability` | I, D | Review of the LOBSTER configuration; removing a requirement's only test is seen to fail the CI run |
-| `Getting_Started_Guide` | I, D | Review of `README.md` against the requirement; in a fresh Debian container with only uv, each install command is run as written and the installed `trlc-gui` is seen to open a project |
-| `Developer_Guide` | I, D | Review of `README.md` against the requirement; on a fresh clone, following it is seen to turn on the merge gate and give a passing `scripts/check` |
+| `Getting_Started_Guide` | I, D | Review of `README.md` against items (1) to (7); in a fresh Debian container with only the prerequisites the README names, and a display (WSLg's, or Xvfb with a screenshot), each install and start command is run as written and the installed `trlc-gui` is seen to open a project |
+| `Developer_Guide` | I, D | Review of `README.md` against the requirement; on a fresh clone of master, following it is seen to turn on the merge gate and give a passing `scripts/check` |
 
 **Tracing with LOBSTER.** BMW's LOBSTER tools check this table
 automatically, in `scripts/traceability.py`:

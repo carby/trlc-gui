@@ -100,6 +100,7 @@ flowchart LR
         install([Install trlc-gui from a clone])
         build([Build the wheel and sdist])
         managed([Install with a uv-managed Python])
+        update([Update or uninstall trlc-gui])
         fix([Fix a known installation problem])
         setup([Set up a clone for development])
         hooks([Turn on the merge gate])
@@ -108,6 +109,7 @@ flowchart LR
 
     user --- learn
     user --- install
+    user --- update
     dev --- setup
 
     install -. "«include»" .-> build
@@ -119,8 +121,9 @@ flowchart LR
 
 - **Learn what trlc-gui is and why it uses Tkinter** is the README's
   opening, and its section after the install steps. It explains the
-  choice: trlc's command line prints only diagnostics meant for people,
-  with nothing another program could read records from, so the GUI uses
+  choice: trlc's command line has no stable output another program could
+  read records from (`--debug-api-dump` is a debug aid, with no stability
+  promise, no source locations and no diagnostics), so the GUI uses
   trlc's Python package, and Tkinter keeps trlc the only dependency
   (`Getting_Started_Guide`, `Use_TRLC_API`, `Tkinter_GUI`).
 - **Install trlc-gui from a clone** is one `uv tool install` of the clone
@@ -131,9 +134,14 @@ flowchart LR
   the command as it is run (`Getting_Started_Guide`).
 - **Build the wheel and sdist** is one `uv build`, the same distributions
   PyPI will later get (`Local_Build_And_Install`).
-- **Fix a known installation problem** extends the install when it fails
-  in a known way, such as no Tkinter or a free-threaded default Python
-  that trlc's cvc5 dependency has no wheels for. The README gives the
+- **Update or uninstall trlc-gui**: after `git pull`, `uv tool upgrade
+  trlc-gui` installs the clone's new code, which running the install
+  again doesn't while the version stays 0.1.0; `uv tool uninstall
+  trlc-gui` removes it (`Local_Build_And_Install`).
+- **Fix a known installation problem** extends the install when it, or
+  the first start, fails in a known way: a free-threaded default Python
+  that trlc's cvc5 dependency has no wheels for fails the install, and a
+  Python with no Tkinter fails the first start. The README gives the
   error the user sees and the command that fixes it
   (`Getting_Started_Guide`).
 - **Set up a clone for development** follows the README's developer part:
@@ -161,6 +169,7 @@ flowchart LR
 | Install trlc-gui from a clone | `Local_Build_And_Install`, `Getting_Started_Guide`, `Command_Line_Launch` |
 | Build the wheel and sdist | `Local_Build_And_Install` |
 | Install with a uv-managed Python | `Local_Build_And_Install`, `Python_With_Tk` |
+| Update or uninstall trlc-gui | `Local_Build_And_Install`, `Getting_Started_Guide` |
 | Fix a known installation problem | `Getting_Started_Guide` |
 | Set up a clone for development | `Developer_Guide` |
 | Turn on the merge gate | `Developer_Guide`, `Merge_Gate` |
