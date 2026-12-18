@@ -1404,6 +1404,30 @@ def test_following_a_link_from_a_hidden_record_selects_the_target(
     assert details_title(app) == "Values.Base"
 
 
+def test_an_unresolved_reference_cannot_be_followed(app, project):
+    # lobster-trace: TRLC_GUI.Unresolved_References
+    # Sequence diagram 4: marked, and a click on it changes nothing.
+    app.swap_in(ProjectLoader().load(project("unresolved")))
+    app.record_tree.tree.selection_set("Gaps.Pointer")
+    settle(app.root)
+    text = app.details.text
+    start = text.search("Gaps.Missing", "1.0")
+    assert "unresolved" in text.tag_names(start)
+    text.see(start)
+    settle(app.root)
+    x, y, width, height = text.bbox(start)
+    x, y = x + width // 2, y + height // 2
+    time = next(CLICK_TIMES)
+    text.event_generate("<Motion>", x=x, y=y)
+    assert text.cget("cursor") != "hand2"
+    text.event_generate("<Button-1>", x=x, y=y, time=time)
+    text.event_generate("<ButtonRelease-1>", x=x, y=y, time=time + 5)
+    settle(app.root)
+    assert app.current == "Gaps.Pointer"
+    assert details_title(app) == "Gaps.Pointer"
+    assert app.record_tree.selected() == "Gaps.Pointer"
+
+
 def test_a_record_hidden_without_clearing_has_no_row_selected(app,
                                                               project):
     # lobster-trace: TRLC_GUI.Search

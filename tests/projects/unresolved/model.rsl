@@ -1,0 +1,13 @@
+package Gaps
+
+tuple Link {
+  target Item
+  note   String
+}
+
+type Item {
+  text   optional Markup_String
+  parent optional Item
+  links  optional Item [0 .. *]
+  link   optional Link
+}

@@ -13,7 +13,8 @@ a line that wraps keeps its indent.
 Each resolved reference is a link: in a reference field, a list, a tuple,
 or a name in a markup string's [[...]]. A click on it calls on_follow with
 the record's full name (Follow_References). An unresolved reference is
-plain text, so it can't be followed (Unresolved_References).
+plain text, so it can't be followed: its name, then "(unresolved)" in
+italics, so the mark doesn't rely on colour (Unresolved_References).
 """
 
 import tkinter as tk
@@ -26,6 +27,9 @@ from trlc_gui.model.project import (ListValue, MarkupValue, NullValue,
                                     ReferenceValue, TextValue, TupleValue)
 
 INDENT = "    "
+# An unresolved reference's colour: a dark red, read on the Text's white.
+UNRESOLVED = "#a40000"
+UNRESOLVED_MARK = " (unresolved)"
 # Event.state bits.
 SHIFT = 0x1
 CONTROL = 0x4
@@ -68,6 +72,9 @@ class DetailsPane:
         self.text.tag_configure("title", font=title, spacing3=4)
         self.text.tag_configure("label", font=bold)
         self.text.tag_configure("null", font=italic)
+        self.text.tag_configure("unresolved", foreground=UNRESOLVED)
+        self.text.tag_configure("unresolved-mark", foreground=UNRESOLVED,
+                                font=italic)
         # Underlined as well as coloured, so a link doesn't rely on colour.
         self.text.tag_configure("link", foreground="blue", underline=True)
         # The Text's own cursor, the I-beam, back when the mouse leaves a
@@ -216,9 +223,12 @@ def continued(text, indent):
 
 
 def reference_chunks(text, reference):
-    """text, a link to reference's record if it resolved."""
-    return [Chunk(text, target=reference.target_fqn if reference.resolved
-                  else None)]
+    """text, a link to reference's record if it resolved; otherwise
+    plain, and marked unresolved (Unresolved_References)."""
+    if reference.resolved:
+        return [Chunk(text, target=reference.target_fqn)]
+    return [Chunk(text, ("unresolved",)),
+            Chunk(UNRESOLVED_MARK, ("unresolved-mark",))]
 
 
 def markup_chunks(value, indent):

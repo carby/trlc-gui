@@ -1023,8 +1023,12 @@ classDiagram
     `Standard_Shortcuts`).
   - Key events are bound on the widget, not on the tags, so they don't depend
     on how Tk routes key events to tags.
-  - An unresolved reference is plain text, marked "unresolved", and isn't in
-    `links` (`Unresolved_References`).
+  - An unresolved reference is plain text and isn't in `links`
+    (`Unresolved_References`): its name as written, in a dark red
+    (`unresolved` tag), then " (unresolved)" in italics
+    (`unresolved-mark`), so the mark is in words and doesn't rely on
+    colour. In a markup string the mark goes right after the name,
+    inside its `[[...]]`, as the name's own mark rather than the list's.
 - **`RecordTree` calls `on_select(fqn)`** when the user selects a record's
   row, and nothing for a package or section row: the details keep showing
   the last record.
