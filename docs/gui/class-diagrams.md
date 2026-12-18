@@ -1054,7 +1054,7 @@ classDiagram
   when the user tabs into a list nothing was clicked in, or after
   `show()` deleted the row. So `RecordTree` and `DiagnosticsPane` each
   give theirs one at the end of `show()`, the only place rows are
-  deleted: the selected row, else the first. That selects nothing, so tabbing in leaves the details
+  deleted: the first row, as `show()` leaves none selected. That selects nothing, so tabbing in leaves the details
   as they are; the arrow keys then go on from that row. `RecordTree.select()`
   makes the row it selects the focus row too, so after a jump or a link
   the arrows go on from the record shown.

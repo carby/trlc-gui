@@ -92,7 +92,7 @@ class RecordTree:
             self.tree.configure(displaycolumns=("type",))
         for package in project.tree():
             self._insert("", package, "package", records)
-        self._keep_focus_row()
+        self._focus_first_row()
 
     def fit(self, texts, heading, most):
         """The width of a column holding texts under heading: the widest
@@ -129,16 +129,12 @@ class RecordTree:
             if "record" in self.tree.item(row, "tags"):
                 self.on_select(row)
 
-    def _keep_focus_row(self):
-        """Give the tree a focus row, the one the arrow keys move from,
-        if it has none: the selected row, else the first. ttk ignores the
-        arrow keys while there is none, so a list the user tabs into,
-        rebuilt by show(), would ignore them (Keyboard_Navigation). Only
-        show() deletes rows, so it is the one place that needs this."""
-        focus = self.tree.focus()
-        if focus and self.tree.exists(focus):
-            return
-        rows = self.tree.selection() or self.tree.get_children()
+    def _focus_first_row(self):
+        """Make the first row the focus row, the one the arrow keys move
+        from. show() calls this once it has replaced every row, the focus
+        row with them: ttk ignores the arrow keys while there is none, so
+        a list the user tabs into would ignore them (Keyboard_Navigation)."""
+        rows = self.tree.get_children()
         if rows:
             self.tree.focus(rows[0])
 
