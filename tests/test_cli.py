@@ -322,3 +322,40 @@ def test_ctrl_q_ends_the_program_with_a_load_still_running(tmp_path, tk_root,
     result = subprocess.run([sys.executable, "-c", check],
                             capture_output=True, text=True, timeout=60)
     assert (result.returncode, result.stderr) == (0, "")
+
+
+def test_crash_trace_is_on_after_the_arguments_and_off_before(tmp_path):
+    # lobster-trace: TRLC_GUI.Fatal_Crash_Trace
+    # Activity diagram 1: faulthandler is turned on once the arguments
+    # are parsed, not for --help or --version, which end before. In a
+    # fresh process without PYTHONFAULTHANDLER, as pytest has it on.
+    check = (
+        "import faulthandler, sys\n"
+        "from trlc_gui import cli\n"
+        "cli.main(['--version'])\n"
+        "print(faulthandler.is_enabled())\n"
+        "class Stop(Exception): pass\n"
+        "def stop(): raise Stop\n"
+        "import tkinter\n"
+        "tkinter.Tk = lambda: stop()\n"
+        "try:\n"
+        f"    cli.main([{str(tmp_path)!r}])\n"
+        "except Stop:\n"
+        "    print(faulthandler.is_enabled())\n")
+    env = {name: value for name, value in os.environ.items()
+           if name != "PYTHONFAULTHANDLER"}
+    result = subprocess.run([sys.executable, "-c", check], env=env,
+                            capture_output=True, text=True, timeout=60)
+    assert result.stdout.splitlines()[-2:] == ["False", "True"]
+
+
+@pytest.mark.parametrize("stderr", [None, "not a file"])
+def test_without_a_usable_stderr_the_gui_starts_anyway(monkeypatch,
+                                                       stderr):
+    # lobster-trace: TRLC_GUI.Fatal_Crash_Trace
+    # Nowhere to print a trace to: no reason to refuse to start.
+    import io
+
+    monkeypatch.setattr(sys, "stderr",
+                        None if stderr is None else io.StringIO())
+    assert cli.enable_crash_trace() is False

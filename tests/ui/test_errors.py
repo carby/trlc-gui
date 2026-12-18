@@ -4,6 +4,8 @@ while handling an event (sequence diagram 7; test plan, section 4.4:
 fault injection). Tkinter's default report_callback_exception does both,
 so App must not replace it. Needs a display: see tk_root."""
 
+import os
+import signal
 import subprocess
 import sys
 import textwrap
@@ -108,16 +110,19 @@ def test_an_error_in_a_callback_is_printed_and_the_gui_runs_on(
 
 def run_gui(tmp_path, project, body):
     """Run trlc-gui's main() in a new Python, in the project directory,
-    with body's setup first. Returns the finished process."""
+    with body's setup first. Returns the finished process. Without
+    PYTHONFAULTHANDLER, so only main() can turn faulthandler on."""
     script = tmp_path / "run.py"
     script.write_text(textwrap.dedent(body) + textwrap.dedent("""
         import sys
         from trlc_gui import cli
         sys.exit(cli.main([]))
     """))
+    env = {name: value for name, value in os.environ.items()
+           if name != "PYTHONFAULTHANDLER"}
     return subprocess.run([sys.executable, str(script)],
                           cwd=project, capture_output=True, text=True,
-                          timeout=60)
+                          timeout=60, env=env)
 
 
 def test_the_real_gui_prints_an_event_error_and_runs_on(tk_root, tmp_path,
@@ -176,3 +181,50 @@ def test_an_error_before_the_main_loop_ends_with_its_trace(tk_root,
     assert done.stdout == ""
     assert "Traceback (most recent call last):" in done.stderr
     assert done.stderr.rstrip().endswith("RuntimeError: injected fault")
+
+
+def test_a_fatal_signal_prints_every_threads_stack(tk_root, tmp_path,
+                                                   project):
+    # lobster-trace: TRLC_GUI.Fatal_Crash_Trace
+    # Sequence diagram 7: a crash Python never sees, as in Tk or cvc5's
+    # native code, sent here as SIGSEGV once the window, a load and the
+    # watcher all run. The process ends by the signal, and stderr has the
+    # Python stack of each of the three threads.
+    done = run_gui(tmp_path, project("minimal"), """
+        import os, signal, threading
+        from trlc_gui.model.loader import ProjectLoader
+        from trlc_gui.ui.app import App
+
+        loading = threading.Event()
+
+        def load(self, directory):
+            loading.set()
+            threading.Event().wait()  # in a load, when the crash comes
+
+        ProjectLoader.load = load
+        run = App.run
+
+        def crash_while_loading(app, directory):
+            def check():
+                if not loading.is_set():
+                    app.root.after(20, check)
+                    return
+                os.kill(os.getpid(), signal.SIGSEGV)
+
+            app.root.after(20, check)
+            run(app, directory)
+
+        App.run = crash_while_loading
+    """)
+    assert done.returncode == -signal.SIGSEGV
+    assert done.stdout == ""
+    err = done.stderr
+    assert "Fatal Python error: Segmentation fault" in err
+    # Every thread, newest first: the load, the watcher, and the main
+    # one, which crashed, as "Current thread".
+    headers = [line for line in err.splitlines()
+               if line.startswith(("Current thread 0x", "Thread 0x"))]
+    assert len(headers) == 3
+    assert sum(header.startswith("Current") for header in headers) == 1
+    for frame in ('cli.py", line', 'watcher.py", line', 'in load\n'):
+        assert frame in err, frame

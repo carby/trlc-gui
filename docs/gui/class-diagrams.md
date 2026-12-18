@@ -875,8 +875,11 @@ classDiagram
 - **`cli.main()`**:
   - handles `--help` and `--version` before importing Tkinter, so they work
     without a display (`Command_Line_Options`);
-  - turns on `faulthandler` (`Fatal_Crash_Trace`) and configures `logging`
-    for `--debug` (`Debug_Option`);
+  - turns on `faulthandler` once the arguments are parsed, with
+    `enable_crash_trace()`, so a fatal signal prints every thread's
+    Python stack to stderr (`Fatal_Crash_Trace`); with no stderr file
+    descriptor to write to, it can't, and the GUI starts anyway. It
+    configures `logging` for `--debug` (`Debug_Option`);
   - starts `App` with `DIR` or the current directory (`Directory_Argument`,
     `Default_To_Current_Directory`); a relative `DIR` is made absolute
     against the current directory before `Tk()`;
