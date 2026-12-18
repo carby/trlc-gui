@@ -5,6 +5,7 @@ fault injection). Tkinter's default report_callback_exception does both,
 so App must not replace it. Needs a display: see tk_root."""
 
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -111,7 +112,8 @@ def test_an_error_in_a_callback_is_printed_and_the_gui_runs_on(
 def run_gui(tmp_path, project, body):
     """Run trlc-gui's main() in a new Python, in the project directory,
     with body's setup first. Returns the finished process. Without
-    PYTHONFAULTHANDLER, so only main() can turn faulthandler on."""
+    PYTHONFAULTHANDLER or PYTHONDEVMODE, so only main() can turn
+    faulthandler on."""
     script = tmp_path / "run.py"
     script.write_text(textwrap.dedent(body) + textwrap.dedent("""
         import sys
@@ -119,7 +121,7 @@ def run_gui(tmp_path, project, body):
         sys.exit(cli.main([]))
     """))
     env = {name: value for name, value in os.environ.items()
-           if name != "PYTHONFAULTHANDLER"}
+           if name not in ("PYTHONFAULTHANDLER", "PYTHONDEVMODE")}
     return subprocess.run([sys.executable, str(script)],
                           cwd=project, capture_output=True, text=True,
                           timeout=60, env=env)
@@ -191,8 +193,15 @@ def test_a_fatal_signal_prints_every_threads_stack(tk_root, tmp_path,
     # watcher all run. The process ends by the signal, and stderr has the
     # Python stack of each of the three threads.
     done = run_gui(tmp_path, project("minimal"), """
-        import os, signal, threading
+        import ctypes, resource, signal, threading
         from trlc_gui.model.loader import ProjectLoader
+
+        # No core dump of a Python with Tk and cvc5 on every run: a limit
+        # of 0 stops one in the current directory, the project's copy,
+        # and not dumpable (PR_SET_DUMPABLE, 4) stops one piped to a crash
+        # handler, which ignores the limit. The trace is unaffected.
+        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+        ctypes.CDLL(None).prctl(4, 0, 0, 0, 0)
         from trlc_gui.ui.app import App
 
         loading = threading.Event()
@@ -209,7 +218,10 @@ def test_a_fatal_signal_prints_every_threads_stack(tk_root, tmp_path,
                 if not loading.is_set():
                     app.root.after(20, check)
                     return
-                os.kill(os.getpid(), signal.SIGSEGV)
+                # To the main thread, which runs Tk, as a crash in it
+                # would be.
+                signal.pthread_kill(threading.main_thread().ident,
+                                    signal.SIGSEGV)
 
             app.root.after(20, check)
             run(app, directory)
@@ -226,5 +238,7 @@ def test_a_fatal_signal_prints_every_threads_stack(tk_root, tmp_path,
                if line.startswith(("Current thread 0x", "Thread 0x"))]
     assert len(headers) == 3
     assert sum(header.startswith("Current") for header in headers) == 1
-    for frame in ('cli.py", line', 'watcher.py", line', 'in load\n'):
-        assert frame in err, frame
+    for frame in (r'cli\.py", line \d+ in main$',
+                  r'watcher\.py", line \d+ in run$',
+                  r'run\.py", line \d+ in load$'):
+        assert re.search(frame, err, re.MULTILINE), frame

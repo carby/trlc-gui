@@ -17,6 +17,19 @@ from trlc_gui.model.loader import ProjectLoader
 from trlc_gui.ui.app import App
 
 
+# The real one, for the test of it; the fixture below replaces it.
+ENABLE_CRASH_TRACE = cli.enable_crash_trace
+
+
+@pytest.fixture(autouse=True)
+def keep_pytests_crash_trace(monkeypatch):
+    """main() run in this process must not turn faulthandler on: with
+    pytest's capture, stderr is a temporary file, and a later crash in
+    the run would print its trace there, to be lost. The subprocess tests
+    check the real call."""
+    monkeypatch.setattr(cli, "enable_crash_trace", lambda: True)
+
+
 def walk(widget):
     yield widget
     for child in widget.winfo_children():
@@ -328,7 +341,8 @@ def test_crash_trace_is_on_after_the_arguments_and_off_before(tmp_path):
     # lobster-trace: TRLC_GUI.Fatal_Crash_Trace
     # Activity diagram 1: faulthandler is turned on once the arguments
     # are parsed, not for --help or --version, which end before. In a
-    # fresh process without PYTHONFAULTHANDLER, as pytest has it on.
+    # fresh process without PYTHONFAULTHANDLER or PYTHONDEVMODE, as
+    # pytest has it on.
     check = (
         "import faulthandler, sys\n"
         "from trlc_gui import cli\n"
@@ -343,9 +357,10 @@ def test_crash_trace_is_on_after_the_arguments_and_off_before(tmp_path):
         "except Stop:\n"
         "    print(faulthandler.is_enabled())\n")
     env = {name: value for name, value in os.environ.items()
-           if name != "PYTHONFAULTHANDLER"}
+           if name not in ("PYTHONFAULTHANDLER", "PYTHONDEVMODE")}
     result = subprocess.run([sys.executable, "-c", check], env=env,
                             capture_output=True, text=True, timeout=60)
+    assert (result.returncode, result.stderr) == (0, "")
     assert result.stdout.splitlines()[-2:] == ["False", "True"]
 
 
@@ -358,4 +373,14 @@ def test_without_a_usable_stderr_the_gui_starts_anyway(monkeypatch,
 
     monkeypatch.setattr(sys, "stderr",
                         None if stderr is None else io.StringIO())
-    assert cli.enable_crash_trace() is False
+    assert ENABLE_CRASH_TRACE() is False
+
+
+def test_crash_trace_covers_every_thread(monkeypatch):
+    # lobster-trace: TRLC_GUI.Fatal_Crash_Trace
+    # faulthandler itself stubbed, so pytest's own crash trace stays put.
+    calls = []
+    monkeypatch.setattr(cli.faulthandler, "enable",
+                        lambda **options: calls.append(options))
+    assert ENABLE_CRASH_TRACE() is True
+    assert calls == [{"all_threads": True}]

@@ -355,7 +355,7 @@ events that must change nothing:
 | The GUI's own load code raises | patch `ProjectLoader.load()` | "Loading failed", old project kept, stack trace on stderr |
 | An exception in an event handler | each kind of callback raises: an event binding, a key binding, a menu command, a variable trace and a timer; and File › Open… in a real `trlc-gui` subprocess | stack trace on stderr, the GUI keeps running (polling goes on, once the polling items land) |
 | An exception before the main loop | `App()` raises in a `trlc-gui` subprocess | stack trace on stderr, exit status 1 |
-| A fatal signal | a `trlc-gui` subprocess that sends itself `SIGSEGV` while a load and the watcher run | ended by the signal; faulthandler prints the stack of each of the three threads. faulthandler is off for `--version` and on once the arguments are parsed; with no usable stderr, the GUI starts anyway |
+| A fatal signal | a `trlc-gui` subprocess that sends itself `SIGSEGV` while a load and the watcher run | ended by the signal; faulthandler prints the stack of each of the three threads. faulthandler is off for `--version` and on once the arguments are parsed; with no usable stderr, `enable_crash_trace()` reports it can't, without raising. No core dump |
 | No display | a subprocess with `DISPLAY` unset | message on stderr without a stack trace, exit status 1 |
 
 Permission tests are skipped when running as root, where `chmod 000`

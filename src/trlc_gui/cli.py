@@ -82,8 +82,10 @@ def enable_crash_trace():
     try:
         faulthandler.enable(all_threads=True)
     except (RuntimeError, ValueError, OSError):
-        # RuntimeError: sys.stderr is None. ValueError and OSError, among
-        # them io.UnsupportedOperation: it has no usable fileno().
+        # RuntimeError: sys.stderr is None, or installing the handlers
+        # failed. ValueError and OSError, among them
+        # io.UnsupportedOperation: it has no usable fileno(), or flushing
+        # it failed.
         return False
     return True
 
