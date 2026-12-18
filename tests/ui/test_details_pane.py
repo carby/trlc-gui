@@ -9,8 +9,9 @@ from pathlib import Path
 import pytest
 
 from trlc_gui.model.loader import ProjectLoader
-from trlc_gui.model.project import FieldValue
-from trlc_gui.ui.details_pane import DetailsPane, details
+from trlc_gui.model.project import (FieldValue, ListValue, MarkupValue,
+                                    ReferenceValue, TupleValue)
+from trlc_gui.ui.details_pane import DetailsPane, details, markup_chunks
 
 
 @pytest.fixture
@@ -20,7 +21,7 @@ def loaded(project):
 
 @pytest.fixture
 def pane(tk_root):
-    pane = DetailsPane(tk_root)
+    pane = DetailsPane(tk_root, on_follow=lambda fqn: None)
     pane.frame.pack(fill="both", expand=True)
     tk_root.update()
     return pane
@@ -86,7 +87,8 @@ def test_a_file_outside_the_directory_is_shown_in_full(loaded):
     # lobster-trace: TRLC_GUI.Record_Details
     # Never from the loader, which only reads inside the directory.
     record = loaded.records["Values.Base"]
-    text = "".join(text for text, _ in details(record, Path("/elsewhere")))
+    text = "".join(chunk.text
+                   for chunk in details(record, Path("/elsewhere")))
     assert f"File: {record.file}, line {record.line}" in text
 
 
@@ -152,7 +154,7 @@ def test_the_details_are_in_the_tab_order(tk_root):
     # Tk leaves a disabled widget out of the tab order unless takefocus.
     # The order is the order the widgets were made in.
     before = tkinter.Entry(tk_root)
-    pane = DetailsPane(tk_root)
+    pane = DetailsPane(tk_root, on_follow=lambda fqn: None)
     after = tkinter.Entry(tk_root)
     for widget in (before, pane.frame, after):
         widget.pack()
@@ -185,3 +187,135 @@ def test_a_record_whose_checks_stopped_says_so(pane, project):
     ]
     pane.show(loaded.records["Checked.Large"], loaded.directory)
     assert not any(line.startswith("Checks:") for line in shown(pane))
+
+
+def link_texts(pane):
+    """(text, full name) of each link, in the order shown."""
+    return [(pane.text.get(*pane.text.tag_ranges(tag)), target)
+            for tag, target in pane.links]
+
+
+def click(pane, index):
+    """Click the middle of the character at index, as the mouse would."""
+    pane.text.see(index)
+    pane.text.update()
+    x, y, width, height = pane.text.bbox(index)
+    x, y = x + width // 2, y + height // 2
+    # Tk finds the tags under the mouse from where it last moved to.
+    pane.text.event_generate("<Motion>", x=x, y=y)
+    pane.text.event_generate("<Button-1>", x=x, y=y)
+    pane.text.event_generate("<ButtonRelease-1>", x=x, y=y)
+    pane.text.update()
+
+
+def test_every_resolved_reference_is_a_link(pane, loaded):
+    # lobster-trace: TRLC_GUI.Follow_References
+    # In markup, a list, a tuple and a reference field, in order.
+    pane.show(loaded.records["Values.Every"], loaded.directory)
+    assert link_texts(pane) == [
+        ("Base", "Values.Base"),
+        ("Values.Other", "Values.Other"),
+        ("Values.Base", "Values.Base"),
+        ("Values.Other", "Values.Other"),
+        ("Values.Base", "Values.Base"),
+        ("Values.Base", "Values.Base"),
+    ]
+    # Inside a list of mixed references and tuples too.
+    pane.show(loaded.records["Values.Derived"], loaded.directory)
+    assert link_texts(pane) == [("Values.Base", "Values.Base"),
+                                ("Values.Other", "Values.Other")]
+    # Underlined, so a link doesn't rely on colour.
+    assert int(pane.text.tag_cget("link", "underline")) == 1
+
+
+def test_a_click_on_a_link_follows_it(tk_root, project):
+    # lobster-trace: TRLC_GUI.Follow_References
+    followed = []
+    pane = DetailsPane(tk_root, on_follow=followed.append)
+    pane.frame.pack(fill="both", expand=True)
+    tk_root.geometry("600x600")
+    tk_root.update()
+    loaded = ProjectLoader().load(project("all_value_kinds"))
+    pane.show(loaded.records["Values.Every"], loaded.directory)
+    tag, _ = pane.links[1]
+    click(pane, f"{tag}.first")
+    assert followed == ["Values.Other"]
+    # Text that isn't a link follows nothing, and has no link.
+    click(pane, "1.0")
+    assert followed == ["Values.Other"]
+    assert pane.link_at("1.0") is None
+    assert pane.link_at(f"{tag}.first") == "Values.Other"
+
+
+def test_markup_links_keep_the_text_and_its_indent(pane, loaded):
+    # lobster-trace: TRLC_GUI.Follow_References
+    pane.show(loaded.records["Values.Every"], loaded.directory)
+    assert "text: Builds on [[Base]] and [[Values.Other]]." in shown(pane)
+
+
+@pytest.mark.parametrize("text, names", [
+    ("[[A]]", ["A"]),
+    ("See [[A, P.B]] and [[ C ]].", ["A", "P.B", "C"]),
+    ("[[P . B]]", ["P . B"]),
+    ("[[A,\n    B]]", ["A", "B"]),
+    ("no lists [here] ]] [", []),
+])
+def test_markup_names_are_found_as_trlc_reads_them(text, names):
+    # lobster-trace: TRLC_GUI.Follow_References
+    references = tuple(ReferenceValue(f"X.{n}", resolved=True)
+                       for n in range(len(names)))
+    chunks = markup_chunks(MarkupValue(text.replace("\n    ", "\n"),
+                                       references), "")
+    assert "".join(chunk.text for chunk in chunks) == text
+    assert [chunk.text for chunk in chunks if chunk.target] == names
+    assert [chunk.target for chunk in chunks if chunk.target] == [
+        reference.target_fqn for reference in references]
+
+
+def test_markup_whose_names_do_not_match_its_references_has_no_links():
+    # lobster-trace: TRLC_GUI.Follow_References
+    # Better no link than one to the wrong record.
+    value = MarkupValue("[[A]] and [[B]]",
+                        (ReferenceValue("X.A", resolved=True),))
+    chunks = markup_chunks(value, "")
+    assert "".join(chunk.text for chunk in chunks) == value.text
+    assert not [chunk for chunk in chunks if chunk.target]
+
+
+def test_a_markup_string_on_several_lines_keeps_its_indent():
+    # lobster-trace: TRLC_GUI.Follow_References
+    value = MarkupValue("one [[A]]\ntwo [[B]]",
+                        (ReferenceValue("X.A", resolved=True),
+                         ReferenceValue("X.B", resolved=True)))
+    assert "".join(chunk.text for chunk in markup_chunks(value, "  ")) == (
+        "one [[A]]\n      two [[B]]")
+
+
+def test_an_unresolved_reference_is_not_a_link(pane, loaded):
+    # lobster-trace: TRLC_GUI.Follow_References
+    # Every kind of reference, each marked unresolved, as the loader marks
+    # one to a record that isn't in the project.
+    def unresolve(value):
+        if isinstance(value, ReferenceValue):
+            return dataclasses.replace(value, resolved=False)
+        if isinstance(value, MarkupValue):
+            return dataclasses.replace(value, references=tuple(
+                map(unresolve, value.references)))
+        if isinstance(value, ListValue):
+            return dataclasses.replace(value, items=tuple(
+                map(unresolve, value.items)))
+        if isinstance(value, TupleValue):
+            return dataclasses.replace(value, fields=tuple(
+                dataclasses.replace(field, value=unresolve(field.value))
+                for field in value.fields))
+        return value
+    record = loaded.records["Values.Every"]
+    pane.show(record, loaded.directory)
+    before = shown(pane)
+    unresolved = dataclasses.replace(record, fields=tuple(
+        dataclasses.replace(field, value=unresolve(field.value))
+        for field in record.fields))
+    pane.show(unresolved, loaded.directory)
+    assert shown(pane) == before
+    assert pane.links == []
+    assert not pane.text.tag_ranges("link")

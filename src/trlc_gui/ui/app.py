@@ -123,7 +123,8 @@ class App:
         # Its own size, not the details': the panes share the window by
         # weight, whatever the record's text asks for.
         self.details_area.pack_propagate(False)
-        self.details = DetailsPane(self.details_area)
+        self.details = DetailsPane(self.details_area,
+                                   on_follow=self.on_follow)
         self.details.frame.pack(fill="both", expand=True)
         self.diagnostics_area = ttk.Frame(self.panes,
                                           height=MIN_DIAGNOSTICS_HEIGHT)
@@ -391,6 +392,12 @@ class App:
         if self.current is not None:
             self.record_tree.select(self.current)
 
+    def on_follow(self, fqn):
+        """Show the record a clicked link leads to, clearing the search
+        first if it hides it (Follow_References). Only resolved references
+        are links, so fqn is always in the project."""
+        self.show_record(fqn, clear_search=True)
+
     def on_diagnostic_selected(self, diagnostic):
         """Show the record a selected diagnostic belongs to, clearing the
         search first if it hides it (Jump_To_Diagnostic). A diagnostic
@@ -405,9 +412,10 @@ class App:
 
         Activity diagram 5: its row is selected if the search lists it.
         If the search hides it, clear_search clears the search first, as
-        jumping to a diagnostic does; otherwise no row is selected. A
-        name the project no longer has, the record shown before a reload
-        that deleted it, clears the details (Keep_State_On_Reload).
+        following a link and jumping to a diagnostic do; otherwise no row
+        is selected. A name the project no longer has, the record shown
+        before a reload that deleted it, clears the details
+        (Keep_State_On_Reload).
         """
         # Nothing to do for the record shown, unless a jump to it must
         # clear the search that hides it.

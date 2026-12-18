@@ -735,8 +735,10 @@ classDiagram
         -text: tk.Text
         -links: list[tuple[str, str]]
         -current_link: int | None
+        +__init__(parent, on_follow)
         +show(record, directory)
         +clear()
+        +link_at(index) str | None
         -next_link(step)
         -follow_current()
     }
@@ -986,8 +988,18 @@ classDiagram
     been the record's last.
   - Each resolved `ReferenceValue`, including those inside `MarkupValue`,
     `ListValue` and `TupleValue`, becomes a text range with a link tag.
-    `links` lists them in order.
-  - A click on a link follows it.
+    `links` lists them in order, as `(tag, full name)`: every link also
+    has the shared `link` tag, which underlines it as well as colouring
+    it, so a link doesn't rely on colour.
+  - In a `MarkupValue`, the link is the name as written inside its
+    `[[...]]`, found as trlc's markup lexer reads it: an ASCII identifier,
+    optionally qualified by its package. trlc lists the references in the
+    order they are written, so the nth name is the nth reference. Should
+    the counts ever differ, the string is shown with no links rather than
+    with wrong ones.
+  - A click on a link calls `on_follow(fqn)`, bound on the `link` tag:
+    `link_at()` finds which link is under the mouse. The Text's own click
+    still runs after it, so the details keep the focus.
   - Tab and Shift+Tab, bound on the Text widget, call `next_link()`. That
     moves `current_link` and highlights it. Past the last link, Tab moves the
     focus to the next widget.
