@@ -261,6 +261,21 @@ def test_markup_links_keep_the_text_and_its_indent(pane, project):
         ("Marked.A", "Marked.A")]
 
 
+def test_markup_with_no_spans_lists_its_unresolved_names_after_it():
+    # lobster-trace: TRLC_GUI.Unresolved_References
+    # Where the names are is unknown, so they are named after the text.
+    value = MarkupValue("See [[Missing]], [[Known]] and [[P.Gone]].",
+                        (ReferenceValue("Gaps.Missing"),
+                         ReferenceValue("Gaps.Known", resolved=True),
+                         ReferenceValue("P.Gone")))
+    chunks = markup_chunks(value, "")
+    assert "".join(chunk.text for chunk in chunks) == (
+        "See [[Missing]], [[Known]] and [[P.Gone]]."
+        " (unresolved: Gaps.Missing, P.Gone)")
+    assert chunks[-1].tags == ("unresolved-mark",)
+    assert not [chunk for chunk in chunks if chunk.target]
+
+
 def test_markup_with_no_spans_has_no_links():
     # lobster-trace: TRLC_GUI.Follow_References
     # The loader gives none when it can't match names to references.
@@ -446,7 +461,9 @@ def test_an_unresolved_reference_shows_its_name_marked(pane, project):
     # Only the resolved ones can be followed.
     assert link_texts(pane) == [("Known", "Gaps.Known"),
                                 ("Gaps.Known", "Gaps.Known")]
-    # Marked in words, in italics, not by colour alone.
+    # Coloured, and marked in words, in italics, not by colour alone.
+    assert pane.text.tag_cget("unresolved", "foreground") == (
+        pane.text.tag_cget("unresolved-mark", "foreground")) != ""
     font = pane.text.tag_cget("unresolved-mark", "font")
     assert tkinter.font.nametofont(font, root=pane.text).cget(
         "slant") == "italic"

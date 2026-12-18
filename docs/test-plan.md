@@ -297,7 +297,9 @@ events that must change nothing:
   a symlink) keeps the text, and a failed load keeps both. Clearing lists
   only the new project, never the old one again.
 - **Follow a link:** by click and by Tab, Shift+Tab and Enter. A target the
-  search hides clears the search. An unresolved reference isn't a link.
+  search hides clears the search. An unresolved reference isn't a link,
+  and shows " (unresolved)" after its name, in markup inside its
+  `[[...]]`; a reload that makes it resolve, or not, redraws it.
 - **Jump to a diagnostic:** clears the search if needed. An unattached
   diagnostic leaves the selection alone.
 - **Shortcuts:** each one in `Standard_Shortcuts`, also with Caps Lock on.

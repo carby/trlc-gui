@@ -27,7 +27,10 @@ from trlc_gui.model.project import (ListValue, MarkupValue, NullValue,
                                     ReferenceValue, TextValue, TupleValue)
 
 INDENT = "    "
-# An unresolved reference's colour: a dark red, read on the Text's white.
+# An unresolved reference's colour: a dark red. It assumes a light
+# background, as the link's blue does; the Text's is the system's, white
+# with most Tk themes. The mark is in words, so a dark background makes it
+# harder to read, never lost.
 UNRESOLVED = "#a40000"
 UNRESOLVED_MARK = " (unresolved)"
 # Event.state bits.
@@ -234,7 +237,16 @@ def reference_chunks(text, reference):
 def markup_chunks(value, indent):
     """A markup string's text, with each name in its [[...]] a link to the
     reference it names: the model found where each name is (spans). With
-    no spans, the text has no links."""
+    no spans, the text has no links, and its unresolved references, which
+    can't be marked where they are, are listed after it."""
+    if not value.spans:
+        missing = [reference.target_fqn for reference in value.references
+                   if not reference.resolved]
+        chunks = [Chunk(continued(value.text, indent))]
+        if missing:
+            chunks.append(Chunk(f" (unresolved: {', '.join(missing)})",
+                                ("unresolved-mark",)))
+        return chunks
     chunks = []
     end = 0
     for (start, stop), reference in zip(value.spans, value.references):

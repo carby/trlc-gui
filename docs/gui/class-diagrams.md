@@ -1004,7 +1004,8 @@ classDiagram
     it, so a link doesn't rely on colour.
   - In a `MarkupValue`, each link is the name as written inside its
     `[[...]]`, at the `spans` the loader found; with none, the string has
-    no links.
+    no links, and its unresolved references are named after it, as
+    " (unresolved: P.A, P.B)" (`Unresolved_References`).
   - A click on a link calls `on_follow(fqn)`: pressed on a link, on the
     `link` tag's `<Button-1>`, and released on the same one, found by
     position with `link_at()`, as Tk doesn't move the `current` mark
@@ -1029,6 +1030,9 @@ classDiagram
     (`unresolved-mark`), so the mark is in words and doesn't rely on
     colour. In a markup string the mark goes right after the name,
     inside its `[[...]]`, as the name's own mark rather than the list's.
+    Copied text includes the mark: the details are a view of the record,
+    not its source. The colours assume a light background, as the
+    link's blue does.
 - **`RecordTree` calls `on_select(fqn)`** when the user selects a record's
   row, and nothing for a package or section row: the details keep showing
   the last record.
