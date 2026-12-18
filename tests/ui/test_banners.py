@@ -98,3 +98,25 @@ def test_the_status_bar_says_what_is_loading_and_what_failed(tk_root):
     assert bar.frame.winfo_reqwidth() < 100
     bar.clear()
     assert bar.text() == ""
+
+
+def test_the_show_error_button_is_enabled_only_with_an_error(tk_root):
+    # lobster-trace: TRLC_GUI.Keyboard_Navigation
+    # The keyboard's way to the error; disabled, ttk leaves it out of the
+    # tab order.
+    clicked = []
+    banner = ChecksBanner(tk_root, on_click=lambda: clicked.append(1))
+    banner.show(ChecksStatus.NOT_RUN, MODEL_ERROR, Path("/p"))
+    tk_root.update()
+    assert banner.button.winfo_ismapped()
+    assert not banner.button.instate(["disabled"])
+    banner.button.invoke()
+    assert clicked == [1]
+    banner.show(ChecksStatus.NOT_RUN, None, Path("/p"))
+    assert banner.button.instate(["disabled"])
+    banner.button.invoke()
+    assert clicked == [1]
+    # Without on_click there is nothing for it to do.
+    quiet = ChecksBanner(tk_root)
+    quiet.show(ChecksStatus.NOT_RUN, MODEL_ERROR, Path("/p"))
+    assert quiet.button.instate(["disabled"])

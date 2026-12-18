@@ -1745,3 +1745,224 @@ def test_the_names_keep_room_at_the_first_window_size(tk_root):
     assert tree.column("problems", "width") == PROBLEMS_MAX_WIDTH
     names = tree.winfo_width() - TYPE_MAX_WIDTH - PROBLEMS_MAX_WIDTH
     assert names > NAME_MIN_WIDTH
+
+
+def press(app, keysym, state=0):
+    """Press keysym in whichever widget has the focus, as the user would."""
+    widget = app.root.focus_get()
+    assert widget is not None, "nothing has the focus"
+    widget.event_generate("<KeyPress>", keysym=keysym, state=state)
+    settle(app.root)
+
+
+def keyboard(app, project, name):
+    """app showing project name, the window focused but no widget in it,
+    as the user finds it before pressing Tab. Xvfb runs no window manager,
+    and Tk sends key events only to a focused window."""
+    app.swap_in(ProjectLoader().load(project(name)))
+    app.root.focus_force()
+    settle(app.root)
+    assert app.root.focus_get() is app.root
+    return app
+
+
+def test_tab_reaches_every_area_and_each_link_in_order(app, project):
+    # lobster-trace: TRLC_GUI.Keyboard_Navigation
+    keyboard(app, project, "all_value_kinds")
+    app.show_record("Values.Every")
+    stops = []
+    for _ in range(4 + len(app.details.links)):
+        press(app, "Tab")
+        stops.append((app.root.focus_get(), app.details.current_link))
+    details = app.details.text
+    assert stops == (
+        [(app.search.entry, None), (app.record_tree.tree, None),
+         (details, None)]
+        + [(details, index) for index in range(len(app.details.links))]
+        + [(app.diagnostics.tree, None)])
+    # And back: into the details, then to their last link.
+    press(app, "Tab", state=0x1)
+    assert (app.root.focus_get(), app.details.current_link) == (
+        details, None)
+    press(app, "Tab", state=0x1)
+    assert (app.root.focus_get(), app.details.current_link) == (
+        details, len(app.details.links) - 1)
+
+
+def test_arrow_keys_move_through_the_list_once_tabbed_into(app, project):
+    # lobster-trace: TRLC_GUI.Keyboard_Navigation
+    # ttk ignores the arrow keys in a Treeview with no focus row.
+    keyboard(app, project, "all_value_kinds")
+    press(app, "Tab")
+    press(app, "Tab")
+    assert app.root.focus_get() is app.record_tree.tree
+    press(app, "Down")  # from the package row to its first record
+    assert details_title(app) == "Values.Base"
+    press(app, "Down")
+    assert details_title(app) == "Values.Every"
+    assert app.record_tree.selected() == "Values.Every"
+
+
+def test_arrow_keys_go_on_from_the_record_shown(app, project):
+    # lobster-trace: TRLC_GUI.Keyboard_Navigation
+    # A record shown by a jump or a link: the arrows go on from its row.
+    keyboard(app, project, "all_value_kinds")
+    app.show_record("Values.Other")
+    app.record_tree.tree.focus_set()
+    settle(app.root)
+    press(app, "Up")
+    assert details_title(app) == "Values.Every"
+
+
+def test_arrow_keys_still_work_after_a_rebuild_with_nothing_shown(
+        app, project):
+    # lobster-trace: TRLC_GUI.Keyboard_Navigation
+    # The rows the arrows went on from are gone: the first row is the
+    # focus row now.
+    keyboard(app, project, "all_value_kinds")
+    app.record_tree.tree.focus_set()
+    settle(app.root)
+    type_search(app, "level.low")
+    app.record_tree.tree.focus_set()
+    settle(app.root)
+    press(app, "Down")
+    assert details_title(app) == "Values.Base"
+
+
+def test_arrow_keys_still_work_after_a_reload_rebuilds_the_list(app,
+                                                                project):
+    # lobster-trace: TRLC_GUI.Keyboard_Navigation
+    keyboard(app, project, "all_value_kinds")
+    app.show_record("Values.Base")
+    app.record_tree.tree.focus_set()
+    settle(app.root)
+    app.swap_in(ProjectLoader().load(app.project.directory))
+    settle(app.root)
+    press(app, "Down")
+    assert details_title(app) == "Values.Every"
+
+
+def test_arrow_keys_move_through_the_diagnostics_once_tabbed_into(
+        app, project):
+    # lobster-trace: TRLC_GUI.Keyboard_Navigation
+    keyboard(app, project, "check_results")
+    tree = app.diagnostics.tree
+    press(app, "Tab", state=0x1)  # backwards from the top: the last area
+    assert app.root.focus_get() is tree
+    # Tabbing in selects nothing, so the details don't change. The first
+    # arrow key selects the first diagnostic, the focus row, rather than
+    # moving past it; the next moves on.
+    assert tree.selection() == () and details_title(app) == ""
+    rows = tree.get_children("")
+    press(app, "Down")
+    assert tree.selection() == (rows[0],)
+    assert details_title(app) == app.project.diagnostics[0].record
+    press(app, "Down")
+    assert tree.selection() == (rows[1],)
+    press(app, "Up")
+    assert tree.selection() == (rows[0],)
+    assert app.root.focus_get() is tree
+
+
+def test_enter_follows_a_link_and_tab_goes_on_in_the_new_record(app,
+                                                                project):
+    # lobster-trace: TRLC_GUI.Keyboard_Navigation
+    # lobster-trace: TRLC_GUI.Follow_References
+    # Activity diagram 5: the details keep the focus. The search that
+    # hides the target is cleared, as for a click.
+    keyboard(app, project, "all_value_kinds")
+    type_search(app, "level.high")
+    app.show_record("Values.Every")
+    app.details.text.focus_set()
+    settle(app.root)
+    press(app, "Tab")
+    press(app, "Tab")  # [[Values.Other]] in the markup
+    press(app, "Return")
+    assert details_title(app) == "Values.Other"
+    assert app.search.text() == ""
+    assert app.record_tree.selected() == "Values.Other"
+    assert app.root.focus_get() is app.details.text
+    app.show_record("Values.Derived")
+    press(app, "Tab")
+    assert app.details.current_link == 0
+
+
+@pytest.mark.parametrize("keysym, state", [("F10", 0), ("f", 0x8)])
+def test_f10_and_alt_f_reach_the_file_menu(app, keysym, state):
+    # lobster-trace: TRLC_GUI.Keyboard_Navigation
+    # Tk's standard menu keys: F10 makes File the active entry of the
+    # menu bar, Alt+F, by File's underline, also opens it. From there the
+    # arrow keys and Enter choose Open… or Reload.
+    app.root.focus_force()
+    app.search.entry.focus_force()
+    settle(app.root)
+    bar = app.root.nametowidget(app.root["menu"])
+    assert bar.entrycget(0, "label") == "File"
+    assert bar.entrycget(0, "underline") == 0
+    assert [app.file_menu.entrycget(index, "underline")
+            for index in range(app.file_menu.index("end") + 1)] == [0, 0]
+    press(app, keysym, state)
+    clone = app.root.tk.eval("set tk::Priv(window)")
+    try:
+        assert app.root.tk.call(clone, "index", "active") == 0
+        if keysym == "f":
+            menu = app.root.tk.eval("set tk::Priv(activeMenu)")
+            assert app.root.tk.call(menu, "entrycget", 0, "-label") == (
+                "Open…")
+            assert app.root.tk.call("winfo", "ismapped", menu)
+    finally:
+        app.root.tk.call("tk::MenuUnpost", "")
+        settle(app.root)
+
+
+def test_tab_reaches_the_show_error_button_and_space_presses_it(app,
+                                                                project):
+    # lobster-trace: TRLC_GUI.Keyboard_Navigation
+    # The keyboard's way to what a click on the ChecksBanner does.
+    keyboard(app, project, "parse_errors")
+    button = app.checks_banner.button
+    assert app.diagnostics.tree.tk_focusNext() is button
+    app.diagnostics.tree.focus_set()
+    settle(app.root)
+    press(app, "Tab")
+    assert app.root.focus_get() is button
+    press(app, "space")
+    tree = app.diagnostics.tree
+    [row] = tree.selection()
+    assert app.diagnostics.rows[row] is app.project.checks_skipped_by
+    assert app.root.focus_get() is tree
+
+
+def test_the_file_menu_keeps_the_current_link(app, project):
+    # lobster-trace: TRLC_GUI.Keyboard_Navigation
+    # The menu takes the focus while it is open and gives it back: the
+    # link Tab moved to stays current.
+    keyboard(app, project, "all_value_kinds")
+    app.show_record("Values.Every")
+    app.details.text.focus_set()
+    settle(app.root)
+    press(app, "Tab")
+    press(app, "Tab")
+    press(app, "F10")
+    app.root.tk.call("tk::MenuUnpost", "")
+    settle(app.root)
+    assert app.details.current_link == 1
+    assert app.root.focus_get() is app.details.text
+
+
+def test_alt_f_then_o_chooses_a_directory(app, monkeypatch):
+    # lobster-trace: TRLC_GUI.Keyboard_Navigation
+    # A function reached from the keyboard alone, through the menu.
+    chosen = []
+    monkeypatch.setattr(app, "choose_directory", lambda: chosen.append(1))
+    app.file_menu.entryconfigure(0, command=app.choose_directory)
+    app.root.focus_force()
+    app.search.entry.focus_force()
+    settle(app.root)
+    press(app, "f", 0x8)
+    menu = app.root.tk.eval("set tk::Priv(activeMenu)")
+    app.root.tk.call("event", "generate", menu, "<KeyPress>", "-keysym", "o")
+    settle(app.root)
+    app.root.tk.call("tk::MenuUnpost", "")
+    settle(app.root)
+    assert chosen == [1]

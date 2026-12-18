@@ -92,6 +92,7 @@ class RecordTree:
             self.tree.configure(displaycolumns=("type",))
         for package in project.tree():
             self._insert("", package, "package", records)
+        self._focus_first_row()
 
     def fit(self, texts, heading, most):
         """The width of a column holding texts under heading: the widest
@@ -109,6 +110,8 @@ class RecordTree:
             self.tree.selection_set(())
             return False
         self.tree.selection_set(fqn)
+        # The arrow keys go on from here, not from a row chosen before.
+        self.tree.focus(fqn)
         self.tree.see(fqn)
         return True
 
@@ -125,6 +128,15 @@ class RecordTree:
         for row in self.tree.selection():
             if "record" in self.tree.item(row, "tags"):
                 self.on_select(row)
+
+    def _focus_first_row(self):
+        """Make the first row the focus row, the one the arrow keys move
+        from. show() calls this once it has replaced every row, the focus
+        row with them: ttk ignores the arrow keys while there is none, so
+        a list the user tabs into would ignore them (Keyboard_Navigation)."""
+        rows = self.tree.get_children()
+        if rows:
+            self.tree.focus(rows[0])
 
     def _insert(self, parent, node, kind, records):
         """Insert node's row and its children; drop the row again if the
