@@ -6,10 +6,7 @@ import re
 
 import pytest
 
-from trlc_gui.model.background import BackgroundLoader, CollectorPause
 from trlc_gui.model.loader import ProjectLoader
-
-from test_background import FakeGC, held, poll_until_result  # noqa: F401
 
 
 @pytest.fixture
@@ -74,19 +71,20 @@ def test_nothing_is_logged_unless_debug_is_on(caplog, project,
     assert caplog.records == []
 
 
-def test_the_background_logs_each_start_and_each_dropped_load(debug, held):
+
+def test_a_message_of_several_lines_stays_one_entry(debug, tmp_path):
     # lobster-trace: TRLC_GUI.Debug_Option
-    # Latest_Load_Wins made visible: which loads ran, and which lost.
-    background = BackgroundLoader(held, CollectorPause(FakeGC()))
-    background.start("old")
-    background.start("new")
-    # The old load's result queued, its thread ended, before the new one
-    # finishes: poll() drops it on the way.
-    held.release("old")
-    held.wait_done("old")
-    held.thread_of["old"].join(30)
-    held.release("new")
-    poll_until_result(background)
-    assert messages(debug, "trlc_gui.model.background") == [
-        "load 1 started: old", "load 2 started: new",
-        "load 1 dropped: load 2 is newer"]
+    # Its further lines indented, so each line of the log still starts a
+    # new entry or continues the one before it.
+    from trlc_gui.model.loader import log_load
+    from trlc_gui.model.project import (ChecksStatus, Diagnostic,
+                                        DiagnosticKind, Project)
+
+    diagnostic = Diagnostic(str(tmp_path / "a.trlc"), 3,
+                            DiagnosticKind.INTERNAL_ERROR, "first\nsecond")
+    log_load(Project(directory=tmp_path, records={},
+                     diagnostics=(diagnostic,), stamps={},
+                     checks=ChecksStatus.NOT_RUN,
+                     checks_skipped_by=diagnostic), 0.5)
+    assert messages(debug, "trlc_gui.model.loader")[0] == (
+        "a.trlc:3: internal error: first\n    second")

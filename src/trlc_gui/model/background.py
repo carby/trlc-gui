@@ -17,6 +17,7 @@ import gc
 import logging
 import queue
 import threading
+import time
 import traceback
 from dataclasses import dataclass
 
@@ -136,6 +137,7 @@ class BackgroundLoader:
                 return None
             if result.generation == self.generation:
                 self.latest = result.generation
+                log.debug("load %d shown", result.generation)
                 return result
             log.debug("load %d dropped: load %d is newer", result.generation,
                       self.generation)
@@ -152,6 +154,7 @@ class BackgroundLoader:
         and collection is back on once poll() returns the result."""
         project = error = None
         entered = False
+        start = time.perf_counter()
         try:
             self.pause.enter()
             entered = True
@@ -166,4 +169,11 @@ class BackgroundLoader:
                 except BaseException as exception:
                     # A bug too; exit() has already resumed collection.
                     traceback.print_exception(exception)
+            # With the end-of-load collection, which load() doesn't time.
+            seconds = time.perf_counter() - start
+            if error is None:
+                log.debug("load %d finished in %.3f s", generation, seconds)
+            else:
+                log.debug("load %d failed after %.3f s: %s", generation,
+                          seconds, error)
             self.results.put(LoadResult(generation, project, error))

@@ -388,8 +388,9 @@ doesn't stop reading.
   its location and kind, to the real command's stderr, each line with the
   time and thread; without it, stderr stays empty (`Debug_Option`). At
   the model level, the loader logs the same for a missing directory, and
-  nothing below DEBUG; the background logs each start and each dropped
-  load.
+  nothing below DEBUG, and a message of several lines as one entry;
+  the background logs each start, end or failure with its time, each
+  dropped load and the one shown.
 - **Installability** (`Command_Line_Launch`): build the wheel, install it
   with `uv tool install` into a temporary tool directory, and run
   `trlc-gui` by name from another directory, with only that tool

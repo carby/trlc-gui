@@ -533,15 +533,21 @@ classDiagram
   loggers, at DEBUG level. They print nothing unless `cli` turns them on
   for `--debug`:
   - **`ProjectLoader.load()`** times `build()`, which does the load and
-    logs the directory and each file as discovery finds them, so they
-    show even if a later step fails. Then `log_load()` logs each record,
+    logs the directory, and each file once discovery has found them, so
+    they show even if a later step fails. Then `log_load()` logs each record,
     each diagnostic as `FILE:LINE: kind: message` with the file as the
     views show it, and a summary: the time, the counts and the checks
     status. Without DEBUG on, `log_load()` doesn't run, so a large
     project pays nothing for it.
   - **`BackgroundLoader`** logs each load's start, with its generation
-    and directory, and each result `poll()` drops, so `Latest_Load_Wins`
-    can be followed.
+    and directory; its end, with the time including the end-of-load
+    collection, which `load()` doesn't time, or its error, so the stack
+    trace on stderr can be matched to its `load-N`; each result `poll()`
+    drops; and the one it returns, as shown. So `Latest_Load_Wins` can
+    be followed, and a slow load timed from start to screen.
+  - **A message of several lines**, as an internal error's can be, has
+    its further lines indented, so each entry still starts with the
+    prefix.
 - **Each line is prefixed by `cli`** with `trlc-gui:`, the time and the
   thread, `MainThread` or `load-N`, so overlapping loads can be told
   apart.
@@ -713,6 +719,8 @@ classDiagram
         <<module>>
         +main(argv) int
         -parse_args(argv) Namespace
+        -enable_crash_trace() bool
+        -log_to_stderr()
     }
 
     class App {
@@ -899,7 +907,8 @@ classDiagram
     Python stack to stderr (`Fatal_Crash_Trace`); with no stderr file
     descriptor to write to, it can't, and the GUI starts anyway;
   - with `--debug`, `log_to_stderr()` gives the `trlc_gui` logger a
-    stderr handler and DEBUG level (`Debug_Option`). Only that logger, so
+    stderr handler and DEBUG level (`Debug_Option`), once however often
+    it's called. Only that logger, so
     another library's messages can't bury the GUI's; without `--debug`,
     nothing is configured, and the GUI's messages go nowhere;
   - starts `App` with `DIR` or the current directory (`Directory_Argument`,

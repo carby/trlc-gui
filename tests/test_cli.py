@@ -401,7 +401,7 @@ def run_and_close(tmp_path, argv):
         "def swap_in(app, project, swap_in=App.swap_in):\n"
         "    shown.append(project)\n"
         "    swap_in(app, project)\n"
-        "def mainloop(root, n=0):\n"
+        "def mainloop(root, *args):\n"
         "    while not shown:\n"
         "        root.update()\n"
         "        time.sleep(0.005)\n"
@@ -434,8 +434,11 @@ def test_debug_logs_the_load_to_stderr(tmp_path, tk_root, project):
                  + next(d.message for d in loaded.diagnostics
                         if d.line == 12)):
         assert line in body, line
-    assert re.fullmatch(r"load-1: loaded .* in \d+\.\d{3} s: .*",
-                        body[-1])
+    assert any(re.fullmatch(r"load-1: loaded .* in \d+\.\d{3} s: .*", line)
+               for line in body)
+    assert re.fullmatch(r"load-1: load 1 finished in \d+\.\d{3} s",
+                        body[-2])
+    assert body[-1] == "MainThread: load 1 shown"
 
 
 def test_without_debug_nothing_is_logged(tmp_path, tk_root, project):
@@ -469,6 +472,10 @@ def test_log_to_stderr_prints_the_guis_debug_messages_only(gui_logger,
     logging.getLogger("elsewhere").warning("not ours")
     assert re.fullmatch(r"trlc-gui: \S+ \S+ MainThread: found 2 files\n",
                         err.getvalue())
+    # A second call adds no second handler: still one line per message.
+    cli.log_to_stderr()
+    logging.getLogger("trlc_gui").debug("once")
+    assert err.getvalue().count("once") == 1
 
 
 @pytest.mark.parametrize("argv, logs", [(["--debug"], True), ([], False)])

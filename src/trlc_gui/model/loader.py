@@ -207,10 +207,10 @@ class ProjectLoader:
                            diagnostics=mh.diagnostics, stamps={},
                            checks=ChecksStatus.NOT_RUN,
                            checks_skipped_by=mh.diagnostics[0])
-        stamps = stamp_files(paths)
         log.debug("found %d files", len(paths))
         for path in paths:
             log.debug("file %s", path)
+        stamps = stamp_files(paths)
 
         sm = TrackingSourceManager(mh)
         self.register(sm, mh, paths)
@@ -387,8 +387,10 @@ def log_load(project, seconds):
         location = diagnostic.shown_file(project.directory)
         if diagnostic.line is not None:
             location += f":{diagnostic.line}"
+        # One entry per diagnostic: a message's further lines, as an
+        # internal error's can have, are indented under it.
         log.debug("%s: %s: %s", location, diagnostic.kind.value,
-                  diagnostic.message)
+                  diagnostic.message.replace("\n", "\n    "))
     log.debug("loaded %s in %.3f s: %d records, %d diagnostics,"
               " checks %s", project.directory, seconds,
               len(project.records), len(project.diagnostics),

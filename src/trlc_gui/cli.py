@@ -96,11 +96,16 @@ def enable_crash_trace():
 def log_to_stderr():
     """Debug_Option: print trlc-gui's DEBUG log messages to stderr, with
     the time and thread of each. Only trlc-gui's own loggers: other
-    libraries' messages would bury them."""
+    libraries' messages would bury them. Once: a second call, as from a
+    second main() in one process, adds no second handler."""
+    logger = logging.getLogger("trlc_gui")
+    if any(getattr(handler, "debug_log", False)
+           for handler in logger.handlers):
+        return
     handler = logging.StreamHandler(sys.stderr)
+    handler.debug_log = True
     handler.setFormatter(logging.Formatter(
         "trlc-gui: %(asctime)s %(threadName)s: %(message)s"))
-    logger = logging.getLogger("trlc_gui")
     logger.addHandler(handler)
     logger.setLevel(logging.DEBUG)
 
