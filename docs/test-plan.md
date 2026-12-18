@@ -322,7 +322,14 @@ events that must change nothing:
   while no error is named. F10 and Alt+F reach the File menu, whose
   entries all have an underlined letter, and Alt+F then O chooses a
   directory.
-- **Shortcuts:** each one in `Standard_Shortcuts`, also with Caps Lock on.
+- **Shortcuts** (`Standard_Shortcuts`): Ctrl+O, F5, Ctrl+F, Escape and
+  Ctrl+Q each with the focus in the search field, the record list, the
+  details and the diagnostics, and the letters also with Caps Lock on.
+  Ctrl+F selects the search text; Escape clears it and leaves the focus
+  where it was, changes nothing with no text, and doesn't clear it when
+  it closes the File menu. Ctrl+Q closes the window, also while a load
+  runs, whose thread is a daemon. Enter follows the current link (see
+  Keyboard).
 - **One window** (`One_Window`): after `root.update()`, the record list,
   details and diagnostics areas each have `winfo_ismapped()` true, a size
   of at least their pane minimum, and `root` as `winfo_toplevel()`; and

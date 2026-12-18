@@ -75,9 +75,11 @@ class App:
         root.title("TRLC GUI")
         root.geometry(DEFAULT_SIZE)
 
-        # Select_Directory: File › Open…, and Ctrl+O in either case, so
-        # Caps Lock doesn't stop it. Reload: File › Reload, and F5. The
-        # other shortcuts come with Standard_Shortcuts.
+        # Select_Directory: File › Open…, and Ctrl+O. Reload: File ›
+        # Reload, and F5. Standard_Shortcuts: those two, Ctrl+F, Escape and
+        # Ctrl+Q here, on the window, so they work wherever the focus is;
+        # Enter on a link is the DetailsPane's. Each letter in either case,
+        # so Caps Lock doesn't stop it.
         menubar = tk.Menu(root)
         self.file_menu = tk.Menu(menubar, tearoff=False)
         self.file_menu.add_command(label="Open…", underline=0,
@@ -87,9 +89,14 @@ class App:
                                    accelerator="F5", command=self.reload)
         menubar.add_cascade(label="File", underline=0, menu=self.file_menu)
         root.configure(menu=menubar)
-        for key in ("<Control-o>", "<Control-O>"):
-            root.bind(key, lambda event: self.choose_directory())
+        # By name: the search bar is built further down.
+        for letter, action in (("o", self.choose_directory),
+                               ("f", lambda: self.search.focus()),
+                               ("q", self.quit)):
+            for key in (f"<Control-{letter}>", f"<Control-{letter.upper()}>"):
+                root.bind(key, lambda event, action=action: action())
         root.bind("<F5>", lambda event: self.reload())
+        root.bind("<Escape>", self.on_escape)
 
         # Top and bottom first, so a shrinking window takes its space
         # from the panes, which clamp_panes() then keeps usable.
@@ -357,6 +364,24 @@ class App:
                                 project.directory)
         if fqn is not None:
             self.show_record(fqn)
+
+    def quit(self):
+        """End the main loop and close the window (Ctrl+Q, as closing it
+        does). A load or a scan still running is on a daemon thread, which
+        ends with the process (Standard_Shortcuts)."""
+        self.root.destroy()
+
+    def on_escape(self, event):
+        """Escape clears the search, wherever the focus is in the window
+        (Standard_Shortcuts); with no search text it changes nothing. Not
+        when it closes a menu: the menu's own Escape does that, and the
+        window's binding sees the same key."""
+        # By name: tkinter can't name a menu's clone, so event.widget is
+        # then only its path.
+        widget_class = self.root.tk.call("winfo", "class", str(event.widget))
+        if widget_class == "Menu" or not self.search.text():
+            return
+        self.search.clear()
 
     def show_checks_cause(self):
         """Select the error the ChecksBanner names in the diagnostics,

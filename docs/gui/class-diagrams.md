@@ -723,6 +723,7 @@ classDiagram
         +load(directory)
         +reload()
         +choose_directory()
+        +quit()
         -poll_files()
         -poll_load()
         -swap_in(project)
@@ -731,6 +732,7 @@ classDiagram
         -on_follow(fqn)
         -on_diagnostic_selected(diagnostic)
         -on_search(text)
+        -on_escape(event)
     }
 
     class RecordTree {
@@ -1119,8 +1121,9 @@ classDiagram
 - **`SearchBar`** is a labelled `ttk.Entry` at the top of `search_area`,
   first in the tab order. A trace on its `StringVar` calls
   `on_change(text)` on every change, typed, pasted or from `set_text()`,
-  so the list follows each keystroke. Ctrl+F and Escape come with
-  `Standard_Shortcuts`.
+  so the list follows each keystroke. `App` binds Ctrl+F to `focus()`,
+  which also selects the text, so typing replaces it, and Escape to
+  `clear()` (`Standard_Shortcuts`).
 - **`Project.search(text)`** casefolds the text and each piece of the
   record: its full name, which holds the short one and finds a name pasted
   from a reference or a whole package, and its field values piece by piece, as a reference's
@@ -1164,11 +1167,24 @@ classDiagram
 
 **Shortcuts and errors**
 - **`App` binds the shortcuts on `root`** (`Standard_Shortcuts`): `<F5>`,
-  `<Control-o>`, `<Control-f>`, `<Escape>` and `<Control-q>`. Ctrl+O comes
-  with `Select_Directory`, F5 with `Reload`, the rest with
-  `Standard_Shortcuts`. The letter
-  shortcuts are also bound in upper case (`<Control-O>`, `<Control-F>`,
-  `<Control-Q>`), so they work with Caps Lock on.
+  `<Control-o>`, `<Control-f>`, `<Escape>` and `<Control-q>`, so they work
+  wherever the focus is in the window, as no widget's own binding for
+  those keys returns `"break"`. Ctrl+O comes with `Select_Directory`, F5
+  with `Reload`, the rest with `Standard_Shortcuts`. The letter shortcuts
+  are also bound in upper case (`<Control-O>`, `<Control-F>`,
+  `<Control-Q>`), so they work with Caps Lock on. Enter is the
+  `DetailsPane`'s, bound on its Text, since it follows the current link
+  there and means nothing elsewhere.
+  - **`App.on_escape()`** clears the search, and the focus stays where it
+    was. With no search text it changes nothing, so the list isn't
+    rebuilt. It ignores an Escape whose widget is a menu: Escape closes
+    a posted menu with the menu's own binding, and the window's binding
+    sees the same key, as the menu is the window's child. The widget's
+    class is read by name, as tkinter can't name a menu's clone. The
+    `StaleBanner` has no close button and Escape doesn't dismiss it.
+  - **`App.quit()`**, Ctrl+Q, destroys `root`, which ends the main loop,
+    as closing the window does (activity diagram 1). A load or a scan
+    still running is on a daemon thread, which ends with the process.
 - **No exception hook is installed.** By default, Tkinter's
   `report_callback_exception` prints the stack trace to stderr and keeps the
   event loop running. That is exactly `Errors_To_Stderr`, so `App` doesn't
