@@ -80,7 +80,7 @@ class App:
         # Ctrl+Q here, on the window, so they work wherever the focus is;
         # Enter on a link is the DetailsPane's. Each letter in either case,
         # so Caps Lock doesn't stop it.
-        menubar = tk.Menu(root)
+        menubar = tk.Menu(root, tearoff=False)
         self.file_menu = tk.Menu(menubar, tearoff=False)
         self.file_menu.add_command(label="Open…", underline=0,
                                    accelerator="Ctrl+O",

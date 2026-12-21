@@ -4,9 +4,8 @@ a large project loads, the Tk main thread keeps handling events within
 
 Measured until the loaded project starts being shown. Showing it,
 swap_in(), runs on the main thread and fills the record list in one go:
-for 5,000 records that took 40 to 50 ms on the machine this was written
-on, and about 110 ms under coverage, so it is printed, not held to the
-limit. The times are printed past pytest's capture, so every run shows
+for 5,000 records that took 40 to 120 ms on the machines it has run on,
+so it is printed, not held to the limit. The times are printed past pytest's capture, so every run shows
 them (the performance row of test plan 4.6).
 
 The first load is followed by at least one reload, the common case once
@@ -18,9 +17,13 @@ collection is part of the load, so it is held to the limit.
 The test machine's own load adds to every gap: on a busy WSLg host the
 same code measured 47 to 218 ms. So the test loads up to ATTEMPTS times
 and passes once one load keeps every gap under the limit; a window that
-is truly slow fails them all. Under coverage a load takes 10 s on a
-quiet machine and was seen to take 25 s on a busy one, hence
-LOAD_TIMEOUT.
+is truly slow fails them all.
+
+scripts/check runs this test on its own, without coverage.py: under it a
+load took 10 to 25 s instead of about 3, and the gaps sat at the limit
+(93 to 147 ms on plain Debian 13), so the test measured the tracer, not
+the window. LOAD_TIMEOUT still leaves room for a load under coverage, for
+a run by hand.
 """
 
 import time

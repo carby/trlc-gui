@@ -86,9 +86,18 @@ roadmap_check() {
 # The full suite, UI tests included, never skipped (Test_Every_Master_Commit).
 # Always under Xvfb, even where there is a display: on the developer's own
 # desktop, their clicks and typing take the focus from the test windows and
-# fail tests that check it. It runs under coverage.py, for the coverage step.
+# fail tests that check it. It runs under coverage.py, for the coverage step,
+# except the responsiveness test: coverage.py slows a load about sixfold,
+# so under it that test measured the tracer, not the window, and its gaps
+# sat at the 100 ms limit. It runs on its own, after the rest, without
+# coverage. Both runs always run; either failing fails the step.
+TIMING_TEST=tests/ui/test_responsiveness.py
 tests() {
-    xvfb-run -a uv run --locked coverage run -m pytest
+    ok=0
+    xvfb-run -a uv run --locked coverage run -m pytest \
+        --ignore="$TIMING_TEST" || ok=1
+    xvfb-run -a uv run --locked pytest "$TIMING_TEST" || ok=1
+    return $ok
 }
 
 step requirements uv run --locked trlc requirements
