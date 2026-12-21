@@ -639,7 +639,11 @@ Each CI run checks one exact commit, and runs:
 3. `uv run pytest`, the full suite, under `xvfb-run`, so no UI or system
    test is skipped and none shares the developer's desktop.
 4. `coverage report`, which fails the run below 98% branch coverage of
-   `trlc_gui` (`Code_Coverage`). Step 3 runs pytest under `coverage run`.
+   `trlc_gui` (`Code_Coverage`). Step 3 runs pytest under `coverage run`,
+   except the responsiveness test (section 4.6), which it runs on its own
+   afterwards without coverage: coverage.py slows a load about sixfold,
+   and under it the 100 ms limit measured the tracer rather than the
+   window.
 5. The LOBSTER report, which fails the run for a requirement with no test,
    no `verified_without_test` justification and no open roadmap item, and
    for a test that traces to no requirement (`Requirements_Traceability`).
