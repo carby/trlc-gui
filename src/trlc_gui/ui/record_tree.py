@@ -83,7 +83,7 @@ class RecordTree:
         types = [record.type_name for record in project.records.values()]
         # Before the widths: then Tk gives the names what the other columns
         # leave. After them, it would take any gap or overflow as meant,
-        # and keep it when the window is resized too.
+        # and resizing the window would not reliably undo it.
         self.tree.configure(displaycolumns=("type", "problems") if texts
                             else ("type",))
         # Measured now, in the fonts the theme gives the rows and the
