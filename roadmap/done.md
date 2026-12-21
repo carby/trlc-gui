@@ -14,9 +14,10 @@ append-only. See [`README.md`](README.md).
 
 - **Minimal release: every Must requirement implemented and tested** — 2026-12-16: 26 shipped, 1 declined
 
-### 2026-12 (53)
+### 2026-12 (54)
 
 - **shipped** [Implement and test Clear_Details_On_Group](archive/clear-details-on-group.md) — closed 2026-12-22 as `branch clear-details-on-group`
+- **shipped** [Fix the gap right of the record list's columns](archive/record-list-column-gap.md) — closed 2026-12-22 as `branch record-list-column-gap`
 - **shipped** [Pass the test suite on plain Linux](archive/supported-platforms-plain-linux.md) — closed 2026-12-21 as `supported-platforms-plain-linux`
 - **shipped** [Write README.md (Getting_Started_Guide, Developer_Guide)](archive/readme.md) — closed 2026-12-19 as `branch readme`
 - **shipped** [Implement and test Debug_Option](archive/debug-option.md) — closed 2026-12-18 as `branch debug-option`

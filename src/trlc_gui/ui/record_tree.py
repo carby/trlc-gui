@@ -81,6 +81,11 @@ class RecordTree:
                          for fqn, record in project.records.items()}
         texts = [text for text in self.problems.values() if text]
         types = [record.type_name for record in project.records.values()]
+        # Before the widths: then Tk gives the names what the other columns
+        # leave. After them, it would take any gap or overflow as meant,
+        # and keep it when the window is resized too.
+        self.tree.configure(displaycolumns=("type", "problems") if texts
+                            else ("type",))
         # Measured now, in the fonts the theme gives the rows and the
         # headings: a later change of font is picked up by the next show().
         self.tree.column("type", width=self.fit(types, "Type",
@@ -88,9 +93,6 @@ class RecordTree:
         if texts:
             self.tree.column("problems", width=self.fit(
                 texts, "Problems", PROBLEMS_MAX_WIDTH))
-            self.tree.configure(displaycolumns=("type", "problems"))
-        else:
-            self.tree.configure(displaycolumns=("type",))
         for package in project.tree():
             self._insert("", package, "package", records)
         self._focus_first_row()

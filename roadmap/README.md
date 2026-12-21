@@ -41,7 +41,6 @@ work is done. **Close it in the same branch as the code**, so it moves to
 ```mermaid
 flowchart LR
   subgraph b_now ["Now"]
-    i_record_list_column_gap["2 · Fix the gap right of the record list's…"]
     i_smooth_fonts["3 · Implement and test Smooth_Fonts"]
     i_zoom_text["4 · Implement and test Zoom_Text"]
     i_process_package["5 · Give process.trlc its own package"]
@@ -55,14 +54,13 @@ flowchart LR
   b_now ~~~ b_later
   i_smooth_fonts --> i_zoom_text
   classDef ready stroke-width: 3px
-  class i_record_list_column_gap,i_smooth_fonts,i_process_package,i_details_title_space ready
+  class i_smooth_fonts,i_process_package,i_details_title_space ready
   classDef later stroke-dasharray: 5 5
   class i_python_3_15,i_installable_with_default_python,i_packaging_requirements later
 ```
 
-### Now (5)
+### Now (4)
 
-2. [Fix the gap right of the record list's columns](items/record-list-column-gap.md) — filed 2026-12-21<br>  **Gate:** a UI test, seen to fail before the fix, checks that after a load and after the window grows the record list's columns fill its width; it passes in CI
 3. [Implement and test Smooth_Fonts](items/smooth-fonts.md) — filed 2026-12-21<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Smooth_Fonts` passes in CI; the text is seen to be smooth and in fc-match sans-serif's font on plain Linux under X11 and under WSLg, recorded in the closing note; Python_With_Tk, Local_Build_And_Install, README.md and their tests agree with the chosen route
 4. [Implement and test Zoom_Text](items/zoom-text.md) — filed 2026-12-21<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Zoom_Text` passes in CI<br>  **Depends on:** [Implement and test Smooth_Fonts](items/smooth-fonts.md)
 5. [Give process.trlc its own package](items/process-package.md) — filed 2026-12-21<br>  **Gate:** requirements/process.trlc declares its own package, trlc reports no issues, every trace tag and lobster/trlc.yaml use the new names, and scripts/check passes

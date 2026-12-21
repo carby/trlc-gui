@@ -1873,8 +1873,9 @@ def test_the_names_keep_room_at_the_first_window_size(tk_root):
     tree = app.record_tree.tree
     assert tree.column("type", "width") == TYPE_MAX_WIDTH
     assert tree.column("problems", "width") == PROBLEMS_MAX_WIDTH
-    names = tree.winfo_width() - TYPE_MAX_WIDTH - PROBLEMS_MAX_WIDTH
-    assert names > NAME_MIN_WIDTH
+    assert tree.column("#0", "width") > NAME_MIN_WIDTH
+    # Every column is within the list, none running off its right edge.
+    assert tree.xview() == (0.0, 1.0)
 
 
 def press(app, keysym, state=0):
