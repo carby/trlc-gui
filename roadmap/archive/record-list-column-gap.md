@@ -1,10 +1,11 @@
 +++
 id = "record-list-column-gap"
 title = "Fix the gap right of the record list's columns"
-bucket = "now"
-rank = 2
 filed = 2026-12-21
 gate = "a UI test, seen to fail before the fix, checks that after a load and after the window grows the record list's columns fill its width; it passes in CI"
+closed = 2026-12-22
+outcome = "shipped"
+shipped_as = "branch record-list-column-gap"
 
 [refs]
 files = ["src/trlc_gui/ui/record_tree.py"]
@@ -29,3 +30,7 @@ The gap opens when `show()` narrows the Type column to fit its texts: the `#0` c
 A likely fix: after `show()` sets the column widths, give `#0` what the others leave of the Treeview's width. The test can trace `Record_List`, and also needs the narrow-list case: `NAME_MIN_WIDTH` and the capped Type and Problems columns must still hold.
 
 Done when the fix is merged and that test passes in CI.
+
+**2026-12-22: shipped in branch record-list-column-gap.** The likely cause above was wrong: ttk does share out the width again after a column's width is set. But configuring displaycolumns records the difference between the columns and the list as space to keep (RecomputeSlack in Tk's ttkTreeview.c), and show() did that after setting the widths. It now does it before them, and Tk fills the list by itself, so the name column's width isn't computed here. The same order caused a second symptom, not seen when this was filed: for a project with a Problems column the columns came out wider than the list, and that column ran off its right edge. Left as it was: a project shown before the window is first mapped, in a list narrower than its columns, keeps the names too wide until the next resize; not seen at the window's default size.
+
+**2026-12-22: correction.** The case left as it was doesn't end at the next resize: the names stay too wide until the list has been wide enough for all its columns, or is rebuilt by a load or a search. Found in the review of the branch.

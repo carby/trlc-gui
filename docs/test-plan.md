@@ -244,7 +244,10 @@ events that must change nothing:
   width while the search filters. Long texts are capped, and the Type
   column fits its types. Every installed theme's padding fits in
   `CELL_PADDING`. At `DEFAULT_SIZE`, with the longest texts in both
-  columns, the names keep more than `NAME_MIN_WIDTH`.
+  columns, the names keep more than `NAME_MIN_WIDTH`. The columns fill
+  the list, no more and no less, after a load, for the next project and
+  as the window is resized; in a list too narrow for them the names keep
+  `NAME_MIN_WIDTH`, and growing it fills it again.
 - **Counts per kind** (`project`): every kind is an error or a warning,
   never both, so none goes uncounted; `_counts` isn't a field.
 - **Search:** typing filters the list, and erasing shows it all. The

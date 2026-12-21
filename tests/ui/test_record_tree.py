@@ -321,3 +321,75 @@ def test_every_theme_fits_the_columns_within_the_allowance(tk_root, project):
             2 * tk_root.winfo_fpixels(padding)
         assert needed <= width(view, "problems"), theme
 
+
+def mapped(tk_root):
+    """A RecordTree on screen and still empty, as the App's is when a load
+    ends. A list loaded before it is mapped lays out its columns another
+    way, so shown() would not do here."""
+    view = RecordTree(tk_root, on_select=lambda fqn: None)
+    view.frame.pack(fill="both", expand=True)
+    tk_root.geometry("475x400")
+    tk_root.update()
+    return view
+
+
+def gap(view):
+    """The width of the list that no column takes, negative when the
+    columns are wider than the list."""
+    columns = ("#0",) + tuple(view.tree["displaycolumns"])
+    return view.tree.winfo_width() - sum(width(view, name)
+                                         for name in columns)
+
+
+def border(view):
+    """The gap of an empty list: its border, which differs by theme."""
+    edges = gap(view)
+    assert 0 <= edges < 10
+    return edges
+
+
+def test_the_columns_fill_the_list_however_wide_it_is(tk_root, project):
+    # lobster-trace: TRLC_GUI.Record_List
+    view = mapped(tk_root)
+    expected = border(view)
+    view.show(ProjectLoader().load(project("sections")))
+    tk_root.update()
+    assert gap(view) == expected
+    for size in ("800x400", "400x400"):
+        tk_root.geometry(size)
+        tk_root.update()
+        assert gap(view) == expected, size
+
+
+def test_the_columns_fit_the_list_for_the_next_project(tk_root, project):
+    # lobster-trace: TRLC_GUI.Record_List
+    # lobster-trace: TRLC_GUI.Diagnostic_Counts_In_List
+    # The Problems column comes and goes, and the names make room for it.
+    view = mapped(tk_root)
+    expected = border(view)
+    clean = ProjectLoader().load(project("sections"))
+    problems = ProjectLoader().load(project("check_results"))
+    for loaded in (clean, problems, clean):
+        view.show(loaded)
+        tk_root.update()
+        assert gap(view) == expected
+        assert view.tree.xview() == (0.0, 1.0)
+        assert width(view, "#0") > NAME_MIN_WIDTH
+
+
+def test_a_list_too_narrow_for_its_columns_crops_the_last(tk_root, project):
+    # lobster-trace: TRLC_GUI.Record_List
+    # lobster-trace: TRLC_GUI.Diagnostic_Counts_In_List
+    # The names keep their least width, and the columns fill the list again
+    # once it has room.
+    view = mapped(tk_root)
+    expected = border(view)
+    view.show(ProjectLoader().load(project("check_results")))
+    tk_root.update()
+    tk_root.geometry("150x400")
+    tk_root.update()
+    assert width(view, "#0") == NAME_MIN_WIDTH
+    assert gap(view) < 0
+    tk_root.geometry("475x400")
+    tk_root.update()
+    assert gap(view) == expected
