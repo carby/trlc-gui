@@ -1,0 +1,125 @@
+# Working on a roadmap item
+
+How an item in [`roadmap/items/`](../../roadmap/items/) goes from the queue
+to master. It's written for a lead agent, the session the user talks to,
+which hands reviews and implementation to other agents.
+
+Three things are produced in turn: the architecture change, the plan, and
+the diff. Each is reviewed by another agent, then approved by the user,
+before the next one starts.
+
+```mermaid
+flowchart TD
+    start((" ")):::initial --> req("1. read the item and<br/>its requirement")
+    req --> arch("2. change the architecture<br/>in docs/")
+    arch --> archrev("architect agent<br/>reviews the diff")
+    archrev --> ok1{"user approves the<br/>architecture?"}
+    ok1 -->|"[no]"| arch
+    ok1 -->|"[yes]"| plan("3. plan implementation<br/>and verification")
+    plan --> planrev("agents that suit the change<br/>review the plan")
+    planrev --> ok2{"user approves<br/>the plan?"}
+    ok2 -->|"[no]"| plan
+    ok2 -->|"[yes]"| impl("4. cheaper agents implement it,<br/>in parallel where they can")
+    impl --> diffrev("5. another agent<br/>reviews the diff")
+    diffrev --> ok3{"user approves<br/>the diff?"}
+    ok3 -->|"[no]"| impl
+    ok3 -->|"[yes]"| gate("6. a cheaper agent runs<br/>scripts/merge")
+    gate --> passed{"gate passed?"}
+    passed -->|"[no]"| impl
+    passed -->|"[yes]"| done(((" "))):::final
+
+    classDef initial fill:#000,stroke:#000
+    classDef final fill:#000,stroke:#000
+```
+
+## 1. Read the requirement
+
+Read the item, then the requirement it names in
+[`requirements/`](../../requirements/), with its rationale and the
+requirements it is derived from. Work on a new branch.
+
+Some items, such as bugs, have no requirement of their own. Work from the
+design or the requirement that the item says is broken. If the requirement
+itself is unclear or needs to change, ask the user before going on.
+
+## 2. Change the architecture
+
+Read the diagrams the item touches, in [`docs/gui/`](../gui/) for the
+application or in this directory for the development process. Change them to
+show the design after the item is done. No code yet.
+
+1. An **architect** agent reviews the diff of `docs/` against the
+   requirement and the rest of the design.
+2. The **user** approves it.
+
+If the item needs no architecture change, say so and why in the plan, so
+that the plan's reviewers and the user can disagree.
+
+## 3. Plan the implementation and verification
+
+The plan says:
+
+- **Implementation**: which modules change and how, split into tasks. Name
+  the files each task owns, and which tasks can run in parallel.
+- **Verification**: the tests to write, following the
+  [test plan](../test-plan.md): the level (section 2), the design technique
+  (section 3), the conditions to add to section 4, and the requirement's row
+  in section 5. Include any manual check.
+- **Done**: how the item's `gate` will be met.
+
+Implementers start without the conversation, so the plan has to be enough
+on its own.
+
+1. One or more agents **that suit the change** review the plan:
+
+   | The change is about | Reviewer |
+   |---|---|
+   | Module boundaries, threads, data flow, use of trlc | Architect |
+   | Hooks, `scripts/`, packaging, installation | DevOps |
+   | Widgets, layout, Tk behaviour | Front-end |
+   | What the user sees, wording, keyboard use | UX |
+   | Mostly tests, or hard to verify | Test |
+
+   Use several when the change crosses areas, and another role when none of
+   these fits.
+2. The **user** approves it.
+
+## 4. Implement
+
+Hand the approved plan to agents on a cheaper model than the lead's. Run
+several in parallel when their tasks don't touch the same files, each in its
+own git worktree, and bring their work together on the item's branch.
+
+- An implementer that finds the plan or the architecture wrong stops and
+  reports it. The lead takes a changed design back to step 2, and a changed
+  plan back to step 3.
+- Each commit has to pass `scripts/check` on its own, since the merge gate
+  runs it on every one.
+- The lead closes the roadmap item on the same branch, and runs
+  `scripts/check` before the review.
+
+## 5. Review the diff
+
+1. An agent **that didn't write the code** reviews the whole branch against
+   the requirement, the architecture and the plan. Choose it as in step 3.
+2. The **user** approves it.
+
+## 6. Merge
+
+An agent on a cheaper model runs `scripts/merge <branch>` from a clean
+checkout of master, and reports the result. It doesn't fix failures or work
+around the gate: a failure or a rebase conflict goes back to the lead. If
+fixing it changes the diff, the new diff goes through step 5 again.
+
+## Reviews and approvals
+
+- **Reviewers start fresh.** Give them the requirement, the diff or the plan,
+  and what to look for, not the lead's own opinion of it. They report
+  findings and change nothing.
+- **The lead handles the findings before asking the user**, and has a large
+  rework reviewed again.
+- **The user is curious, not only a gatekeeper.** When asking for approval,
+  explain what changes and why, what the reviewer found, what was done about
+  it, and anything still disputed.
+- **Only the user approves.** A reviewer's approval doesn't replace it, and
+  approval of one step doesn't cover the next. Wait for the answer.
