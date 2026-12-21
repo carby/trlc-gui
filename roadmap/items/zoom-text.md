@@ -2,7 +2,7 @@
 id = "zoom-text"
 title = "Implement and test Zoom_Text"
 bucket = "now"
-rank = 2
+rank = 4
 filed = 2026-12-21
 gate = "a test tagged `# lobster-trace: TRLC_GUI.Zoom_Text` passes in CI"
 depends_on = ["smooth-fonts"]

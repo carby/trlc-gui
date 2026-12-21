@@ -495,6 +495,7 @@ Inspection (I), Analysis (A) and Demonstration (D, a manual check).
 | `Responsive_While_Loading` | T | Non-functional |
 | `Latest_Load_Wins` | T | Unit |
 | `Record_List`, `Record_Details`, `Search` | T | Unit (`project`), UI |
+| `Clear_Details_On_Group` | T | UI |
 | `One_Window` | T, D | UI, manual |
 | `Follow_References`, `Unresolved_References` | T | Integration, UI |
 | `Show_Diagnostics`, `Diagnostic_Counts_In_List`, `Unattached_Diagnostics` | T | Integration, UI |

@@ -2,7 +2,7 @@
 id = "smooth-fonts"
 title = "Implement and test Smooth_Fonts"
 bucket = "now"
-rank = 1
+rank = 3
 filed = 2026-12-21
 gate = "a test tagged `# lobster-trace: TRLC_GUI.Smooth_Fonts` passes in CI; the text is seen to be smooth and in fc-match sans-serif's font on plain Linux under X11 and under WSLg, recorded in the closing note; Python_With_Tk, Local_Build_And_Install, README.md and their tests agree with the chosen route"
 
