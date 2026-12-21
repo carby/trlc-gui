@@ -244,3 +244,5 @@ Where things are:
   `roadmap/items/`, and the decisions in `roadmap/decisions.md`.
 - **Architecture**: `docs/gui/` for the application, `docs/process/` for
   the development process, both as diagrams.
+- **Working on a roadmap item**: `docs/process/roadmap-item-workflow.md`,
+  the steps, reviews and approvals from requirement to merge.
