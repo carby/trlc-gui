@@ -356,8 +356,7 @@ class App:
         # don't flicker. Before search.clear(): its on_search() selects
         # current again, and a record of that name in another directory
         # isn't it.
-        self.current = None
-        self.details.clear()
+        self.clear_record()
         if another:
             # After project is set, so the on_search("") this fires lists
             # the new project rather than the old one once more. A reload
@@ -391,7 +390,13 @@ class App:
         self.diagnostics.select(self.project.checks_skipped_by)
 
     def on_record_selected(self, fqn):
-        self.show_record(fqn)
+        """Show the record whose row the user selected. fqn is None for a
+        package or section row, which clears the details
+        (Clear_Details_On_Group)."""
+        if fqn is None:
+            self.clear_record()
+        else:
+            self.show_record(fqn)
 
     def on_search(self, text):
         """List only the records that match text (Search).
@@ -450,8 +455,7 @@ class App:
             return
         if fqn not in self.project.records:
             # Its row is gone with it: the list shows only this project.
-            self.details.clear()
-            self.current = None
+            self.clear_record()
             return
         # Fires <<TreeviewSelect>>, which calls this again: the check
         # above ends that call, as fqn is current by then and selected.
@@ -462,6 +466,13 @@ class App:
             self.details.show(self.project.records[fqn],
                               self.project.directory)
             self.current = fqn
+
+    def clear_record(self):
+        """Show no record from now on: for a selected group row
+        (Clear_Details_On_Group), at the start of swap_in(), and for a
+        record that is gone."""
+        self.current = None
+        self.details.clear()
 
 
 def clamp(paned, size, first, second):
