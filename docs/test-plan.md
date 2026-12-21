@@ -437,6 +437,7 @@ doesn't stop reading.
 | Responsiveness (`Responsive_While_Loading`) | During that load, measure the longest gap between Tk timer ticks on the main thread, every 10 ms, until the project starts being shown. It must stay under 100 ms. The first load is followed by at least one reload of the same directory, and up to three loads in all; one under the limit passes, since the test machine's own load adds to every gap, and a window that is truly slow fails all three. The collection at the end of each load counts. A fast first load passes on its own, so this test doesn't guard the reload's gain: the `CollectorPause` unit tests do. The longest gap in the second after showing is printed too, not held to the limit, for a full collection the pause may leave to later. Showing it, `swap_in()` filling the list on the main thread, is printed with the load time, not held to the limit. |
 | Robustness (`Read_Only`) | Every integration test project is checksummed before and after the test, including mtimes. Nothing may change. |
 | Usability (`Keyboard_Navigation`) | Manual checklist: do every use case with the keyboard only. |
+| Usability (`Smooth_Fonts`, `Zoom_Text`) | Manual checklist: the text is smooth and in the desktop's font, on X11 and under WSLg, at every zoom step. |
 | Installability | The system test above. |
 
 ### 4.7 Manual checklist
@@ -471,6 +472,12 @@ Run before a release, on a real display:
 5. Look at the window at small and large sizes, and in a dark theme: the
    record list, the details and the diagnostics are all readable together
    (`One_Window`).
+6. Compare the window's text with gitk's, or another application's that
+   uses fontconfig, on X11 and under WSLg: it is anti-aliased and in the
+   same font (`Smooth_Fonts`). Press Ctrl+Plus and Ctrl+Minus, with the
+   main keys and the keypad, to the largest and smallest sizes, then
+   Ctrl+0: every pane grows and shrinks together, stays readable, and
+   the default size comes back (`Zoom_Text`).
 
 ## 5. Requirements traceability
 
@@ -497,10 +504,12 @@ Inspection (I), Analysis (A) and Demonstration (D, a manual check).
 | `Debug_Option`, `Command_Line_Options` | T | System |
 | `Keyboard_Navigation` | T, D | UI, manual |
 | `Standard_Shortcuts` | T | UI |
+| `Smooth_Fonts` | T, D | System (Tk reports the Xft font system, and the default font is `fc-match sans-serif`'s family), manual on X11 and under WSLg |
+| `Zoom_Text` | T, D | UI, manual |
 | `Read_Only` | T, A | Non-functional, static (no write-mode `open`) |
 | `Use_TRLC_API`, `Tkinter_GUI` | A | Static (import rules) |
 | `Minimal_Dependencies` | T, A | Static: the wheel's `Requires-Dist` is only `trlc` |
-| `Python_Project`, `Python_With_Tk` | I, T | Review of `pyproject.toml` and `.python-version`. Static tests repeat what a machine can check: the 3.11 pin, `uv.lock` and the `uv_build` backend, `python-preference = "only-managed"`, and that the tests themselves run on one of uv's own Pythons, which has Tkinter |
+| `Python_Project`, `Python_With_Tk` | I, T | Review of `pyproject.toml` and `.python-version`. Static tests repeat what a machine can check: the 3.11 pin, `uv.lock` and the `uv_build` backend, `python-preference = "only-managed"`, and that the tests themselves run on one of uv's own Pythons, which has Tkinter. *Being revised* (roadmap item `smooth-fonts`): `Python_With_Tk` now asks for a Tk with Xft, which no uv Python has, so these tests change with that item |
 | `Supported_Platforms` | T, I | All automated tests run on Linux and under WSL |
 | `Command_Line_Launch` | T | System (installability) |
 | `Local_Build_And_Install` | T | System (section 4.5, install from a clone): `uv build` of a clone gives a wheel and an sdist with every module; `uv tool install --managed-python --python 3.11 <clone>` (no `uv.lock` constraints, so it needs the network) gives a `trlc-gui` that runs by name, on a uv-managed Python 3.11 whose Tcl/Tk is uv's too, with trlc within `pyproject.toml`'s range; after each of two `git pull`s, `uv tool upgrade --reinstall trlc-gui` installs the change; `uv tool uninstall trlc-gui` removes it |
