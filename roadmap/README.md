@@ -48,9 +48,8 @@ work is done. **Close it in the same branch as the code**, so it moves to
 
 *Empty.*
 
-### Later (4)
+### Later (3)
 
-1. [Pass the test suite on plain Linux](items/supported-platforms-plain-linux.md) — filed 2026-12-14<br>  **Blocked on:** a plain Linux machine, or a hosted CI, to run the suite on<br>  **Depends on:** [Implement and verify Continuous_Integration](archive/continuous-integration.md) (shipped)
 2. [Implement and test Supports_Python_3_15](items/python-3-15.md) — filed 2026-12-15<br>  **Blocked on:** trlc installing on CPython 3.15: trlc 4.0.0 declares requires-python <3.15 and pins PyVCG[api]==1.0.12, which pins cvc5==1.3.4, which has no cp315 wheels
 3. [Installable with uv's default Python](items/installable-with-default-python.md) — filed 2026-12-15<br>  **Blocked on:** cvc5 wheels for free-threaded CPython: no cvc5 release has one, and trlc pins cvc5 1.3.4 through PyVCG
 4. [Write requirements for packaging, installation, CI deployment and getting started](items/packaging-requirements.md) — filed 2026-12-15<br>  **Blocked on:** the repository being published on GitHub: PyPI is chosen (decisions.md, 2026-12-18), and publishing needs the public repository, a hosted CI to publish from, and a license

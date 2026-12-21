@@ -14,8 +14,9 @@ append-only. See [`README.md`](README.md).
 
 - **Minimal release: every Must requirement implemented and tested** — 2026-12-16: 26 shipped, 1 declined
 
-### 2026-12 (51)
+### 2026-12 (52)
 
+- **shipped** [Pass the test suite on plain Linux](archive/supported-platforms-plain-linux.md) — closed 2026-12-21 as `supported-platforms-plain-linux`
 - **shipped** [Write README.md (Getting_Started_Guide, Developer_Guide)](archive/readme.md) — closed 2026-12-19 as `branch readme`
 - **shipped** [Implement and test Debug_Option](archive/debug-option.md) — closed 2026-12-18 as `branch debug-option`
 - **shipped** [Implement and test Fatal_Crash_Trace](archive/fatal-crash-trace.md) — closed 2026-12-18 as `branch fatal-crash-trace`
@@ -63,7 +64,7 @@ append-only. See [`README.md`](README.md).
 - **shipped** [Implement and test Python_Project](archive/python-project.md) — closed 2026-12-14 as `branch python-project` — for Minimal release: every Must requirement implemented and tested (2026-12-16) — changed from the plan
 - **shipped** [Implement and test Read_Only](archive/read-only.md) — closed 2026-12-14 as `branch read-only` — for Minimal release: every Must requirement implemented and tested (2026-12-16) — as planned
 - **shipped** [Implement and verify Run_CI_Locally](archive/run-ci-locally.md) — closed 2026-12-14 as `branch run-ci-locally` — for Minimal release: every Must requirement implemented and tested (2026-12-16)
-- **shipped** [Implement and test Supported_Platforms](archive/supported-platforms.md) — closed 2026-12-14 as `branch supported-platforms` — for Minimal release: every Must requirement implemented and tested (2026-12-16) — changed from the plan — the rest in [Pass the test suite on plain Linux](items/supported-platforms-plain-linux.md)
+- **shipped** [Implement and test Supported_Platforms](archive/supported-platforms.md) — closed 2026-12-14 as `branch supported-platforms` — for Minimal release: every Must requirement implemented and tested (2026-12-16) — changed from the plan — the rest in [Pass the test suite on plain Linux](archive/supported-platforms-plain-linux.md)
 - **shipped** [Implement and verify Test_Every_Master_Commit](archive/test-every-master-commit.md) — closed 2026-12-14 as `branch test-every-master-commit` — for Minimal release: every Must requirement implemented and tested (2026-12-16)
 - **shipped** [Implement and test Unreadable_Files](archive/unreadable-files.md) — closed 2026-12-14 as `branch unreadable-files` — for Minimal release: every Must requirement implemented and tested (2026-12-16) — as planned
 - **shipped** [Implement and test Use_TRLC_API](archive/use-trlc-api.md) — closed 2026-12-14 as `branch use-trlc-api` — for Minimal release: every Must requirement implemented and tested (2026-12-16) — as planned
