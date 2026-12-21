@@ -104,6 +104,14 @@ section "Showing requirements" {
     derived_from = [Record_List]
   }
 
+  Requirement Clear_Details_On_Group {
+    description = "When the user selects a package or section row in the record list, the application shall clear the record details."
+    kind        = Kind.Functional
+    priority    = Priority.Should
+    rationale   = "The details pane shows the selected record. If it keeps showing the record selected before, next to a highlighted section, it looks as if that record belonged to the section. Seen on 2026-12-21: the section Keyboard use selected and TRLC_GUI.Smooth_Fonts, from the section Text, still shown."
+    derived_from = [Record_List, Record_Details]
+  }
+
   Requirement One_Window {
     description = "The application shall show the record list, the selected record's details and the diagnostics in one main window, so that all three are visible at the same time at every window size the application allows."
     kind        = Kind.Functional
