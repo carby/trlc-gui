@@ -286,7 +286,7 @@ flowchart TD
         keepstate --> m1{" "}
         fresh --> m1
         m1 --> setp("project = the new project;<br/>watcher.watch(project.directory,<br/>project.stamps), checking = True [diagram 6]")
-        setp --> reset("current = None,<br/>DetailsPane.clear()")
+        setp --> reset("clear_record():<br/>current = None,<br/>DetailsPane.clear()")
         reset --> swap("SearchBar.clear() if another directory;<br/>show its tree filtered by text,<br/>its diagnostics and the ChecksBanner")
         swap --> hasfqn{"fqn set?"}
         hasfqn -->|"[yes]"| restore("show_record(fqn,<br/>clear_search=False) [diagram 5]")
@@ -353,11 +353,12 @@ flowchart TD
 Covers `Record_Details`, `Follow_References`, `Jump_To_Diagnostic`,
 `Keep_State_On_Reload` and `Keyboard_Navigation`. This is
 `App.show_record(fqn, clear_search)`. Every way of selecting a record ends
-here:
+here. Selecting a package or section row doesn't: it calls
+`App.clear_record()` (`Clear_Details_On_Group`, state diagram 3).
 
 | Started by | `clear_search` |
 |---|---|
-| Selecting a row in the RecordTree | `False` (the row is visible anyway) |
+| Selecting a record's row in the RecordTree | `False` (the row is visible anyway) |
 | Following a reference | `True` |
 | Selecting a diagnostic that belongs to a record | `True` |
 | Restoring the selection after a reload | `False` |
@@ -367,7 +368,7 @@ flowchart TD
     start((" ")):::initial --> same{"fqn == current, and its row<br/>selected or not clear_search?"}
     same -->|"[yes]"| done(((" "))):::final
     same -->|"[no]"| look{"fqn in the project?"}
-    look -->|"[no: deleted since the reload]"| gone("DetailsPane.clear(),<br/>current = None")
+    look -->|"[no: deleted since the reload]"| gone("clear_record():<br/>current = None,<br/>DetailsPane.clear()")
     gone --> done
     look -->|"[yes]"| hidden{"the search<br/>hides it?"}
     hidden -->|"[no]"| select("RecordTree.select(fqn):<br/>open its package and section,<br/>scroll it into view")
@@ -401,8 +402,9 @@ flowchart TD
   (diagram 2). Diagnostics are only attached to records in the project
   (diagram 3).
 - **A record the search hides** after a reload stays in the DetailsPane with
-  no row selected (`Keep_State_On_Reload`). Selecting a row, or following a
-  link, moves on from it as usual.
+  no row selected (`Keep_State_On_Reload`). Selecting another
+  record's row, or following a link, moves on from it as usual, and
+  selecting a package or section row clears it.
 - **Focus stays where it was.** After Enter on a link, the DetailsPane keeps
   the focus, so the next Tab moves to the first link of the new record
   (`Keyboard_Navigation`). After a jump from a diagnostic, the

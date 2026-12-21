@@ -235,8 +235,8 @@ sequenceDiagram
 ## 4. Browse records, view details and follow a reference
 
 Covers `Record_List`, `Diagnostic_Counts_In_List`, `Record_Details`,
-`Follow_References`, `Unresolved_References`, `Keyboard_Navigation`,
-`Standard_Shortcuts` and `One_Window`.
+`Clear_Details_On_Group`, `Follow_References`, `Unresolved_References`,
+`Keyboard_Navigation`, `Standard_Shortcuts` and `One_Window`.
 
 ```mermaid
 sequenceDiagram
@@ -250,6 +250,12 @@ sequenceDiagram
     User->>GUI: select record (click or arrow keys)
     GUI-->>User: type, name, file:line, every field value,<br/>references shown as links
     Note right of GUI: Record_Details
+
+    opt Select a package or section row
+        User->>GUI: select the row (click or arrow keys)
+        GUI-->>User: empty details
+        Note right of GUI: Clear_Details_On_Group
+    end
 
     opt Follow a reference
         alt with the mouse
@@ -435,7 +441,7 @@ sequenceDiagram
 | 1. Open project directory | `Select_Directory`, `Directory_Argument`, `Default_To_Current_Directory`, `Standard_Shortcuts` |
 | 2. Load and check files | `Discover_Files`, `Unreadable_Files`, `Use_TRLC_API`, `Partial_Results`, `Checks_Not_Run`, `Record_Checks_Stopped`, `Read_Only`, `Contain_TRLC_Failures` |
 | 3. Reload and prompt | `Reload`, `Prompt_Reload_On_Change`, `Keep_State_On_Reload` |
-| 4. Browse, details, follow | `Record_List`, `Diagnostic_Counts_In_List`, `Record_Details`, `Follow_References`, `Unresolved_References`, `Keyboard_Navigation`, `Standard_Shortcuts`, `One_Window` |
+| 4. Browse, details, follow | `Record_List`, `Diagnostic_Counts_In_List`, `Record_Details`, `Clear_Details_On_Group`, `Follow_References`, `Unresolved_References`, `Keyboard_Navigation`, `Standard_Shortcuts`, `One_Window` |
 | 5. Search | `Search`, `Standard_Shortcuts` |
 | 6. Diagnostics | `Show_Diagnostics`, `Unattached_Diagnostics`, `Checks_Not_Run`, `Jump_To_Diagnostic`, `One_Window` |
 | 7. Errors in the GUI | `Errors_To_Stderr`, `Fatal_Crash_Trace`, `Debug_Option` |

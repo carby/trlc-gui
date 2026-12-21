@@ -41,8 +41,9 @@ class RecordTree:
     """Shows a Project's records as a tree: package, section, record."""
 
     def __init__(self, parent, on_select):
-        """on_select(fqn) is called when the user selects a record's row;
-        selecting a package or section row calls nothing."""
+        """on_select(fqn) is called when the user selects a record's row,
+        and on_select(None) when they select a package or section row, which
+        clears the details (Clear_Details_On_Group)."""
         self.on_select = on_select
         self.frame = ttk.Frame(parent)
         self.tree = ttk.Treeview(self.frame, columns=("type", "problems"),
@@ -123,11 +124,13 @@ class RecordTree:
         return None
 
     def _selected(self, event):
-        # Also fired when show() deletes the selected row, with no row
-        # selected after it.
+        # The event comes later, so it can find no row selected, as when
+        # show() replaced the rows in between. That reports nothing, not
+        # None: only a group row clears the details
+        # (Clear_Details_On_Group).
         for row in self.tree.selection():
-            if "record" in self.tree.item(row, "tags"):
-                self.on_select(row)
+            record = "record" in self.tree.item(row, "tags")
+            self.on_select(row if record else None)
 
     def _focus_first_row(self):
         """Make the first row the focus row, the one the arrow keys move

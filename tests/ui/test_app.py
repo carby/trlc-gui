@@ -241,15 +241,34 @@ def test_selecting_a_record_shows_its_details_in_the_window(app, project):
     assert details_title(app) == "Values.Base"
 
 
-def test_selecting_a_package_keeps_the_record_shown(app, project):
-    # lobster-trace: TRLC_GUI.Record_Details
-    app.swap_in(ProjectLoader().load(project("all_value_kinds")))
+def group_row(tree, kind):
+    """The package Docs, or its section Design, in the sections project."""
+    section = tree.parent("Docs.Layers")
+    return tree.parent(section) if kind == "package" else section
+
+
+def assert_cleared(app):
+    """No record in the details, and none to be shown."""
+    assert details_text(app) == "" and app.current is None
+
+
+@pytest.mark.parametrize("kind", ["package", "section"])
+def test_selecting_a_group_row_clears_the_details(app, project, kind):
+    # lobster-trace: TRLC_GUI.Clear_Details_On_Group
+    app.swap_in(ProjectLoader().load(project("sections")))
     tree = app.record_tree.tree
-    tree.selection_set("Values.Every")
+    tree.selection_set("Docs.Layers")
     settle(app.root)
-    tree.selection_set(tree.get_children("")[0])
+    group = group_row(tree, kind)
+    tree.selection_set(group)
     settle(app.root)
-    assert details_title(app) == "Values.Every"
+    assert tree.selection() == (group,)
+    assert_cleared(app)
+    # The same record again is a new one to show.
+    tree.selection_set("Docs.Layers")
+    settle(app.root)
+    assert details_title(app) == "Docs.Layers"
+    assert app.current == "Docs.Layers"
 
 
 def test_the_same_record_again_is_not_shown_again(app, project,
@@ -1429,6 +1448,117 @@ def test_an_unresolved_reference_cannot_be_followed(app, project):
     assert app.current == "Gaps.Pointer"
     assert details_title(app) == "Gaps.Pointer"
     assert app.record_tree.selected() == "Gaps.Pointer"
+
+
+def click_row(app, row, element):
+    """Click element, "text" or "indicator", of row in the record list, as
+    the mouse would."""
+    tree = app.record_tree.tree
+    left, top, width, height = tree.bbox(row, "#0")
+    y = top + height // 2
+    x = next(x for x in range(left, left + width)
+             if str(tree.identify_element(x, y)).endswith(element))
+    # A second after the last click, as in click_link().
+    time = next(CLICK_TIMES)
+    tree.event_generate("<Motion>", x=x, y=y)
+    tree.event_generate("<Button-1>", x=x, y=y, time=time)
+    tree.event_generate("<ButtonRelease-1>", x=x, y=y, time=time + 5)
+    settle(app.root)
+
+
+@pytest.mark.parametrize("element, stays_open", [("text", True),
+                                                 ("indicator", False)])
+def test_clicking_a_group_row_clears_the_details(app, project, element,
+                                                 stays_open):
+    # lobster-trace: TRLC_GUI.Clear_Details_On_Group
+    # The arrow closes the group and selects its row too.
+    app.swap_in(ProjectLoader().load(project("sections")))
+    tree = app.record_tree.tree
+    app.show_record("Docs.Layers")
+    settle(app.root)
+    group = group_row(tree, "package")
+    click_row(app, group, element)
+    assert tree.tk.getboolean(tree.item(group, "open")) is stays_open
+    assert tree.selection() == (group,)
+    assert_cleared(app)
+
+
+def test_the_arrow_keys_onto_a_group_row_clear_the_details(app, project):
+    # lobster-trace: TRLC_GUI.Clear_Details_On_Group
+    keyboard(app, project, "sections")
+    app.show_record("Docs.Intro")
+    press(app, "Tab")
+    press(app, "Tab")
+    tree = app.record_tree.tree
+    assert app.root.focus_get() is tree
+    package = tree.parent("Docs.Intro")
+    press(app, "Up")
+    assert tree.selection() == (package,)
+    assert_cleared(app)
+    press(app, "Down")
+    assert details_title(app) == "Docs.Intro"
+    assert app.record_tree.selected() == "Docs.Intro"
+
+
+def test_selecting_a_group_row_drops_a_hidden_record(app, project):
+    # lobster-trace: TRLC_GUI.Clear_Details_On_Group
+    # State diagram 3: Hidden -> No record selected.
+    app.swap_in(ProjectLoader().load(project("sections")))
+    tree = app.record_tree.tree
+    app.show_record("Docs.Layers")
+    type_search(app, "outside")
+    assert listed(app) == ["Docs.Intro"]
+    assert details_title(app) == "Docs.Layers"
+    package = tree.parent("Docs.Intro")
+    tree.selection_set(package)
+    settle(app.root)
+    assert tree.selection() == (package,)
+    assert_cleared(app)
+    type_search(app, "")
+    assert tree.selection() == ()
+    assert_cleared(app)
+
+
+def test_after_a_group_row_no_search_or_reload_brings_the_record_back(
+        app, project):
+    # lobster-trace: TRLC_GUI.Clear_Details_On_Group
+    # State diagram 3: Selected -> No record selected, which stays.
+    sections = project("sections")
+    app.swap_in(ProjectLoader().load(sections))
+    tree = app.record_tree.tree
+    app.show_record("Docs.Layers")
+    settle(app.root)
+    group = group_row(tree, "section")
+    tree.selection_set(group)
+    settle(app.root)
+    assert tree.selection() == (group,)
+    assert_cleared(app)
+    for text in ("layers", ""):
+        type_search(app, text)
+        assert "Docs.Layers" in listed(app)
+        assert tree.selection() == ()
+        assert_cleared(app)
+    app.swap_in(ProjectLoader().load(sections))
+    settle(app.root)
+    assert tree.selection() == ()
+    assert_cleared(app)
+
+
+def test_a_jump_after_a_group_row_shows_the_record_again(app, project):
+    # lobster-trace: TRLC_GUI.Clear_Details_On_Group
+    app.swap_in(ProjectLoader().load(project("check_results")))
+    tree = app.record_tree.tree
+    select_diagnostic(app, 12)
+    assert details_title(app) == "Checked.Large"
+    package = tree.get_children("")[0]
+    tree.selection_set(package)
+    settle(app.root)
+    assert tree.selection() == (package,)
+    assert_cleared(app)
+    # The same diagnostic again, its row still selected.
+    select_diagnostic(app, 12)
+    assert details_title(app) == "Checked.Large"
+    assert app.record_tree.selected() == "Checked.Large"
 
 
 def test_a_record_hidden_without_clearing_has_no_row_selected(app,

@@ -60,7 +60,7 @@ side by side rather than one after another.
 | Reload project | `Reload`, `Keep_State_On_Reload` |
 | See that files changed on disk | `Prompt_Reload_On_Change` |
 | Browse records | `Record_List`, `Diagnostic_Counts_In_List`, `Record_Checks_Stopped`, `One_Window` |
-| View record details | `Record_Details`, `One_Window` |
+| View record details | `Record_Details`, `Clear_Details_On_Group`, `One_Window` |
 | Follow reference | `Follow_References`, `Unresolved_References` |
 | Search records | `Search` |
 | Review diagnostics | `Show_Diagnostics`, `Unattached_Diagnostics`, `Partial_Results`, `Checks_Not_Run`, `One_Window` |

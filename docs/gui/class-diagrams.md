@@ -755,7 +755,8 @@ classDiagram
         -poll_load()
         -swap_in(project)
         -show_record(fqn, clear_search)
-        -on_record_selected(fqn)
+        -clear_record()
+        -on_record_selected(fqn: str | None)
         -on_follow(fqn)
         -on_diagnostic_selected(diagnostic)
         -on_search(text)
@@ -992,11 +993,11 @@ classDiagram
        and sets `checking`, so a view that raises can't leave the watcher
        on the old project. The next `poll_files()` that gets an answer
        updates `stale`.
-     - It sets `current = None` and clears the details, so nothing of the
-       old project stays shown even if a view raises. For another
-       directory it clears the search field only now, once `project` is
-       the new one and `current` is `None`, so the list is rebuilt once,
-       for the new project, with nothing selected. Then it applies the
+     - It calls `clear_record()`, so nothing of the old project stays
+       shown even if a view raises. For another directory it clears the
+       search field only now, once `project` is the new one and
+       `current` is `None`, so the list is rebuilt once, for the new
+       project, with nothing selected. Then it applies the
        search text again and shows the diagnostics and `ChecksBanner`.
        `on_search()` notes what it listed only once `RecordTree.show()`
        returns, so a list that fails to show inside the field's trace,
@@ -1095,8 +1096,17 @@ classDiagram
     not its source. The colours assume a light background, as the
     link's blue does.
 - **`RecordTree` calls `on_select(fqn)`** when the user selects a record's
-  row, and nothing for a package or section row: the details keep showing
-  the last record.
+  row, and `on_select(None)` for a package or section row, by mouse or by
+  the arrow keys. `App.on_record_selected()` then calls `show_record(fqn)`
+  or `clear_record()` (`Clear_Details_On_Group`). With no row selected it
+  calls nothing: `<<TreeviewSelect>>` is delivered later and can find the
+  selection empty, for example when `show()` replaced the rows in between,
+  and then the details must stay (`Search`, `Keep_State_On_Reload`).
+  Clicking the arrow that opens or closes a group selects its row too, so
+  that also clears the details.
+- **`App.clear_record()`** sets `current = None` and clears the
+  `DetailsPane`. A package or section row, `swap_in()`, and
+  `show_record()` for a name the project no longer has all use it.
 - **A Treeview always has a focus row** (`Keyboard_Navigation`). ttk
   ignores the arrow keys in a Treeview whose `focus()` is empty, as it is
   when the user tabs into a list nothing was clicked in, or after
@@ -1111,7 +1121,7 @@ classDiagram
   first Up or Down with nothing selected selects the focus row, the
   first diagnostic, rather than moving past it.
 - **`App.show_record(fqn, clear_search)`** is the one place that selects a
-  record. It is used by a row selection, `on_follow()`,
+  record. It is used by a record's row selection, `on_follow()`,
   `on_diagnostic_selected()` and `swap_in()`. `current` is the record in the
   `DetailsPane`. A call with `fqn == current` returns at once, which ends the
   `<<TreeviewSelect>>` event that `RecordTree.select()` fires. Following a
@@ -1120,8 +1130,8 @@ classDiagram
   It selects the row when the search lists it. A hidden record with
   `clear_search` clears the search, whose trace lists every record again,
   and then selects it; without, no row is selected. A name the project no
-  longer has, the record shown before a reload that deleted it, clears the
-  details and `current` (diagram 5).
+  longer has, the record shown before a reload that deleted it, goes to
+  `clear_record()` (diagram 5).
 - **`ChecksBanner`**, in `ui/banners.py`, is a `ttk.Label` in a frame
   packed into `banners` only while the checks didn't complete
   (`Checks_Not_Run`). It says "Checks were not run" or "Not all checks
@@ -1256,6 +1266,7 @@ classDiagram
 | `Fresh_State_On_Open` | `App.swap_in`, `ProjectLoader.load` |
 | `Record_List` | `Project.tree`, `RecordTree` |
 | `Record_Details` | `Record`, `Field`, `FieldValue`, `DetailsPane` |
+| `Clear_Details_On_Group` | `RecordTree` (`on_select(None)`), `App.on_record_selected`, `App.clear_record` |
 | `One_Window` | `App.panes`, the layout in `App.__init__`, `App.clamp_panes`, `root.minsize` |
 | `Follow_References` | `ReferenceValue`, `MarkupValue`, `DetailsPane`, `App.on_follow`, `App.show_record` |
 | `Unresolved_References` | `ReferenceValue.resolved`, `DetailsPane` |

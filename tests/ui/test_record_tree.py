@@ -99,23 +99,46 @@ def test_group_rows_can_never_take_a_records_name(tk_root, project):
     assert groups and not any("." in row for row in groups)
 
 
-def test_selecting_a_record_reports_it_and_a_group_nothing(tk_root,
-                                                           project):
+def test_selecting_a_record_reports_it_and_a_group_none(tk_root, project):
     # lobster-trace: TRLC_GUI.Record_Details
+    # lobster-trace: TRLC_GUI.Clear_Details_On_Group
     selected = []
     view = RecordTree(tk_root, on_select=selected.append)
     view.frame.pack(fill="both", expand=True)
     loaded = ProjectLoader().load(project("sections"))
     view.show(loaded)
-    package, *_ = view.tree.get_children("")
-    for row in ("Docs.Layers", package, "Docs.Intro"):
+    section = view.tree.parent("Docs.Layers")
+    package = view.tree.parent(section)
+    for row in ("Docs.Layers", package, section, "Docs.Intro"):
         view.tree.selection_set(row)
         tk_root.update()
-    assert selected == ["Docs.Layers", "Docs.Intro"]
-    # Nor does show() deleting the selected row.
+    assert selected == ["Docs.Layers", None, None, "Docs.Intro"]
+    # show() deleting the selected row reports nothing.
     view.show(loaded)
     tk_root.update()
-    assert selected == ["Docs.Layers", "Docs.Intro"]
+    assert selected == ["Docs.Layers", None, None, "Docs.Intro"]
+
+
+def test_no_selected_row_reports_nothing(tk_root, project):
+    # lobster-trace: TRLC_GUI.Clear_Details_On_Group
+    selected = []
+    view = RecordTree(tk_root, on_select=selected.append)
+    view.frame.pack(fill="both", expand=True)
+    loaded = ProjectLoader().load(project("sections"))
+    view.show(loaded)
+    # show() deletes the selected group row.
+    view.tree.selection_set(view.tree.get_children("")[0])
+    tk_root.update()
+    before = list(selected)
+    view.show(loaded)
+    tk_root.update()
+    assert selected == before
+    # The event comes later, and finds the rows already replaced: it must
+    # not count as a group row, which would clear the details.
+    view.tree.selection_set(view.tree.get_children("")[0])
+    view.show(loaded)
+    tk_root.update()
+    assert selected == before
 
 
 def test_a_filter_lists_only_its_records_and_drops_empty_groups(tk_root,

@@ -251,6 +251,12 @@ events that must change nothing:
   selected record, once hidden, stays in the details with no row selected,
   and is selected again when the search lists it. The search bar is first
   in the tab order.
+- **Select a group row** (`Clear_Details_On_Group`): a package or section
+  row is reported as no record, and no selected row, as after a rebuild,
+  isn't reported. Selecting one clears the details, by mouse on its text
+  or its arrow and by the arrow keys, and the same record can be shown
+  again, also by a jump to its diagnostic. A record the search hides is
+  dropped too, and neither a search nor a reload brings it back.
 - **Loading** (`Responsive_While_Loading`): while a load runs, the status
   bar says what is loading and the shown project stays listed, with
   search and selection working; then the new project replaces it and the

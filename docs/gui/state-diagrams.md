@@ -14,7 +14,7 @@ or diagrams:
 | Load | Idle, Loading, Load failed | `loader.busy()`, `StatusBar` |
 | Content | No project, Project shown | `App.project` |
 | Staleness | Not watching, Checking, Fresh, Stale | `App.stale`, `StaleBanner`, `watcher.changed()` |
-| Selection and search | No selection, Selected, Hidden; No filter, Filtering | `App.current`, `RecordTree`, `SearchBar` |
+| Selection and search | No record selected, Selected, Hidden; No filter, Filtering | `App.current`, `RecordTree`, `SearchBar` |
 
 All of them change only on the Tk main thread, through events and timers. A
 change made by another thread reaches them only through `poll_load()` and
@@ -122,13 +122,14 @@ stateDiagram-v2
 
 ## 3. Selection and search
 
-Covers `Record_Details`, `Search`, `Follow_References`,
-`Jump_To_Diagnostic`, `Keep_State_On_Reload` and `Fresh_State_On_Open`.
+Covers `Record_Details`, `Clear_Details_On_Group`, `Search`,
+`Follow_References`, `Jump_To_Diagnostic`, `Keep_State_On_Reload` and
+`Fresh_State_On_Open`.
 These regions also exist inside *Project shown*.
 
 ```mermaid
 stateDiagram-v2
-    state "No selection: details empty" as NoSelection
+    state "No record selected: details empty" as NoSelection
     state "Selected: row selected, details shown" as Selected
     state "Hidden: details shown, no row selected" as Hidden
     state "No filter: every record listed" as NoFilter
@@ -138,13 +139,15 @@ stateDiagram-v2
     state ProjectShown {
         state Selection {
             [*] --> NoSelection
-            NoSelection --> Selected : select a row, follow a link, jump to a diagnostic
-            Selected --> Selected : select a row, follow a link, jump to a diagnostic
+            NoSelection --> Selected : select a record's row, follow a link, jump to a diagnostic
+            Selected --> Selected : select a record's row, follow a link, jump to a diagnostic
             Selected --> Hidden : the search, or a reload, hides the record
             Hidden --> Selected : the search shows the record again
-            Hidden --> Selected : select a row, follow a link, jump to a diagnostic
+            Hidden --> Selected : select a record's row, follow a link, jump to a diagnostic
             Selected --> NoSelection : reload without the record, or another directory
             Hidden --> NoSelection : reload without the record, or another directory
+            Selected --> NoSelection : select a package or section row
+            Hidden --> NoSelection : select a package or section row
         }
         --
         state Search {
@@ -167,6 +170,11 @@ stateDiagram-v2
 - **Hidden → Selected when the search shows the record again.** That
   includes Escape. The row is selected and scrolled into view, so clearing
   the search brings you back to where you were.
+- **Selecting a package or section row** clears the details
+  (`Clear_Details_On_Group`), so they never look as if they belonged to
+  that row. There is then no `current`, so neither a search nor a reload
+  brings the old record back, not even one the search was hiding. The row
+  itself isn't remembered: when the list is rebuilt, no row is selected.
 - **Following a link or jumping to a diagnostic** clears the search first,
   if the search hides the target (`Follow_References`, `Jump_To_Diagnostic`).
   That's why those events move both regions at once.
@@ -181,7 +189,7 @@ stateDiagram-v2
 |---|---|
 | 1. Overview | `Default_To_Current_Directory`, `Directory_Argument`, `Responsive_While_Loading`, `Latest_Load_Wins`, `Standard_Shortcuts`, `One_Window` |
 | 2. Staleness | `Prompt_Reload_On_Change`, `Reload`, `Fresh_State_On_Open` |
-| 3. Selection and search | `Record_Details`, `Search`, `Follow_References`, `Jump_To_Diagnostic`, `Keep_State_On_Reload`, `Fresh_State_On_Open`, `Unresolved_References` |
+| 3. Selection and search | `Record_Details`, `Clear_Details_On_Group`, `Search`, `Follow_References`, `Jump_To_Diagnostic`, `Keep_State_On_Reload`, `Fresh_State_On_Open`, `Unresolved_References` |
 
 ## Decisions made while drawing
 
@@ -189,6 +197,8 @@ stateDiagram-v2
 |---|---|---|
 | Typing a search that hides the selected record? | The details stay, with no row selected, as after a reload. | `Search` |
 | The search shows the hidden record again, for example on Escape? | Its row is selected again and scrolled into view. | Diagram 3 |
+| Selecting a package or section row while the search hides the record shown? | The details are cleared, as for a record that is listed. The user has moved on from it, and erasing the search doesn't bring it back. | `Clear_Details_On_Group` |
+| Keep a package or section row selected when the list is rebuilt? | No. `Keep_State_On_Reload` keeps only records, and the details are empty either way. | Diagram 3 |
 | Opening another directory while the Reload banner shows? | The banner is hidden when the new project is shown. It was about the old directory. | Diagram 2 |
 | How long does "Loading failed" stay in the status bar? | Until the next load starts. | Diagram 1 |
 | What does the window show before the first project arrives? | The same window as always: an empty record list, empty details, no diagnostics, and "Loading…". If that load fails, the error. F5 retries. | Diagram 1 |
