@@ -2,7 +2,7 @@
 
 These diagrams show the Python packages and distributions that make up
 trlc-gui, and the import dependencies between them. Section 4 shows the
-TRLC packages of its requirements. They complement
+TRLC packages of its requirements. The diagrams complement
 [`component-diagrams.md`](component-diagrams.md), which shows the same
 modules as components with interfaces and threads. They follow these
 constraints: `Python_Project`, `Minimal_Dependencies`, `Command_Line_Launch`,
