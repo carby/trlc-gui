@@ -254,17 +254,17 @@ flowchart LR
     process -. "«import»" .-> gui
 ```
 
-- **One package per `.trlc` file**, so the record list, which groups by package and
-  then section (`Record_List`), shows the application's requirements and the
-  development process's as two top-level nodes.
+- **One package per `.trlc` file**, so the record list, which groups by
+  package and then section (`Record_List`), shows the application's
+  requirements and the development process's as two top-level nodes.
 - **The process depends on the product, never the other way.** Some
   process requirements are derived from the application's, such as
   `Local_Build_And_Install` from `TRLC_GUI.Python_With_Tk`; `gui.trlc`
   refers to no process requirement. That is a convention: trlc accepts
   two `.trlc` files that import each other's packages.
-- **The type and its enumerations stay in `TRLC_GUI`.** `process.trlc` imports it anyway, for
-  those references, so a third package for `model.rsl` would only add an
-  import to both files.
+- **The type and its enumerations stay in `TRLC_GUI`.** `process.trlc`
+  imports it anyway, for those references, so a third package for
+  `model.rsl` would only add an import to both files.
 - **The packages are siblings.** TRLC packages don't nest: a dotted name
   such as `TRLC_GUI.Process` is only a name, and would suggest a hierarchy
   that isn't there.

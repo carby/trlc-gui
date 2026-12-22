@@ -12,7 +12,8 @@ exits 1 if any of these is true:
 - a test traces to a requirement that doesn't exist.
 
 A requirement is pending while its roadmap item is open: the item's prose
-names it as "Implement and verify `TRLC_GUI.<Name>`". Once the item closes,
+names it as "Implement and verify `TRLC_GUI.<Name>`", or
+`TRLC_GUI_Process.<Name>` for a process requirement. Once the item closes,
 the requirement needs its test. scripts/check runs this as one of its steps.
 """
 
@@ -24,7 +25,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = Path("build/lobster")
-PENDING = re.compile(r"Implement and verify `(TRLC_GUI\.\w+)`")
+PENDING = re.compile(r"Implement and verify `(TRLC_GUI(?:_Process)?\.\w+)`")
 OK = ("OK", "JUSTIFIED")
 
 
