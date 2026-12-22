@@ -45,6 +45,7 @@ flowchart LR
     i_zoom_text["4 · Implement and test Zoom_Text"]
     i_process_package["5 · Give process.trlc its own package"]
     i_details_title_space["6 · Increase the space below the details…"]
+    i_fast_forward_from_upstream["7 · Let master fast-forward to upstream…"]
   end
   subgraph b_later ["Later"]
     i_python_3_15["2 · Implement and test Supports_Python_3_15"]
@@ -58,17 +59,18 @@ flowchart LR
   i_smooth_fonts --> i_uv_python_by_default
   i_uv_python_by_default --> i_test_every_python_version
   classDef ready stroke-width: 3px
-  class i_smooth_fonts,i_process_package,i_details_title_space ready
+  class i_smooth_fonts,i_process_package,i_details_title_space,i_fast_forward_from_upstream ready
   classDef later stroke-dasharray: 5 5
   class i_python_3_15,i_installable_with_default_python,i_packaging_requirements,i_uv_python_by_default,i_test_every_python_version later
 ```
 
-### Now (4)
+### Now (5)
 
 3. [Implement and test Smooth_Fonts](items/smooth-fonts.md) — filed 2026-12-21<br>  **Gate:** tests tagged `# lobster-trace:` with TRLC_GUI.Smooth_Fonts, TRLC_GUI.Missing_Tkinter_Hint and TRLC_GUI.Unsmoothed_Text_Hint pass in CI; the text is seen to be smooth and in fc-match sans-serif's font on plain Linux under X11 and under WSLg, recorded in the closing note; Python_Project, Python_With_Tk, Local_Build_And_Install, README.md, section 4.5 of the test plan and their tests agree with the chosen route
 4. [Implement and test Zoom_Text](items/zoom-text.md) — filed 2026-12-21<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Zoom_Text` passes in CI<br>  **Depends on:** [Implement and test Smooth_Fonts](items/smooth-fonts.md)
 5. [Give process.trlc its own package](items/process-package.md) — filed 2026-12-21<br>  **Gate:** requirements/process.trlc declares its own package, trlc reports no issues, every trace tag and lobster/trlc.yaml use the new names, and scripts/check passes
 6. [Increase the space below the details pane's title](items/details-title-space.md) — filed 2026-12-21<br>  **Gate:** the details pane shows clearly more space between the record's title and the Type line; a UI test checks the title tag's spacing below; scripts/check passes
+7. [Let master fast-forward to upstream without re-running CI](items/fast-forward-from-upstream.md) — filed 2026-12-22<br>  **Gate:** in a throwaway clone, a master behind its upstream is seen to move to exactly upstream's commit with no CI run and no merge commit; a fast-forward to a local branch, a direct commit and an update of a diverged master are seen to be refused; the requirements, test plan and process diagrams describe it, and scripts/check passes
 
 ### Next (0)
 
