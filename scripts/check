@@ -19,9 +19,10 @@ failed=""
 export TRLC_GUI_CI=1
 
 # Nothing from the caller's shell may put the tests on another Python than
-# .python-version names, or on other code than this checkout's.
+# .python-version names or on other code than this checkout's, or leave
+# pytest out of a new environment.
 unset UV_PYTHON UV_NO_CONFIG UV_NO_SYNC UV_PROJECT UV_WORKING_DIR \
-    PYTHONHOME PYTHONPATH
+    UV_NO_DEV UV_NO_DEFAULT_GROUPS UV_NO_GROUP PYTHONHOME PYTHONPATH
 
 # The distribution's Python, as .python-version names it (Python_With_Tk),
 # and its version, empty if it can't be run.
@@ -114,6 +115,7 @@ if [ -n "$missing" ]; then
     echo "Install what is missing. On Debian and Ubuntu these are the packages"
     echo "python3, python3-tk, fontconfig and xvfb. For the roadmap CLI:"
     echo "npm install -g simple-agentic-roadmap-skill@$pin, or npx with network."
+    echo "For uv, see README.md, \"Before you install\"."
     exit 2
 fi
 

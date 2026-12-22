@@ -50,7 +50,7 @@ You need:
 
   Name `python3` too: on Ubuntu 26.04, `python3-tk` alone doesn't bring
   `/usr/bin/python3`.
-- **uv 0.6.8 or newer**: check with `uv --version`. To install it, see
+- **uv 0.4.30 or newer**, the oldest version tried: check with `uv --version`. To install it, see
   [uv's installation guide](https://docs.astral.sh/uv/getting-started/installation/),
   for example `curl -LsSf https://astral.sh/uv/install.sh | sh`, which
   needs curl. Update an older uv with `uv self update`.

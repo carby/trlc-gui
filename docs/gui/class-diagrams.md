@@ -926,8 +926,8 @@ classDiagram
     function only builds the message, from the error and `this_python()`:
     the Python's version and `sys.base_prefix`, the installation behind the
     tool's own environment;
-  - if `smooths_text(root)` is false, prints
-    `unsmoothed_text()` and goes on (`Unsmoothed_Text_Hint`). It is true when Tk's
+  - if `smooths_text(root)` is false, prints `unsmoothed_text()` and goes on
+    (`Unsmoothed_Text_Hint`). It is true when Tk's
     `::tk::pkgconfig get fontsystem` says `xft`, and false for any other
     answer or a `TclError`, as from a Tk without that command. Both
     messages are in `cli`, since they are about the installation, not the

@@ -506,9 +506,13 @@ def cannot_import(monkeypatch, module, reason):
 
 
 def assert_names_this_python_and_what_to_install(message):
+    # The two messages break their lines in different places.
+    message = " ".join(message.split())
     assert (f"Python {platform.python_version()} in {sys.base_prefix}"
             in message)
+    assert "distribution's Tkinter package" in message
     assert "python3-tk" in message
+    assert "install trlc-gui again on /usr/bin/python3" in message
     assert '"Install, update and uninstall" in' in message
     assert "README.md" in message
 
@@ -638,6 +642,19 @@ def test_the_window_opens_though_the_message_cannot_be_printed(
     monkeypatch.setattr(sys, "stderr", stderr())
     status, seen = run_main(monkeypatch, [str(tmp_path)])
     assert (status, seen["title"]) == (0, "TRLC GUI")
+    assert capsys.readouterr().out == ""
+
+
+def test_without_a_stderr_an_error_does_not_go_to_stdout(monkeypatch,
+                                                         capsys):
+    # lobster-trace: TRLC_GUI.Command_Line_Launch
+    # print() to a stderr of None would write to stdout.
+    def no_display(*args, **kwargs):
+        raise tkinter.TclError("no display name")
+
+    monkeypatch.setattr(tkinter, "Tk", no_display)
+    monkeypatch.setattr(sys, "stderr", None)
+    assert cli.main([]) == 1
     assert capsys.readouterr().out == ""
 
 

@@ -291,9 +291,10 @@ flowchart TD
   platform line gives it, and the note in diagram 1 shows which version
   each commit was tested on. scripts/check first unsets what would steer
   uv or Python elsewhere: `UV_PYTHON`, `UV_NO_CONFIG`, `UV_NO_SYNC`,
-  `UV_PROJECT`, `UV_WORKING_DIR`, `PYTHONHOME` and `PYTHONPATH`. With one
-  of them the tests could run on another Python or other code than the
-  note says, or fail and blame the commit.
+  `UV_PROJECT`, `UV_WORKING_DIR`, `UV_NO_DEV`, `UV_NO_DEFAULT_GROUPS`,
+  `UV_NO_GROUP`, `PYTHONHOME` and `PYTHONPATH`. With one of them the tests
+  could run on another Python or other code than the note says, or fail and
+  blame the commit.
 - **No test is skipped for lack of a display, and none shares the
   developer's.** pytest always runs under `xvfb-run`, so the UI and system
   tests run too and the suite is the full one (`Test_Every_Master_Commit`).

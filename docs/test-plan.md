@@ -658,9 +658,10 @@ run happens there, as a merge gate (`Merge_Gate`):
   which; `tests/test_check_script.py` runs it on stand-in machines that
   lack them. It first unsets what would put the tests on another Python or
   on other code: `UV_PYTHON`, `UV_NO_CONFIG`, `UV_NO_SYNC`, `UV_PROJECT`,
-  `UV_WORKING_DIR`, `PYTHONHOME` and `PYTHONPATH`. The gate
-  then records nothing and stops the merge, so `git commit` retries it once
-  the machine is fixed.
+  `UV_WORKING_DIR`, `PYTHONHOME` and `PYTHONPATH`; and `UV_NO_DEV`,
+  `UV_NO_DEFAULT_GROUPS` and `UV_NO_GROUP`, which would leave pytest out.
+  On exit 2 the gate records nothing and stops the merge, so `git commit`
+  retries it once the machine is fixed.
 - The result is recorded against each commit as a git note under
   `refs/notes/ci` (`Test_Every_Master_Commit`), so `git log --notes=ci`
   shows which commits passed. The merge result is checked before the merge

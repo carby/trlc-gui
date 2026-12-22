@@ -26,7 +26,8 @@ ORDINARY = ("dirname", "grep", "sed", "uname")
 STUBBED = ("uv", "xvfb-run", "roadmap", "npx", "fc-match")
 
 STEERING = ("UV_PYTHON", "UV_NO_CONFIG", "UV_NO_SYNC", "UV_PROJECT",
-            "UV_WORKING_DIR", "PYTHONHOME", "PYTHONPATH")
+            "UV_WORKING_DIR", "UV_NO_DEV", "UV_NO_DEFAULT_GROUPS",
+            "UV_NO_GROUP", "PYTHONHOME", "PYTHONPATH")
 
 
 def committed(path):
@@ -99,15 +100,21 @@ def steps_run(done, calls):
     ({"version": "3.15.0"}, "python-3.11-to-3.14", "is Python 3.15.0, not"),
     ({"tkinter": False}, "python3-tk", "can't import tkinter"),
     ({"without": ("fc-match",)}, "fc-match", "fc-match, which"),
+    ({"without": ("uv",)}, "uv", "uv isn't on the PATH"),
+    ({"without": ("xvfb-run",)}, "xvfb-run", "xvfb-run isn't on the PATH"),
+    ({"without": ("roadmap", "npx")}, "roadmap-", "The roadmap CLI "),
 ], ids=["no-python", "python-3.10", "python-3.15", "no-tkinter",
-        "no-fc-match"])
+        "no-fc-match", "no-uv", "no-xvfb-run", "no-roadmap"])
 def test_a_missing_tool_exits_2_before_any_step(
         tmp_path, machine, missing, reason):
     # lobster-trace: TRLC_GUI.Run_CI_Locally
     # lobster-trace: TRLC_GUI.Python_With_Tk
     done, calls = run_check(tmp_path, **machine)
     assert done.returncode == 2, done.stdout + done.stderr
-    assert f"check: environment: missing: {missing}\n" in done.stdout
+    # Nothing else is missing; the roadmap CLI's name ends in its version.
+    listed, = re.findall(r"^check: environment: missing: (.*)$",
+                         done.stdout, re.MULTILINE)
+    assert listed.startswith(missing) and " " not in listed
     assert reason in done.stdout
     assert "python3, python3-tk, fontconfig and xvfb" in done.stdout
     assert not steps_run(done, calls)
