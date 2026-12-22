@@ -740,6 +740,8 @@ classDiagram
         -view_menu: tk.Menu
         -status: StatusBar
         -text_size: TextSize
+        -zoom_job: str | None
+        -places: list | None
         -poll_job: str | None
         -loader: BackgroundLoader
         -watcher: FileWatcher
@@ -757,6 +759,8 @@ classDiagram
         +choose_directory()
         +quit()
         +zoom(step)
+        -can_zoom(step) bool
+        -finish_zoom()
         -fits_screen(factor) bool
         -poll_files()
         -poll_load()
@@ -1306,31 +1310,39 @@ classDiagram
     record's start. Then the current
     link is scrolled into view if it was in view (`Keyboard_Navigation`).
 - **`App.zoom(step)`** is the one way the size changes:
-  1. It asks `after(step)` for the factor, and does nothing if that is the
-     present one, or a larger one that `fits_screen()` refuses.
-  2. It asks each view for its `place()`.
+  1. It does nothing unless `can_zoom(step)`: `after(step)` must be another
+     factor than the present one, and a larger one must pass
+     `fits_screen()`.
+  2. It cancels a `finish_zoom()` still pending, and asks each view for its
+     `place()`, unless `places` still holds those from before an earlier
+     zoom. While a key is held, `finish_zoom()` doesn't run between the
+     steps, and a view asked again would say what the step before pushed
+     out of view.
   3. It calls `text_size.set()`, then each view's `rescale()`.
   4. It calls `update_minsize()`. Tk itself grows a window that is below
      the new minimum, and gives it back the size the user chose once the
      minimum allows it. A tiling window manager may ignore the minimum,
      as it may today.
-  5. Once Tk is idle, it runs `clamp_panes()`, so each area gets its new
-     minimum.
-  6. Last, once that layout is done, it calls each view's `restore()`. Any
-     earlier, the new row height or a moved divider would push the row or
-     link out of view again.
-
-  It disables Zoom In and Zoom Out in the View menu while there is no such
-  step, also when the window is built.
+  5. It schedules `finish_zoom()`, noted in `zoom_job`, for once Tk is
+     idle, and updates the View menu.
+- **`App.finish_zoom()`** runs `clamp_panes()`, so each area gets its new
+  minimum. Last, once that layout is done, it calls each view's `restore()`
+  and forgets the places. Any earlier, the new row height or a moved
+  divider would push the row or link out of view again.
+- **Zoom In and Zoom Out** in the View menu are disabled while `can_zoom()`
+  says there is no such step: at the ends of `STEPS`, and, for Zoom In, at
+  the screen's limit. This is set when the window is built, once the bars
+  whose heights it takes exist, and after each zoom.
 - **`App.fits_screen(factor)`** is true if the window at its smallest
   would fit on the screen at that factor, so the sizes offered are those at
   which all three areas can be seen whole. It adds up the pane minimums
   times the factor, and the menu bar, search bar, both banners and status
   bar at their present heights, scaled by the change. `root.minsize`
   leaves out the menu bar, but the screen has to hold it. `SCREEN_MARGIN`,
-  64 pixels, is kept free for the window's title bar and the desktop's
-  panel, which Tk can't tell the size of. With DejaVu Sans 10 at 96 dpi,
-  that gives up to 175 percent on 1366 × 768, 250 on 1920 × 1080, and 300
+  64 pixels of the height, is kept free for the window's title bar and the
+  desktop's panel, which Tk can't tell the size of. With DejaVu Sans 10 at
+  96 dpi, that gives up to 175 percent on 1366 × 768, 250 on 1920 × 1080,
+  and 300
   on 2560 × 1440. Smaller sizes and the default are never refused.
 
 **Shortcuts and errors**

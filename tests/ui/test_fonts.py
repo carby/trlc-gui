@@ -102,6 +102,37 @@ def test_every_font_in_use_is_fontconfigs_sans_serif(tk_root, project):
         f"  {where}: {family}" for where, family in wrong.items())
 
 
+def line_heights(root):
+    """{where: the height of a line} in each font in use under root."""
+    return {where: int(root.tk.call("font", "metrics", font, "-linespace"))
+            for where, font in fonts_in_use(root).items()}
+
+
+def test_zooming_makes_every_font_larger_in_the_same_family(
+        tk_root, project, monkeypatch):
+    # lobster-trace: TRLC_GUI.Zoom_Text
+    # lobster-trace: TRLC_GUI.Smooth_Fonts
+    # A screen with room for this size, whatever this one is.
+    monkeypatch.setattr(tk_root, "winfo_screenwidth", lambda: 10_000)
+    monkeypatch.setattr(tk_root, "winfo_screenheight", lambda: 10_000)
+    app = App(tk_root, BackgroundLoader(), FakeWatcher())
+    app.load(project("lint_issues"))
+    wait_for_load(app)
+    app.show_record("Lint.One")
+    tk_root.update()
+    before = line_heights(tk_root)
+    while app.text_size.factor < 2:
+        app.zoom(1)
+    tk_root.update()
+    after = line_heights(tk_root)
+    assert after.keys() == before.keys()
+    assert not [where for where in after if after[where] <= before[where]]
+    expected = sans_serif_families()
+    assert not {where: font for where, font in fonts_in_use(tk_root).items()
+                if tk_root.tk.call("font", "actual", font,
+                                   "-family") not in expected}
+
+
 def prefer(family, path):
     """Write a fontconfig file at path: the system's, but with family for
     sans-serif. Returns the environment that makes fontconfig read it."""
