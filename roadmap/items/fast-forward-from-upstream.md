@@ -27,7 +27,7 @@ Done looks like:
 - One documented command brings master up to upstream's when the local master is an ancestor of it. Master ends at exactly upstream's commit, with no merge commit and no CI runs.
 - Everything else is guarded as now: a local branch still can't be fast-forwarded into master, and direct commits are still refused.
 - If the local master has commits upstream lacks, the command stops, changes nothing and says so.
-- `Merge_Gate` and `Test_Every_Master_Commit` say what is allowed, and `docs/test-plan.md` (section 7, which says there is no remote) `docs/process/activity-diagrams.md` (diagram 1) and `docs/process/use-cases.md` (diagram 1, which says merging a branch is the only way a change reaches master) match.
+- `Merge_Gate` and `Test_Every_Master_Commit` say what is allowed, and `docs/test-plan.md` (section 7, which says there is no remote), `docs/process/activity-diagrams.md` (diagram 1) and `docs/process/use-cases.md` (diagram 1, which says merging a branch is the only way a change reaches master) match.
 
 Open point for the plan: what makes an upstream commit trusted.
 
