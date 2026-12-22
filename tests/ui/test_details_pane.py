@@ -758,6 +758,9 @@ def test_the_top_line_stays_at_the_top(zoomable, old, new):
         assert top != "1.0"
         place = pane.place()
         zoom(new)
+        # Away from there: with some fonts Tk alone stays close enough.
+        pane.text.yview("1.0")
+        pane.text.update()
         pane.restore(place)
         pane.text.update()
         assert abs(lines_from_top(pane, top)) <= 1
@@ -766,7 +769,7 @@ def test_the_top_line_stays_at_the_top(zoomable, old, new):
 def test_the_top_line_comes_back_after_many_steps(zoomable):
     # lobster-trace: TRLC_GUI.Zoom_Text
     # One place kept through every step up and back down, as while a key is
-    # held. Tk alone would end a line off, the long field wrapping anew.
+    # held.
     pane, zoom = zoomable
     pane.text.yview("6.0 + 1 display lines")
     pane.text.update()
@@ -774,6 +777,9 @@ def test_the_top_line_comes_back_after_many_steps(zoomable):
     place = pane.place()
     for factor in (*STEPS[3:], *STEPS[-2:1:-1]):
         zoom(factor)
+    # Away from there: with some fonts Tk alone ends up there.
+    pane.text.yview("1.0")
+    pane.text.update()
     pane.restore(place)
     pane.text.update()
     assert pane.text.index("@0,0") == top

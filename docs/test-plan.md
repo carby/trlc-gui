@@ -357,21 +357,28 @@ events that must change nothing:
   - *Lists:* the columns hold their texts up to their caps times the factor,
     also for a project shown while zoomed, and are as before back at 100
     percent. That includes the diagnostics' columns, which fit their texts
-    too (`Show_Diagnostics`), and the font of the explanation rows. A
-    selected row in view stays in view; one scrolled away isn't pulled back.
+    too (`Show_Diagnostics`), and the font of the explanation rows. The
+    message column holds its longest message or explanation line, which
+    scrolling right reaches, and fills the list when everything fits. A
+    selected row in view stays in view; one scrolled away isn't pulled
+    back, nor is one no longer selected.
   - *Details:* fonts and indents follow, with the text, the selection and the
     current link kept; the line at the top stays there to within a line; a
     current link in view stays in view, and one out of view isn't pulled
-    back.
+    back. After another record is shown, the old place is dropped; a link
+    Tab moved to since is shown.
   - *Keys:* each of Ctrl with plus, =, keypad plus, minus, keypad minus, 0
     and the keypad's 0 with Num Lock on and off, as X11 sends it, with the
     focus in each area, leaving the search text alone. A held key, repeated
     before Tk is idle, up to the largest step and back, keeps the selected
-    rows and the current link in view, in the first window and the smallest.
+    rows and the current link in view, in the first window and the smallest,
+    bringing them back once, after the last step.
   - *Window:* every area keeps its minimum times the factor at every step,
     in the smallest window with both banners and with a divider dragged to
     either end; a window below the new minimum grows, and comes back with
-    Ctrl+0; dividers are clamped before rows and links are brought back.
+    Ctrl+0; dividers are clamped before rows and links are brought back. A
+    record selected, or a link tabbed to, before that stays in view. Quitting
+    before it leaves nothing for Tk to run.
   - *Screen:* a step is refused where the smallest window would not fit, in
     height against the measured window and menu bar with the margin kept
     free, and in width to the pixel; a refused step and both ends change

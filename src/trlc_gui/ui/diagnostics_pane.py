@@ -6,16 +6,17 @@ A ttk.Treeview with one row per diagnostic, in the order trlc reported
 them. trlc's explanation, where there is one, is in rows of its own under
 the message, one per line, since a Treeview row shows a single line. The
 message is the last column, so the category stays in view when a message
-is long, and a horizontal scrollbar reaches the rest. The other columns are
-as wide as their longest text, up to a cap, so the message keeps what they
-don't need at any text size (Zoom_Text).
+is long. It is at least as wide as its longest message or explanation line,
+with no cap, so a horizontal scrollbar reaches the end of each. The other
+columns are as wide as their longest text, up to a cap, so the message keeps
+what they don't need at any text size (Zoom_Text).
 """
 
 import tkinter.font
 import tkinter.ttk as ttk
 from pathlib import Path
 
-from trlc_gui.ui.text_size import fit
+from trlc_gui.ui.text_size import CELL_PADDING, fit, style_font
 
 COLUMNS = ("kind", "file", "line", "record", "category", "message")
 
@@ -44,8 +45,10 @@ class DiagnosticsPane:
         # indented under a tree column.
         self.tree = ttk.Treeview(self.frame, columns=COLUMNS,
                                  show="headings", selectmode="browse")
-        # Each column's cells, as show() last got them.
-        self.texts = {column: [] for column in MAX_WIDTHS}
+        # Each column's cells, and the explanation lines, as show() last
+        # got them.
+        self.texts = {column: [] for column in COLUMNS}
+        self.explanations = []
         self.factor = 1  # the text size, as rescale() last got it
         for column in COLUMNS:
             anchor = "e" if column == "line" else "w"
@@ -85,16 +88,17 @@ class DiagnosticsPane:
         project's directory."""
         self.tree.delete(*self.tree.get_children())
         self.rows = {}
-        self.texts = {column: [] for column in MAX_WIDTHS}
+        self.texts = {column: [] for column in COLUMNS}
+        self.explanations = []
         for diagnostic in diagnostics:
             cells = values(diagnostic, directory)
             for column, cell in zip(COLUMNS, cells):
-                if column in self.texts:
-                    self.texts[column].append(str(cell))
+                self.texts[column].append(str(cell))
             row = self.tree.insert("", "end", open=True, values=cells,
                                    tags=("diagnostic",))
             self.rows[row] = diagnostic
             for line in (diagnostic.explanation or "").splitlines():
+                self.explanations.append(line)
                 self.tree.insert(row, "end",
                                  values=("", "", "", "", "", line),
                                  tags=("explanation",))
@@ -118,25 +122,36 @@ class DiagnosticsPane:
         self._set_widths()
 
     def restore(self, row):
-        """Scroll row, from place(), back into view, if there is such a row
-        still: Tk keeps the first row in place, so larger rows push the
-        others out."""
-        if row is not None and self.tree.exists(row):
+        """Scroll row, from place(), back into view, if it is still the
+        selected one: Tk keeps the first row in place, so larger rows push
+        the others out. A row selected since is left where it is."""
+        if row in self.tree.selection():
             self.tree.see(row)
 
     def _set_widths(self):
-        """Fit every column but the message to the texts show() noted, at
-        the present text size."""
-        for column in COLUMNS:
-            if column == "message":
-                self.tree.column(column, minwidth=round(
-                    MESSAGE_MIN_WIDTH * self.factor))
-            else:
-                self.tree.column(
-                    column, minwidth=round(MIN_WIDTH * self.factor),
-                    width=fit(self.tree, self.texts[column],
-                              column.capitalize(),
-                              round(MAX_WIDTHS[column] * self.factor)))
+        """Fit the columns to the texts show() noted, at the present text
+        size."""
+        for column in MAX_WIDTHS:
+            self.tree.column(
+                column, minwidth=round(MIN_WIDTH * self.factor),
+                width=fit(self.tree, self.texts[column], column.capitalize(),
+                          round(MAX_WIDTHS[column] * self.factor)))
+        # After the others: Tk then widens or narrows it to its minwidth,
+        # or to what they leave of the list, whichever is more.
+        self.tree.column("message", minwidth=self._message_width())
+
+    def _message_width(self):
+        """What the longest message or explanation line needs, however long,
+        and no less than MESSAGE_MIN_WIDTH times the text size."""
+        rows = style_font(self.tree, "Treeview")
+        italic, = self.fonts
+        # Each distinct text once, as fit() does.
+        widest = max(
+            [rows.measure(text) for text in set(self.texts["message"])]
+            + [italic.measure(line) for line in set(self.explanations)],
+            default=0)
+        return max(widest + CELL_PADDING,
+                   round(MESSAGE_MIN_WIDTH * self.factor))
 
     def select(self, diagnostic):
         """Select diagnostic's row, scroll it into view and give the list

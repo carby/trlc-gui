@@ -1243,9 +1243,12 @@ classDiagram
   extra width, so the category stays in view. The others are as wide as
   their longest text or heading, with `fit()`, up to 90, 160, 50, 160 and
   150 pixels times the zoom factor, so the message keeps what they don't
-  need (`Zoom_Text`); a horizontal scrollbar
-  reaches the rest of a long message, and every column at the window's
-  smallest size.
+  need (`Zoom_Text`). The message column's `minwidth` is what its longest
+  message or explanation line takes, each in its own font, plus
+  `CELL_PADDING`, and no less than 200 pixels times the factor, with no
+  cap. So a horizontal scrollbar reaches the end of every message, and
+  every column at the window's smallest size. Tk widens or narrows the
+  column with its `minwidth`, and stretches it over a wider list.
   - The `explanation`, where there is one, is under the message: one child
     row per line, in italics, in the message column, open from the start.
     A Treeview row shows a single line, so a message's lines are joined.
@@ -1298,17 +1301,21 @@ classDiagram
   and the status bar have nothing of the kind, so they have none of them.
   - `RecordTree` fits its columns again, to the texts it noted in
     `show()`, without rebuilding the rows.
-  - `DiagnosticsPane` does the same with every column but the message, and
-    gives its italic font, for the explanations, its new size.
-  - Both lists scroll the selected row back into view if it was in view:
-    Tk keeps the first row in place, so larger rows push it out.
+  - `DiagnosticsPane` does the same, measures the message column's texts
+    again, each distinct one once, and gives its italic font, for the
+    explanations, its new size.
+  - Both lists scroll the selected row back into view if it was in view
+    and is still the selected one: Tk keeps the first row in place, so
+    larger rows push it out.
   - `DetailsPane` gives its copies of the default font, for bold, italics
     and the title, their new sizes, and measures the indents (`lmargin2`)
     again. The text isn't written again, so the current link and a
     selection stay. `restore()` puts the line that was at the top back
     there, to within a line, as Tk alone would drift, as far as to the
-    record's start. Then the current
-    link is scrolled into view if it was in view (`Keyboard_Navigation`).
+    record's start. Then the current link is scrolled into view if it was
+    in view, or if Tab has moved to it since `place()`
+    (`Keyboard_Navigation`). If another record is shown since, `restore()`
+    does nothing: `place()` notes `links`, a new list for each record.
 - **`App.zoom(step)`** is the one way the size changes:
   1. It does nothing unless `can_zoom(step)`: `after(step)` must be another
      factor than the present one, and a larger one must pass
@@ -1342,8 +1349,7 @@ classDiagram
   64 pixels of the height, is kept free for the window's title bar and the
   desktop's panel, which Tk can't tell the size of. With DejaVu Sans 10 at
   96 dpi, that gives up to 175 percent on 1366 × 768, 250 on 1920 × 1080,
-  and 300
-  on 2560 × 1440. Smaller sizes and the default are never refused.
+  and 300 on 2560 × 1440. Smaller sizes and the default are never refused.
 
 **Shortcuts and errors**
 - **`App` binds the shortcuts on `root`** (`Standard_Shortcuts`): `<F5>`,
@@ -1370,9 +1376,10 @@ classDiagram
     no close button and Escape doesn't dismiss it.
   - **`App.quit()`**, Ctrl+Q or File › Quit, destroys `root`, which ends
     the main loop (activity diagram 1). Closing the window calls it too
-    (`WM_DELETE_WINDOW`), so there is one way out. A load or a scan
-    still running is on a daemon thread, which ends with the process,
-    and `cli.main()` returns 0.
+    (`WM_DELETE_WINDOW`), so there is one way out. It first cancels a
+    pending `finish_zoom()` or `clamp_panes()`, which Tk would otherwise
+    report as errors. A load or a scan still running is on a daemon
+    thread, which ends with the process, and `cli.main()` returns 0.
 - **No exception hook is installed.** By default, Tkinter's
   `report_callback_exception` prints the stack trace to stderr and keeps the
   event loop running. That is exactly `Errors_To_Stderr`, so `App` doesn't
@@ -1455,11 +1462,12 @@ classDiagram
   nothing from 175. Fitted, they leave it 314 to 461 at 150 percent in
   the test projects, and more than before at 100. The largest sizes still
   need the scrollbar or a wider window: in `check_results`, whose longest
-  message is 366 pixels at 100 percent, that one is cut from about 125
-  percent, and at 250 no message shows without scrolling. A width the user dragged is
-  fitted again at the next zoom or load, as in the record list. Rejected:
-  multiplying the fixed widths. Found in the architecture review of
-  zoom-text.
+  message is 369 pixels at 100 percent, that one is cut from about 125
+  percent, and at 250 no message shows without scrolling. The message
+  column is as wide as its longest text, so the scrollbar reaches all of
+  it. A width the user dragged is fitted again at the next zoom or load,
+  as in the record list. Rejected: multiplying the fixed widths. Found in
+  the architecture review of zoom-text.
 - **Counts in words, a count of none left out** (`Diagnostic_Counts_In_List`):
   "2 errors, 1 warning", "1 warning". A count that isn't there is none,
   and leaving it out keeps the column narrow in a list that is

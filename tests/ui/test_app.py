@@ -2609,8 +2609,8 @@ def put_at_bottom(widget, index, root):
 
 
 @pytest.mark.parametrize("window", ["default", "smallest"])
-def test_a_held_zoom_key_keeps_the_rows_and_link_in_view(app, screen,
-                                                         tmp_path, window):
+def test_a_held_zoom_key_keeps_the_rows_and_link_in_view(
+        app, screen, tmp_path, monkeypatch, window):
     # lobster-trace: TRLC_GUI.Zoom_Text
     # lobster-trace: TRLC_GUI.Keyboard_Navigation
     # The key repeats before Tk is idle, so finish_zoom() runs only once,
@@ -2635,6 +2635,11 @@ def test_a_held_zoom_key_keeps_the_rows_and_link_in_view(app, screen,
     link = f"{app.details.links[app.details.current_link][0]}.first"
     put_at_bottom(details, link, app.root)
 
+    finishes = []
+    finish_zoom = app.finish_zoom
+    monkeypatch.setattr(app, "finish_zoom", lambda: (
+        finishes.append(1), finish_zoom()))
+
     def check(factor):
         assert app.text_size.factor == factor
         assert app.record_tree.tree.bbox("Long.R52"), "record"
@@ -2646,7 +2651,60 @@ def test_a_held_zoom_key_keeps_the_rows_and_link_in_view(app, screen,
         for _ in range(STEPS.index(STEPS[-1]) - STEPS.index(1)):
             details.event_generate("<KeyPress>", keysym=keysym, state=state)
         settle(app.root)
+        # Once, after the last step, not between the steps.
+        assert finishes == [1]
+        finishes.clear()
         check(factor)
+
+
+def scrolled_record(app, tmp_path):
+    """app with a record shown, its details scrolled down."""
+    app.swap_in(ProjectLoader().load(long_project(tmp_path / "long")))
+    app.show_record("Long.R05")
+    settle(app.root)
+    app.details.text.yview("30.0")
+    settle(app.root)
+    assert app.details.text.index("@0,0") != "1.0"
+
+
+def test_a_record_selected_before_finish_zoom_is_left_in_view(app, tmp_path):
+    # lobster-trace: TRLC_GUI.Zoom_Text
+    scrolled_record(app, tmp_path)
+    app.zoom(1)
+    app.record_tree.tree.selection_set("Long.R50")
+    app.show_record("Long.R50")
+    assert app.zoom_job is not None
+    settle(app.root)
+    assert app.current == "Long.R50"
+    assert app.details.text.index("@0,0") == "1.0"
+    assert app.record_tree.tree.bbox("Long.R50")
+
+
+def test_a_link_tabbed_to_before_finish_zoom_is_left_in_view(app, tmp_path):
+    # lobster-trace: TRLC_GUI.Zoom_Text
+    # lobster-trace: TRLC_GUI.Keyboard_Navigation
+    # From the top, where the first link is far below.
+    app.swap_in(ProjectLoader().load(long_project(tmp_path / "long")))
+    app.show_record("Long.R05")
+    settle(app.root)
+    app.zoom(1)
+    app.details.next_link(1)
+    assert app.zoom_job is not None
+    settle(app.root)
+    tag, _ = app.details.links[app.details.current_link]
+    assert app.details.text.bbox(f"{tag}.first")
+
+
+def test_quitting_before_finish_zoom_leaves_nothing_to_run(app):
+    # lobster-trace: TRLC_GUI.Zoom_Text
+    # lobster-trace: TRLC_GUI.Standard_Shortcuts
+    # Tk would report a job left over as an error on stderr.
+    tk_ = app.root.tk
+    app.zoom(1)
+    app.clamp_when_idle()
+    assert app.zoom_job is not None and app.clamp_job is not None
+    app.quit()
+    assert tk_.splitlist(tk_.call("after", "info")) == ()
 
 
 def test_finish_zoom_clamps_before_it_restores(app, monkeypatch):

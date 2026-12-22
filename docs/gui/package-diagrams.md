@@ -156,8 +156,8 @@ flowchart TB
   (class diagrams, "Structure").
 - **`text_size` is no view: it imports only tkinter, and `App` and the
   views may import it.** `App` alone creates the `TextSize` and tells the
-  views the factor; the two lists use only its functions `fit()` and
-  `style_font()` (`Zoom_Text`).
+  views the factor; the two lists use only its function `fit()`
+  (`Zoom_Text`).
 - **The import-rule test** from the component diagrams also fails on a
   cycle and on any arrow not drawn here.
 

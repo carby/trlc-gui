@@ -144,14 +144,16 @@ class DetailsPane:
         self._replace([])
 
     def place(self):
-        """What is in view, for restore(): the index of the top line, and
-        whether the current link is in view. Asked before the fonts change,
+        """What is in view, for restore(): the index of the top line,
+        whether the current link is in view, and the links and the current
+        link, to tell what has changed since. Asked before the fonts change,
         as it can't be told afterwards."""
         in_view = False
         if self.current_link is not None:
             tag, _ = self.links[self.current_link]
             in_view = self.text.bbox(f"{tag}.first") is not None
-        return self.text.index("@0,0"), in_view
+        return (self.text.index("@0,0"), in_view, self.links,
+                self.current_link)
 
     def rescale(self, factor):
         """Follow TkDefaultFont to its new size. Nothing here is given in
@@ -164,10 +166,16 @@ class DetailsPane:
     def restore(self, place):
         """Put the line that was at the top back there, as Tk alone would
         drift as the lines wrap anew; then the current link back into view,
-        if it was in view (Keyboard_Navigation)."""
-        top, link_was_in_view = place
+        if it was in view or Tab has moved to it since
+        (Keyboard_Navigation). Does nothing if another record is shown since
+        place()."""
+        top, link_was_in_view, links, link = place
+        # A new list for each record shown.
+        if links is not self.links:
+            return
         self.text.yview(top)
-        if link_was_in_view and self.current_link is not None:
+        if self.current_link is not None and (link_was_in_view
+                                              or self.current_link != link):
             tag, _ = self.links[self.current_link]
             self.text.see(f"{tag}.first")
 

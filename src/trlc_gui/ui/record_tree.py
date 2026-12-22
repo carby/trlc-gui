@@ -98,10 +98,10 @@ class RecordTree:
         self._set_widths()
 
     def restore(self, row):
-        """Scroll row, from place(), back into view, if there is such a row
-        still: Tk keeps the first row in place, so larger rows push the
-        others out."""
-        if row is not None and self.tree.exists(row):
+        """Scroll row, from place(), back into view, if it is still the
+        selected one: Tk keeps the first row in place, so larger rows push
+        the others out. A row selected since is left where it is."""
+        if row in self.tree.selection():
             self.tree.see(row)
 
     def _set_widths(self):

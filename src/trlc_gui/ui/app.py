@@ -493,8 +493,12 @@ class App:
 
     def quit(self):
         """End the main loop and close the window: Ctrl+Q, File › Quit, and
-        closing the window. A load or a scan still running is on a daemon thread, which
-        ends with the process (Standard_Shortcuts)."""
+        closing the window. A load or a scan still running is on a daemon
+        thread, which ends with the process (Standard_Shortcuts)."""
+        # Tk would report them as errors once the window is gone.
+        for job in (self.zoom_job, self.clamp_job):
+            if job is not None:
+                self.root.after_cancel(job)
         self.root.destroy()
 
     def on_escape(self, event):
