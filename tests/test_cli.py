@@ -180,7 +180,11 @@ def test_an_absolute_directory_needs_no_current_directory(
                             capture_output=True, text=True, timeout=60)
     expected = sorted(ProjectLoader().load(directory).records)
     assert expected
-    assert (result.returncode, result.stderr) == (0, f"{expected}\n")
+    # fontconfig prints "Fontconfig error:" lines when there is no current
+    # directory, and Tk still gets the right font.
+    stderr = "".join(line for line in result.stderr.splitlines(keepends=True)
+                     if not line.startswith("Fontconfig error:"))
+    assert (result.returncode, stderr) == (0, f"{expected}\n")
 
 
 def test_a_relative_directory_needs_the_current_directory(

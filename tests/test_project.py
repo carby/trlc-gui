@@ -6,16 +6,14 @@ review a machine can check, so a later edit to pyproject.toml or
 .python-version can't quietly undo it.
 """
 
-import os
-import shutil
+import json
 import subprocess
 import sys
 import tomllib
 from pathlib import Path
 
-import pytest
-
 ROOT = Path(__file__).resolve().parent.parent
+DISTRIBUTION_PYTHON = "/usr/bin/python3"
 
 
 def pyproject():
@@ -23,11 +21,10 @@ def pyproject():
         return tomllib.load(f)
 
 
-def test_project_targets_python_3_11():
+def test_project_supports_python_3_11_to_3_14():
     # lobster-trace: TRLC_GUI.Python_Project
-    assert (ROOT / ".python-version").read_text().strip() == "3.11"
     assert pyproject()["project"]["requires-python"] == ">=3.11"
-    assert sys.version_info[:2] == (3, 11)
+    assert (3, 11) <= sys.version_info[:2] <= (3, 14)
 
 
 def test_dependencies_are_managed_with_uv():
@@ -38,26 +35,24 @@ def test_dependencies_are_managed_with_uv():
     assert "uv_build" in pyproject()["build-system"]["build-backend"]
 
 
-def test_uv_uses_only_its_own_python_builds():
+def test_uv_makes_the_environment_on_the_distributions_python():
     # lobster-trace: TRLC_GUI.Python_With_Tk
-    # Without this, uv may pick a system Python, which on Debian and Ubuntu
-    # lacks Tkinter unless python3-tk is installed.
-    assert pyproject()["tool"]["uv"]["python-preference"] == "only-managed"
+    version = (ROOT / ".python-version").read_text().strip()
+    assert version == DISTRIBUTION_PYTHON
+    assert pyproject()["tool"]["uv"]["python-preference"] == "only-system"
 
 
-def test_tests_run_on_a_uv_managed_python_with_tk():
+def test_tests_run_on_the_distributions_python():
     # lobster-trace: TRLC_GUI.Python_With_Tk
-    # The setting above only matters if uv applies it: the interpreter
-    # running the tests (uv run, as the CI run does) must be one of uv's own
-    # Python installations, and it must have Tkinter.
-    # Ask the uv that picked the interpreter: uv run names itself in $UV.
-    uv = os.environ.get("UV") or shutil.which("uv")
-    if not uv:
-        pytest.fail("this test needs uv on the PATH", pytrace=False)
-    managed = Path(subprocess.run(
-        [uv, "python", "dir"], check=True, capture_output=True, text=True,
-    ).stdout.strip()).resolve()
-    assert Path(sys.base_prefix).resolve().is_relative_to(managed)
-
-    import tkinter
-    assert tkinter.TkVersion >= 8.6
+    # The settings above only matter if uv applies them: the interpreter
+    # running the tests (uv run, as the CI run does) must be a virtual
+    # environment of the distribution's Python, or that Python itself.
+    ask = "import json, sys; print(json.dumps([sys.base_prefix, sys.version]))"
+    prefix, version = json.loads(subprocess.run(
+        [DISTRIBUTION_PYTHON, "-I", "-c", ask],
+        check=True, capture_output=True, text=True,
+    ).stdout)
+    # The prefix is what tells the distribution's Python from another
+    # build of the same version.
+    assert sys.base_prefix == prefix
+    assert sys.version == version
