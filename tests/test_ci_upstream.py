@@ -147,6 +147,31 @@ def test_a_direct_commit_is_refused_and_named(repo):
     assert answer(repo.ask(tip)) == (3, f"{short} made on master\n", "")
 
 
+def test_every_direct_commit_is_named(repo):
+    # lobster-trace: TRLC_GUI.Update_From_Remote
+    first = repo.commit("first", repo.base)
+    repo.ref(TRACKING, repo.commit("second", first))
+    done = repo.ask()
+    assert done.returncode == 3
+    assert [line.split(" ", 1)[1] for line in done.stdout.splitlines()] == [
+        "second", "first"]
+
+
+def test_a_direct_commit_that_a_merge_brought_in_is_accepted(repo):
+    # lobster-trace: TRLC_GUI.Update_From_Remote
+    # Another clone merged the remote's master through its gate and pushed.
+    direct = repo.commit("made on master", repo.merge(repo.base))
+    tip = repo.commit("Merge the remote's master", repo.base, direct)
+    repo.ref(TRACKING, tip)
+    assert answer(repo.ask(tip)) == (0, "", "")
+
+
+def test_a_commit_that_does_not_exist_is_not_an_update(repo):
+    # lobster-trace: TRLC_GUI.Update_From_Remote
+    behind(repo)
+    assert answer(repo.ask("0" * 39 + "1")) == (2, "", "")
+
+
 def test_a_tag_named_master_is_not_taken_for_the_branch(repo):
     # lobster-trace: TRLC_GUI.Update_From_Remote
     tip = behind(repo)

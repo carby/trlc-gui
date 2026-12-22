@@ -65,8 +65,8 @@ flowchart LR
 - **Merge a branch into master** is the only way a new change reaches
   master. A commit made directly on master is refused (`Merge_Gate`). A
   branch based on an older master is rebased onto master first, with
-  `scripts/merge` (`Rebase_Before_Merge`). While master is behind the
-  remote's, the merge is refused until master is updated
+  `scripts/merge` (`Rebase_Before_Merge`). While master can be
+  updated from the remote, the merge is refused until it is
   (`Update_From_Remote`).
 - **Update master from the remote** brings in what other clones merged and
   pushed, with `git pull --ff-only` (`Update_From_Remote`). It doesn't

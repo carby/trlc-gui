@@ -272,8 +272,10 @@ To work on trlc-gui, in a fresh clone:
    git pull --ff-only
    ```
 
-   It runs no checks and makes no merge commit. While master is behind the
-   remote's, every merge into it is refused, so update before you merge.
+   It runs no checks and makes no merge commit. While master can be
+   updated this way, every merge into it is refused, so update before you
+   merge. Without the network, `git merge --ff-only @{upstream}` updates
+   to what was last fetched.
    [Diagram 5](docs/process/activity-diagrams.md#5-update-master-from-the-remote)
    gives the reasons for what follows.
 
@@ -285,14 +287,17 @@ To work on trlc-gui, in a fresh clone:
    git pull --ff-only
    ```
 
-   **git says `Not possible to fast-forward`.** Both your master and the
-   remote's have moved on. After a plain `git pull`, run
-   `git merge --abort` first. List your local merges, then move master
-   back to where the two parted, update, and merge each of those branches
-   again:
+   **git says `Not possible to fast-forward`.** After a plain `git pull`,
+   it is `divergent branches`, `master's tip isn't an ancestor`, or, if
+   you pull with rebase, a refusal that leaves a rebase in progress. Both
+   your master and the remote's have moved on. If `git status` shows a
+   merge in progress, run `git merge --abort` first; if a rebase, `git
+   rebase --abort`. List your local merges, oldest first, then move master
+   back to where the two parted, update, and merge those branches again in
+   that order:
 
    ```bash
-   git log --merges --first-parent @{upstream}..master
+   git log --reverse --merges --first-parent @{upstream}..master
    git reset --keep $(git merge-base master @{upstream})
    git pull --ff-only
    scripts/merge <branch>
@@ -328,13 +333,21 @@ To work on trlc-gui, in a fresh clone:
    git pull --ff-only
    ```
 
-   **`git pull --ff-only` says `Refused: master only moves forward through
-   a merge`, with nothing about tracking.** Your clone's master has the
-   gate from before it allowed this update. Turn the hooks off for this one
-   command, this once:
+   **`git pull --ff-only` is refused and suggests
+   `git merge --no-ff <branch>`.** Your clone's master has the gate from
+   before it allowed this update. Put master's files back, and list the
+   commits made directly on the remote's master:
 
    ```bash
    git reset --merge
+   git log --oneline --first-parent --no-merges master..@{upstream}
+   ```
+
+   If it lists none, turn the hooks off for one command, this once. If it
+   lists any, they skipped the gate: merge the remote's master as above
+   instead.
+
+   ```bash
    git -c core.hooksPath=/dev/null pull --ff-only
    ```
 

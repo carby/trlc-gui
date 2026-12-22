@@ -148,7 +148,7 @@ flowchart TD
   every merge creates a merge commit and the hook runs. A merge that stops on a conflict is
   concluded with `git commit`, which runs the same hook, so it's gated
   through the same steps.
-- **A master that is behind the remote's is updated first**, by a
+- **A master that can be updated from the remote is updated first**, by a
   fast-forward (`Update_From_Remote`, diagram 5). Any merge into it is
   refused until then, before any rebase or run.
 - **A branch based on an older master is rebased first.** Its commits were
@@ -529,8 +529,8 @@ flowchart TD
   direct commit on the remote's first-parent line skipped the gate. It gets
   in through a merge, which checks it. Once that merge is pushed, other
   clones can update to it: on its first-parent line they see only merges.
-- **A direct commit that fails its run blocks every clone**, since no merge
-  can leave it out. The remote's master has to be moved back, with a push
+- **A direct commit that fails its run blocks every clone's update**, since
+  no merge can leave it out. The remote's master has to be moved back, with a push
   that the people sharing it have agreed on.
 - **Master is updated before anything is merged into it.** While master
   could be updated, `scripts/merge` and `ci-gate` refuse a merge of any
@@ -560,7 +560,9 @@ flowchart TD
   commit that came from the remote.
 - **The first update to this rule** is judged by the hooks on the clone's
   older master, which refuse it. That clone turns the hooks off for one
-  command: `git -c core.hooksPath=/dev/null pull --ff-only`.
+  command: `git -c core.hooksPath=/dev/null pull --ff-only`. That skips
+  this rule too, so the README has the developer look for direct commits
+  first.
 
 ## Traceability
 
