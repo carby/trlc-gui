@@ -177,12 +177,12 @@ def on_the_distributions_python(installed, flow):
 
 
 def test_the_clone_is_of_the_commit_under_test(flow):
-    # lobster-trace: TRLC_GUI.Local_Build_And_Install
+    # lobster-trace: TRLC_GUI_Process.Local_Build_And_Install
     assert flow["head"] == flow["root_head"]
 
 
 def test_uv_build_gives_a_wheel_and_an_sdist(flow):
-    # lobster-trace: TRLC_GUI.Local_Build_And_Install
+    # lobster-trace: TRLC_GUI_Process.Local_Build_And_Install
     version = tomllib.loads(
         (ROOT / "pyproject.toml").read_text())["project"]["version"]
     assert flow["dist"] == [f"trlc_gui-{version}-py3-none-any.whl",
@@ -190,7 +190,7 @@ def test_uv_build_gives_a_wheel_and_an_sdist(flow):
 
 
 def test_both_distributions_hold_the_whole_application(flow):
-    # lobster-trace: TRLC_GUI.Local_Build_And_Install
+    # lobster-trace: TRLC_GUI_Process.Local_Build_And_Install
     # Every module in the clone, in both; no tests in the wheel (package
     # diagrams); the wheel names its command.
     dist = flow["where"] / "dist"
@@ -216,7 +216,7 @@ def test_both_distributions_hold_the_whole_application(flow):
 
 
 def test_the_install_uses_the_distributions_python_and_its_tk(flow):
-    # lobster-trace: TRLC_GUI.Local_Build_And_Install
+    # lobster-trace: TRLC_GUI_Process.Local_Build_And_Install
     # lobster-trace: TRLC_GUI.Python_With_Tk
     installed = flow["installed"]
     on_the_distributions_python(installed, flow)
@@ -224,7 +224,7 @@ def test_the_install_uses_the_distributions_python_and_its_tk(flow):
 
 
 def test_the_install_resolves_from_the_index_not_the_lock(flow):
-    # lobster-trace: TRLC_GUI.Local_Build_And_Install
+    # lobster-trace: TRLC_GUI_Process.Local_Build_And_Install
     # The receipt is what uv tool upgrade installs again: the clone, with
     # no constraints or overrides, so trlc comes from pyproject.toml's
     # range.
@@ -240,15 +240,15 @@ def test_the_install_resolves_from_the_index_not_the_lock(flow):
 
 
 def test_the_installed_command_runs_by_name(flow):
-    # lobster-trace: TRLC_GUI.Local_Build_And_Install
+    # lobster-trace: TRLC_GUI_Process.Local_Build_And_Install
     done = flow["help"]
     assert (done.returncode, done.stderr) == (0, "")
     assert done.stdout.startswith("usage: trlc-gui")
 
 
 def test_uv_tool_upgrade_reinstall_installs_each_pulled_change(flow):
-    # lobster-trace: TRLC_GUI.Local_Build_And_Install
-    # lobster-trace: TRLC_GUI.Getting_Started_Guide
+    # lobster-trace: TRLC_GUI_Process.Local_Build_And_Install
+    # lobster-trace: TRLC_GUI_Process.Getting_Started_Guide
     # The README's update command, on the distribution's Python still.
     assert flow["installed"]["pulled"] == 0
     assert [upgraded["pulled"] for upgraded in flow["upgraded"]] == [1, 2]
@@ -257,5 +257,5 @@ def test_uv_tool_upgrade_reinstall_installs_each_pulled_change(flow):
 
 
 def test_uv_tool_uninstall_removes_the_command(flow):
-    # lobster-trace: TRLC_GUI.Local_Build_And_Install
+    # lobster-trace: TRLC_GUI_Process.Local_Build_And_Install
     assert flow["left"] == {"bin": [], "tool": False}

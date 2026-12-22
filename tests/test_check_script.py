@@ -107,7 +107,7 @@ def steps_run(done, calls):
         "no-fc-match", "no-uv", "no-xvfb-run", "no-roadmap"])
 def test_a_missing_tool_exits_2_before_any_step(
         tmp_path, machine, missing, reason):
-    # lobster-trace: TRLC_GUI.Run_CI_Locally
+    # lobster-trace: TRLC_GUI_Process.Run_CI_Locally
     # lobster-trace: TRLC_GUI.Python_With_Tk
     done, calls = run_check(tmp_path, **machine)
     assert done.returncode == 2, done.stdout + done.stderr
@@ -123,7 +123,7 @@ def test_a_missing_tool_exits_2_before_any_step(
 
 @pytest.mark.parametrize("version", ["3.11.2", "3.14.0", None])
 def test_the_platform_line_ends_with_the_python_version(tmp_path, version):
-    # lobster-trace: TRLC_GUI.Run_CI_Locally
+    # lobster-trace: TRLC_GUI_Process.Run_CI_Locally
     # Without an interpreter it stays one line, with no error text in it.
     done, _ = run_check(tmp_path, version=version)
     line = platform_line(done)
@@ -136,7 +136,7 @@ def test_the_platform_line_ends_with_the_python_version(tmp_path, version):
 
 
 def test_the_steps_run_without_what_steers_uv_or_python(tmp_path):
-    # lobster-trace: TRLC_GUI.Run_CI_Locally
+    # lobster-trace: TRLC_GUI_Process.Run_CI_Locally
     # lobster-trace: TRLC_GUI.Python_With_Tk
     done, calls = run_check(
         tmp_path, env={var: "1" for var in STEERING})

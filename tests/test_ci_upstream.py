@@ -85,19 +85,19 @@ def behind(repo):
 
 
 def test_the_helper_is_executable():
-    # lobster-trace: TRLC_GUI.Update_From_Remote
+    # lobster-trace: TRLC_GUI_Process.Update_From_Remote
     assert os.access(HELPER, os.X_OK)
 
 
 def test_behind_by_merges_can_be_updated(repo):
-    # lobster-trace: TRLC_GUI.Update_From_Remote
+    # lobster-trace: TRLC_GUI_Process.Update_From_Remote
     tip = behind(repo)
     assert answer(repo.ask()) == (0, "", "")
     assert answer(repo.ask(tip)) == (0, "", "")
 
 
 def test_a_commit_that_is_not_the_tip_is_not_an_update(repo):
-    # lobster-trace: TRLC_GUI.Update_From_Remote
+    # lobster-trace: TRLC_GUI_Process.Update_From_Remote
     older = repo.merge(repo.base)
     repo.ref(TRACKING, repo.merge(older))
     assert answer(repo.ask(older)) == (1, "", "")
@@ -105,7 +105,7 @@ def test_a_commit_that_is_not_the_tip_is_not_an_update(repo):
 
 @pytest.mark.parametrize("state", ["equal", "ahead", "diverged"])
 def test_a_master_that_is_not_just_behind_has_nothing_to_update(repo, state):
-    # lobster-trace: TRLC_GUI.Update_From_Remote
+    # lobster-trace: TRLC_GUI_Process.Update_From_Remote
     if state != "equal":
         repo.ref("refs/heads/master", repo.merge(repo.base))
     if state == "diverged":
@@ -117,7 +117,7 @@ def test_a_master_that_is_not_just_behind_has_nothing_to_update(repo, state):
     "none", "local-branch", "local-master", "other-remote-branch",
     "no-tracking-ref"])
 def test_only_a_remotes_master_counts(repo, upstream):
-    # lobster-trace: TRLC_GUI.Update_From_Remote
+    # lobster-trace: TRLC_GUI_Process.Update_From_Remote
     # Whatever the upstream is, it has advanced only by merges.
     tip = behind(repo)
     if upstream == "none":
@@ -139,7 +139,7 @@ def test_only_a_remotes_master_counts(repo, upstream):
 
 
 def test_a_direct_commit_is_refused_and_named(repo):
-    # lobster-trace: TRLC_GUI.Update_From_Remote
+    # lobster-trace: TRLC_GUI_Process.Update_From_Remote
     direct = repo.commit("made on master", repo.merge(repo.base))
     tip = repo.merge(direct)
     repo.ref(TRACKING, tip)
@@ -148,7 +148,7 @@ def test_a_direct_commit_is_refused_and_named(repo):
 
 
 def test_every_direct_commit_is_named(repo):
-    # lobster-trace: TRLC_GUI.Update_From_Remote
+    # lobster-trace: TRLC_GUI_Process.Update_From_Remote
     first = repo.commit("first", repo.base)
     repo.ref(TRACKING, repo.commit("second", first))
     done = repo.ask()
@@ -158,7 +158,7 @@ def test_every_direct_commit_is_named(repo):
 
 
 def test_a_direct_commit_that_a_merge_brought_in_is_accepted(repo):
-    # lobster-trace: TRLC_GUI.Update_From_Remote
+    # lobster-trace: TRLC_GUI_Process.Update_From_Remote
     # Another clone merged the remote's master through its gate and pushed.
     direct = repo.commit("made on master", repo.merge(repo.base))
     tip = repo.commit("Merge the remote's master", repo.base, direct)
@@ -167,13 +167,13 @@ def test_a_direct_commit_that_a_merge_brought_in_is_accepted(repo):
 
 
 def test_a_commit_that_does_not_exist_is_not_an_update(repo):
-    # lobster-trace: TRLC_GUI.Update_From_Remote
+    # lobster-trace: TRLC_GUI_Process.Update_From_Remote
     behind(repo)
     assert answer(repo.ask("0" * 39 + "1")) == (2, "", "")
 
 
 def test_a_tag_named_master_is_not_taken_for_the_branch(repo):
-    # lobster-trace: TRLC_GUI.Update_From_Remote
+    # lobster-trace: TRLC_GUI_Process.Update_From_Remote
     tip = behind(repo)
     repo.ref("refs/tags/master", tip)
     assert repo.ask().returncode == 0
@@ -182,7 +182,7 @@ def test_a_tag_named_master_is_not_taken_for_the_branch(repo):
 @pytest.mark.parametrize("command", ["merge-base", "rev-list", "log"])
 def test_a_git_command_that_fails_never_allows_the_update(
         repo, tmp_path, command):
-    # lobster-trace: TRLC_GUI.Update_From_Remote
+    # lobster-trace: TRLC_GUI_Process.Update_From_Remote
     # log only runs to name direct commits, so give it one.
     repo.ref(TRACKING, repo.commit("made on master", repo.base))
     stubs = tmp_path / "stubs"
