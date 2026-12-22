@@ -17,18 +17,13 @@ the names keep room in a narrow list; the details and the diagnostics
 show in full what a capped cell crops.
 """
 
-import tkinter.font
 import tkinter.ttk as ttk
 
 from trlc_gui.model.project import Record
+from trlc_gui.ui.text_size import fit
 
 # The least the record names get, in pixels, however narrow the list.
 NAME_MIN_WIDTH = 60
-
-# Room around a column's text, in pixels. No theme reports a cell's
-# padding and border as one number, so this is an allowance; a test
-# measures every installed theme against it, as for app.SASH.
-CELL_PADDING = 16
 
 # The most the Type and Problems columns take, in pixels, whatever their
 # text: with the scrollbar, they leave the names more than NAME_MIN_WIDTH
@@ -88,23 +83,14 @@ class RecordTree:
                             else ("type",))
         # Measured now, in the fonts the theme gives the rows and the
         # headings: a later change of font is picked up by the next show().
-        self.tree.column("type", width=self.fit(types, "Type",
-                                                TYPE_MAX_WIDTH))
+        self.tree.column("type", width=fit(self.tree, types, "Type",
+                                           TYPE_MAX_WIDTH))
         if texts:
-            self.tree.column("problems", width=self.fit(
-                texts, "Problems", PROBLEMS_MAX_WIDTH))
+            self.tree.column("problems", width=fit(
+                self.tree, texts, "Problems", PROBLEMS_MAX_WIDTH))
         for package in project.tree():
             self._insert("", package, "package", records)
         self._focus_first_row()
-
-    def fit(self, texts, heading, most):
-        """The width of a column holding texts under heading: the widest
-        of them, plus CELL_PADDING, and no more than most."""
-        rows = style_font(self.tree, "Treeview")
-        heads = style_font(self.tree, "Treeview.Heading")
-        widest = max([heads.measure(heading)]
-                     + [rows.measure(text) for text in texts])
-        return min(widest + CELL_PADDING, most)
 
     def select(self, fqn):
         """Select fqn's row and scroll it into view; True if it is listed.
@@ -189,13 +175,3 @@ def _plural(count, noun):
     """"1 error", "2 errors": count, and noun in the plural unless it is
     one."""
     return f"{count} {noun}" if count == 1 else f"{count} {noun}s"
-
-
-def style_font(widget, style):
-    """The font ttk's current theme draws style in, in widget's Tk: a
-    named font as itself, so it follows changes to it, and any other as a
-    Font built from it. TkDefaultFont when the theme sets none."""
-    name = str(ttk.Style(widget).lookup(style, "font") or "TkDefaultFont")
-    if name in tkinter.font.names(root=widget):
-        return tkinter.font.nametofont(name, root=widget)
-    return tkinter.font.Font(root=widget, font=name)

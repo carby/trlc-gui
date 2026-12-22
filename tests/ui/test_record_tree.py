@@ -10,9 +10,9 @@ import pytest
 from trlc_gui.model.loader import ProjectLoader
 from trlc_gui.model.project import (ChecksStatus, Diagnostic, DiagnosticKind,
                                     Project, Record)
-from trlc_gui.ui.record_tree import (CELL_PADDING, NAME_MIN_WIDTH,
-                                     PROBLEMS_MAX_WIDTH, TYPE_MAX_WIDTH,
-                                     RecordTree, style_font)
+from trlc_gui.ui.record_tree import (NAME_MIN_WIDTH, PROBLEMS_MAX_WIDTH,
+                                     TYPE_MAX_WIDTH, RecordTree)
+from trlc_gui.ui.text_size import CELL_PADDING, style_font
 
 
 def rows(tree, parent=""):
