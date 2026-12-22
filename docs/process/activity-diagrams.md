@@ -254,8 +254,8 @@ own working tree.
 
 ```mermaid
 flowchart TD
-    start((" ")):::initial --> plat("unset UV_PYTHON;<br/>print the platform: kernel,<br/>distribution, WSL or not,<br/>and the Python version")
-    plat --> env{"does this machine have uv, xvfb-run,<br/>the pinned roadmap CLI, and a<br/>/usr/bin/python3 of 3.11 to 3.14<br/>with Tkinter?"}
+    start((" ")):::initial --> plat("unset what steers uv or Python<br/>elsewhere; print the platform: kernel,<br/>distribution, WSL or not,<br/>and the Python version")
+    plat --> env{"does this machine have uv, xvfb-run,<br/>fc-match, the pinned roadmap CLI, and a<br/>/usr/bin/python3 of 3.11 to 3.14<br/>with Tkinter?"}
     env -->|"[no]"| exit2("exit 2: nothing checked")
     exit2 --> d2(((" "))):::final
     env -->|"[yes]"| s1("trlc on requirements/")
@@ -282,15 +282,18 @@ flowchart TD
   tool the steps need is missing, the command exits 2 before any step, and
   the gate stops the merge without writing a note, so a retry after fixing
   the machine checks the commit afresh. A fail note written by mistake can
-  be removed with `git notes --ref=ci remove <commit>`. A
+  be removed with `git notes --ref=ci remove <commit>`. The font tests
+  need fontconfig's `fc-match`, so it is one of the tools. A
   `/usr/bin/python3` without Tkinter counts as a missing tool,
   python3-tk, and so does one of a version `Python_Project` leaves out.
 - **The tests run on the machine's own Python** (`Python_With_Tk`), the one
   `.python-version` names. Its version follows the distribution, so the
   platform line gives it, and the note in diagram 1 shows which version
-  each commit was tested on. scripts/check first unsets `UV_PYTHON`,
-  which would override `.python-version`: the tests would run on another
-  Python than the line says, or fail and blame the commit.
+  each commit was tested on. scripts/check first unsets what would steer
+  uv or Python elsewhere: `UV_PYTHON`, `UV_NO_CONFIG`, `UV_NO_SYNC`,
+  `UV_PROJECT`, `UV_WORKING_DIR`, `PYTHONHOME` and `PYTHONPATH`. With one
+  of them the tests could run on another Python or other code than the
+  note says, or fail and blame the commit.
 - **No test is skipped for lack of a display, and none shares the
   developer's.** pytest always runs under `xvfb-run`, so the UI and system
   tests run too and the suite is the full one (`Test_Every_Master_Commit`).
@@ -412,7 +415,7 @@ which includes *Turn on the merge gate* and *Run checks locally*.
 
 ```mermaid
 flowchart TD
-    start((" ")):::initial --> tools("install the tools: uv, git, python3-tk,<br/>Xvfb (the xvfb package), Node.js with npm,<br/>and the roadmap CLI at the<br/>version roadmap.toml pins")
+    start((" ")):::initial --> tools("install the tools: uv, git, python3, python3-tk,<br/>fontconfig, Xvfb (the xvfb package), Node.js with npm,<br/>and the roadmap CLI at the<br/>version roadmap.toml pins")
     tools --> clone("git clone the repository")
     clone --> master{"is there a local<br/>master branch?"}
     master -->|"[no]"| sw("git switch master")

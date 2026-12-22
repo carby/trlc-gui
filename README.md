@@ -18,12 +18,23 @@ changes on disk, it offers to reload.
 
 ## Supported platforms
 
-- **Linux**, including Linux under WSL 2 on Windows. trlc-gui isn't
-  supported on macOS or on Windows outside WSL.
-- **CPython 3.11**, which the install command below gets for you and the
-  tests run on. trlc also installs on CPython 3.12 to 3.14, which aren't
-  tested, but not on a free-threaded build such as `3.14t`, nor on 3.15
-  yet.
+trlc-gui runs on your Linux distribution's own Python,
+`/usr/bin/python3`, and its Tk, which draws smooth text. These
+instructions cover:
+
+| Distribution | Its Python |
+|---|---|
+| Debian 12 | 3.11 |
+| Debian 13 | 3.13 |
+| Ubuntu 24.04 | 3.12 |
+| Ubuntu 26.04 | 3.14 |
+
+- **Also under WSL 2** on Windows. trlc-gui isn't supported on macOS or
+  on Windows outside WSL.
+- **CPython 3.11 to 3.14**, but not a free-threaded build such as `3.14t`.
+  The checks run on Python 3.13.
+- **Not covered:** Ubuntu 22.04, whose Python 3.10 is too old, and Fedora
+  45, whose Python 3.15 trlc can't be installed on yet.
 - **A display**: an X11 desktop, a Wayland one with XWayland (most have
   it), or WSLg under WSL.
 
@@ -31,16 +42,19 @@ changes on disk, it offers to reload.
 
 You need:
 
+- **git, Python and its Tkinter**: on Debian or Ubuntu,
+
+  ```bash
+  sudo apt install git python3 python3-tk
+  ```
+
+  Name `python3` too: on Ubuntu 26.04, `python3-tk` alone doesn't bring
+  `/usr/bin/python3`.
 - **uv 0.6.8 or newer**: check with `uv --version`. To install it, see
   [uv's installation guide](https://docs.astral.sh/uv/getting-started/installation/),
   for example `curl -LsSf https://astral.sh/uv/install.sh | sh`, which
   needs curl. Update an older uv with `uv self update`.
-- **git**: on Debian or Ubuntu, `sudo apt install git`.
-- **Network access** to the Python package index (PyPI) and to uv's Python
-  downloads.
-
-You don't need to install Python, Tkinter or any other system package: uv
-downloads a Python that has Tkinter built in.
+- **Network access** to the Python package index (PyPI).
 
 ## Install, update and uninstall
 
@@ -56,12 +70,13 @@ cd trlc-gui
 **Install** the `trlc-gui` command:
 
 ```bash
-uv tool install --managed-python --python 3.11 .
+uv tool install --python /usr/bin/python3 .
 ```
 
-Both options matter. `--managed-python` uses one of uv's own Python
-builds, which always include Tkinter. `--python 3.11` stops uv from
-picking a free-threaded Python, which trlc can't install on.
+Keep `--python /usr/bin/python3`. Without it, uv may pick a Python of its
+own, whose text isn't smoothed, or a free-threaded one, which trlc can't
+install on. Use the full path: plain `python3` may be another Python on
+your `PATH`.
 
 **Update** to newer code: pull it into the clone, then reinstall from it.
 uv rebuilds from the directory you installed from, so keep the clone
@@ -102,41 +117,53 @@ found to standard error.
 
 ## Known problems
 
-Each entry gives what you see, and the command that fixes it.
+Each entry gives what you see, and the command that fixes it. Run the
+`uv tool install` commands in the clone.
 
-**The install fails with `No solution found when resolving dependencies`**,
-saying that `cvc5==1.3.4 has no wheels with a free-threading compatible
-ABI tag`. uv picked a free-threaded Python. Install with the version
-named, in the clone:
+**`trlc-gui` stops at once with `trlc-gui: cannot load Tkinter: No module
+named 'tkinter'`.** The Tkinter package is missing:
 
 ```bash
-uv tool install --managed-python --python 3.11 .
+sudo apt install python3-tk
 ```
 
-**The install fails with `error: unexpected argument '--managed-python'
-found`.** Your uv is older than 0.6.8. Update it, then run the install
-command again:
+Then start trlc-gui again. If the message says it runs on a Python
+anywhere but `in /usr`, install trlc-gui again too:
 
 ```bash
-uv self update
+uv tool install --python /usr/bin/python3 .
 ```
 
-If uv came from a package manager rather than uv's installer, update it
-with that package manager.
-
-**`trlc-gui` stops at once with `ModuleNotFoundError: No module named
-'tkinter'`.** It was installed without `--managed-python`, on a system
-Python that has no Tkinter. Reinstall it, in the clone:
+**The text is jagged, and each start prints `trlc-gui: text is not
+smoothed, because this Python's Tk is built without Xft:`.** It was
+installed on another Python than the distribution's. With `python3-tk`
+installed, install it again:
 
 ```bash
-uv tool install --reinstall --managed-python --python 3.11 .
+uv tool install --python /usr/bin/python3 .
+```
+
+**The install fails with `No solution found when resolving
+dependencies`**, saying that `cvc5==1.3.4 has no wheels with a
+free-threading compatible ABI tag`. uv picked a free-threaded Python.
+Install on the distribution's:
+
+```bash
+uv tool install --python /usr/bin/python3 .
+```
+
+**After a distribution upgrade, `trlc-gui` stops with
+`ModuleNotFoundError: No module named 'trlc_gui'`.** The upgrade replaced
+the Python it was installed on. Rebuild it:
+
+```bash
+uv tool upgrade --reinstall trlc-gui
 ```
 
 **`trlc-gui: command not found`**, or your shell's equivalent, after a
-successful install. The
-directory uv puts commands in, usually `~/.local/bin`, isn't on your
-`PATH`; uv warned about it during the install. Add it, then open a new
-terminal:
+successful install. The directory uv puts commands in, usually
+`~/.local/bin`, isn't on your `PATH`; uv warned about it during the
+install. Add it, then open a new terminal:
 
 ```bash
 uv tool update-shell
@@ -179,12 +206,13 @@ on.
 To work on trlc-gui, in a fresh clone:
 
 1. **Install the tools**: uv 0.11 or newer, the version the checks are
-   tested with, and git, as above, plus Xvfb, for the tests that open
-   windows, and Node.js 18 or newer with npm, for the roadmap CLI. On
-   Debian or Ubuntu:
+   tested with; git, Python and Tkinter, as above, since the checks run
+   on `/usr/bin/python3`; fontconfig's `fc-match`, for the font tests;
+   Xvfb, for the tests that open windows; and Node.js 18 or newer with
+   npm, for the roadmap CLI. On Debian or Ubuntu:
 
    ```bash
-   sudo apt install git xvfb nodejs npm
+   sudo apt install git python3 python3-tk fontconfig xvfb nodejs npm
    npm config set prefix ~/.local
    npm install -g simple-agentic-roadmap-skill@3.1.0
    ```
