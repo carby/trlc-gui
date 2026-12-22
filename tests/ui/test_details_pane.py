@@ -660,3 +660,173 @@ def test_past_the_last_link_alone_in_the_window_starts_again(tk_root,
     assert pane.current_link is None
     key(pane.text, "Tab")
     assert pane.current_link == 0
+
+
+# The zoom steps (docs/gui/class-diagrams.md, "Text size"), which these tests
+# give TkDefaultFont themselves.
+STEPS = (0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3)
+
+
+@pytest.fixture
+def zoomable(tk_root, loaded):
+    """A pane showing Values.Every in a window too small for it, so that
+    it scrolls and wraps, and zoom(factor), which sizes the text as the
+    App will, up to restore()."""
+    pane = DetailsPane(tk_root, on_follow=lambda fqn: None)
+    pane.frame.pack(fill="both", expand=True)
+    tk_root.geometry("300x120")
+    pane.show(loaded.records["Values.Every"], loaded.directory)
+    font = tkinter.font.nametofont("TkDefaultFont", root=tk_root)
+    default = font.cget("size")
+
+    def zoom(factor):
+        font.configure(size=round(default * factor))
+        pane.rescale(factor)
+        tk_root.update()
+
+    tk_root.update()
+    return pane, zoom
+
+
+def sizes(pane):
+    """The sizes of the bold, title and italic fonts, as the tags use."""
+    return [tkinter.font.nametofont(pane.text.tag_cget(tag, "font"),
+                                    root=pane.text).cget("size")
+            for tag in ("label", "title", "null")]
+
+
+def margins(pane):
+    """lmargin2 of each indent tag, by the number of spaces."""
+    return {int(tag.removeprefix("indent")):
+            int(str(pane.text.tag_cget(tag, "lmargin2")))
+            for tag in pane.text.tag_names() if tag.startswith("indent")}
+
+
+def check_sized(pane):
+    size = pane.font.cget("size")
+    assert sizes(pane) == [size, round(size * 1.3), size]
+    assert margins(pane) == {spaces: pane.font.measure(" " * spaces)
+                             for spaces in margins(pane)}
+    assert margins(pane)
+
+
+def test_fonts_and_indents_follow_the_text_size(zoomable):
+    # lobster-trace: TRLC_GUI.Zoom_Text
+    pane, zoom = zoomable
+    check_sized(pane)
+    before = sizes(pane), margins(pane), shown(pane)
+    pane.next_link(1)
+    pane.text.tag_add("sel", "2.0", "2.end")
+    link = current(pane)
+    for factor in (2, 1):
+        zoom(factor)
+        check_sized(pane)
+        assert shown(pane) == before[2]
+        assert pane.text.get("sel.first", "sel.last") == "Type: Item"
+        assert pane.current_link == 0 and current(pane) == link
+        assert (margins(pane) == before[1]) == (factor == 1)
+    assert sizes(pane) == before[0]
+
+
+def test_a_record_shown_while_zoomed_is_sized_too(zoomable, loaded):
+    # lobster-trace: TRLC_GUI.Zoom_Text
+    pane, zoom = zoomable
+    zoom(2)
+    for name in ("Values.Other", "Values.Every"):
+        pane.show(loaded.records[name], loaded.directory)
+        check_sized(pane)
+
+
+def lines_from_top(pane, index):
+    """How many display lines index is below the top one."""
+    # None, not (0,), for none before Python 3.13.
+    count = pane.text.count("@0,0", index, "displaylines")
+    return count[0] if count else 0
+
+
+@pytest.mark.parametrize("old, new", [
+    *zip(STEPS, STEPS[1:]), *zip(STEPS[1:], STEPS), (1, 3), (3, 1)])
+def test_the_top_line_stays_at_the_top(zoomable, old, new):
+    # lobster-trace: TRLC_GUI.Zoom_Text
+    pane, zoom = zoomable
+    # A line of its own, and one that the long first field wraps to.
+    for start in ("13.0", "6.0 + 1 display lines"):
+        zoom(old)
+        pane.text.yview(start)
+        pane.text.update()
+        top = pane.text.index("@0,0")
+        assert top != "1.0"
+        place = pane.place()
+        zoom(new)
+        pane.restore(place)
+        pane.text.update()
+        assert abs(lines_from_top(pane, top)) <= 1
+
+
+def test_the_top_line_comes_back_after_many_steps(zoomable):
+    # lobster-trace: TRLC_GUI.Zoom_Text
+    # One place kept through every step up and back down, as while a key is
+    # held. Tk alone would end a line off, the long field wrapping anew.
+    pane, zoom = zoomable
+    pane.text.yview("6.0 + 1 display lines")
+    pane.text.update()
+    top = pane.text.index("@0,0")
+    place = pane.place()
+    for factor in (*STEPS[3:], *STEPS[-2:1:-1]):
+        zoom(factor)
+    pane.restore(place)
+    pane.text.update()
+    assert pane.text.index("@0,0") == top
+
+
+def current_in_view(pane):
+    tag, _ = pane.links[pane.current_link]
+    return pane.text.bbox(f"{tag}.first") is not None
+
+
+def test_a_current_link_in_view_stays_in_view(zoomable):
+    # lobster-trace: TRLC_GUI.Zoom_Text
+    # lobster-trace: TRLC_GUI.Keyboard_Navigation
+    pane, zoom = zoomable
+    pane.next_link(-1)  # the last link, far down
+    pane.text.update()
+    assert current_in_view(pane)
+    place = pane.place()
+    zoom(3)
+    # Keeping the top line alone would lose it.
+    pane.text.yview(place[0])
+    pane.text.update()
+    assert not current_in_view(pane)
+    pane.restore(place)
+    pane.text.update()
+    assert current_in_view(pane)
+
+
+def test_a_current_link_out_of_view_is_not_pulled_back(zoomable):
+    # lobster-trace: TRLC_GUI.Zoom_Text
+    pane, zoom = zoomable
+    pane.next_link(-1)
+    pane.text.yview("1.0")
+    pane.text.update()
+    assert not current_in_view(pane)
+    place = pane.place()
+    zoom(2)
+    pane.restore(place)
+    pane.text.update()
+    assert not current_in_view(pane)
+    assert pane.text.index("@0,0") == "1.0"
+
+
+def test_restore_after_another_record_was_shown(zoomable, loaded):
+    # lobster-trace: TRLC_GUI.Zoom_Text
+    pane, zoom = zoomable
+    pane.next_link(-1)
+    pane.text.update()
+    place = pane.place()
+    zoom(2)
+    # A record with no links, and shorter than the place is far down.
+    pane.show(loaded.records["Values.Other"], loaded.directory)
+    pane.restore(place)
+    pane.clear()
+    pane.restore(place)
+    assert shown(pane) == []
