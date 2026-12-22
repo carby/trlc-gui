@@ -1,11 +1,12 @@
 +++
 id = "smooth-fonts"
 title = "Implement and test Smooth_Fonts"
-bucket = "now"
-rank = 3
 filed = 2026-12-21
 updated = 2026-12-22
 gate = "tests tagged `# lobster-trace:` with TRLC_GUI.Smooth_Fonts, TRLC_GUI.Missing_Tkinter_Hint and TRLC_GUI.Unsmoothed_Text_Hint pass in CI; the text is seen to be smooth and in fc-match sans-serif's font on plain Linux under X11 and under WSLg, recorded in the closing note; Python_Project, Python_With_Tk, Local_Build_And_Install, README.md, section 4.5 of the test plan and their tests agree with the chosen route"
+closed = 2026-12-22
+outcome = "shipped"
+shipped_as = "branch smooth-fonts"
 
 [refs]
 files = ["requirements/gui.trlc", "requirements/process.trlc"]
@@ -69,3 +70,5 @@ The goal is a package on PyPI, which can't bring a system package with it. So th
 Implement and verify `TRLC_GUI.Missing_Tkinter_Hint` (Must) and Implement and verify `TRLC_GUI.Unsmoothed_Text_Hint` (Should).
 
 Done when the implementation is merged, a test tagged `# lobster-trace: TRLC_GUI.Smooth_Fonts` passes in CI, and the manual check (test plan 4.7, item 6) has passed on plain Linux and under WSLg.
+
+**2026-12-22: shipped in branch smooth-fonts.** The last open check, the look under WSLg (test plan 4.7, item 6, without the zoom), was done by Tommy on 2026-12-22, on Debian 12 under WSL: the text of the window and of the directory dialog is smooth. On that machine /usr/bin/python3 is 3.11.2, its Tk 8.6.13 reports the font system xft, and TkDefaultFont is DejaVu Sans 10, the font fc-match sans-serif gives. trlc-gui wasn't installed there as a uv tool, so the README's install commands were not tried under WSLg; they were in the containers above. Plain Linux under X11 was covered by the checks above.
