@@ -50,13 +50,15 @@ flowchart LR
     i_python_3_15["2 · Implement and test Supports_Python_3_15"]
     i_installable_with_default_python["3 · Installable with uv's default Python"]
     i_packaging_requirements["4 · Write requirements for packaging…"]
+    i_uv_python_by_default["5 · Install on uv's own Python by default…"]
   end
   b_now ~~~ b_later
   i_smooth_fonts --> i_zoom_text
+  i_smooth_fonts --> i_uv_python_by_default
   classDef ready stroke-width: 3px
   class i_smooth_fonts,i_process_package,i_details_title_space ready
   classDef later stroke-dasharray: 5 5
-  class i_python_3_15,i_installable_with_default_python,i_packaging_requirements later
+  class i_python_3_15,i_installable_with_default_python,i_packaging_requirements,i_uv_python_by_default later
 ```
 
 ### Now (4)
@@ -70,11 +72,12 @@ flowchart LR
 
 *Empty.*
 
-### Later (3)
+### Later (4)
 
 2. [Implement and test Supports_Python_3_15](items/python-3-15.md) — filed 2026-12-15<br>  **Blocked on:** trlc installing on CPython 3.15: trlc 4.0.0 declares requires-python <3.15 and pins PyVCG[api]==1.0.12, which pins cvc5==1.3.4, which has no cp315 wheels
 3. [Installable with uv's default Python](items/installable-with-default-python.md) — filed 2026-12-15<br>  **Blocked on:** cvc5 wheels for free-threaded CPython: no cvc5 release has one, and trlc pins cvc5 1.3.4 through PyVCG
 4. [Write requirements for packaging, installation, CI deployment and getting started](items/packaging-requirements.md) — filed 2026-12-15<br>  **Blocked on:** the repository being published on GitHub: PyPI is chosen (decisions.md, 2026-12-18), and publishing needs the public repository, a hosted CI to publish from, and a license
+5. [Install on uv's own Python by default, with no system package](items/uv-python-by-default.md) — filed 2026-12-22<br>  **Blocked on:** how old a uv, and how old a downloaded Python, trlc-gui must cope with: only the newest builds smooth text, and the version number doesn't tell which<br>  **Depends on:** [Implement and test Smooth_Fonts](items/smooth-fonts.md)
 
 <!-- END INDEX -->
 

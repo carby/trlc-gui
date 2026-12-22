@@ -83,8 +83,8 @@ flowchart TB
   python3-tk. `.python-version` holds the path `/usr/bin/python3` rather
   than a version, so uv makes the project's own environment, where the
   tests and the CI run happen, on the distribution's Python. A version
-  would let uv take one of its own builds, whose Tk has no Xft, or a
-  self-built one from the PATH. `python-preference = "only-system"` only
+  would let uv take one of its own builds, whose Tk has Xft only in the
+  newest, or a self-built one from the PATH. `python-preference = "only-system"` only
   keeps uv's own builds out should the path go; `UV_PYTHON` overrides
   both, so scripts/check unsets it.
 - **Tests aren't shipped.** `tests/` sits next to `src/`, outside the
@@ -226,8 +226,8 @@ build-backend = "uv_build"
   wheel carries neither, so the install command names the interpreter:
   `uv tool install --python /usr/bin/python3 trlc-gui`. The environment
   sees the tkinter of the Python it is made from. Without `--python`, uv
-  can take a build of its own, and `cli` says that the text isn't
-  smoothed (`Unsmoothed_Text_Hint`).
+  can take a build of its own, and if that is an older one, without Xft,
+  `cli` says that the text isn't smoothed (`Unsmoothed_Text_Hint`).
 
 ## Traceability
 

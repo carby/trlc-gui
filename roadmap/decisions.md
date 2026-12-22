@@ -16,3 +16,7 @@ Users will install trlc-gui from PyPI as a uv tool, e.g. `uv tool install --mana
 ## 2026-12-22: trlc-gui runs on the Linux distribution's own Python
 
 Users install it with `uv tool install --python /usr/bin/python3 trlc-gui` and the distribution's Tkinter package, not with uv's own Python builds, whose Tk has no Xft and draws unsmoothed text (Python_With_Tk, Smooth_Fonts). This replaces the example command in the decision of 2026-12-18; publishing on PyPI stands. Rejected: loading the distribution's Tk into uv's Python with LD_PRELOAD, too fragile for a published package.
+
+## 2026-12-22: uv's own Python is to be the normal way to install
+
+The distribution's Python, decided earlier today, ships first because it is built, tested and doesn't depend on a very recent uv. But uv 0.14.0's Python builds turned out to smooth text too, so its reason no longer holds for new builds, and needing python3-tk shows users an implementation detail. The aim is that the normal install needs uv alone (item uv-python-by-default). Installing into a virtual environment and globally, from PyPI, must both keep working.

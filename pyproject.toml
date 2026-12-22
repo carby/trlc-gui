@@ -29,9 +29,9 @@ dev = [
 ]
 
 [tool.uv]
-# Python_With_Tk: the distribution's Python has a Tk built with Xft, uv's
-# own builds don't. .python-version names the interpreter; this only keeps
-# uv's own builds out.
+# Python_With_Tk: the distribution's Python has a Tk built with Xft; of uv's
+# own builds only the newest do. .python-version names the interpreter; this
+# only keeps uv's own builds out.
 python-preference = "only-system"
 
 [tool.coverage.run]

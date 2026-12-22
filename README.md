@@ -50,10 +50,12 @@ You need:
 
   Name `python3` too: on Ubuntu 26.04, `python3-tk` alone doesn't bring
   `/usr/bin/python3`.
-- **uv 0.4.30 or newer**, the oldest version tried: check with `uv --version`. To install it, see
+- **uv 0.4.30 or newer**, the oldest version tried: check with
+  `uv --version`. To install it, see
   [uv's installation guide](https://docs.astral.sh/uv/getting-started/installation/),
   for example `curl -LsSf https://astral.sh/uv/install.sh | sh`, which
-  needs curl. Update an older uv with `uv self update`.
+  needs curl. Open a new terminal afterwards, so that your shell finds
+  `uv`. Update an older uv with `uv self update`.
 - **Network access** to the Python package index (PyPI).
 
 ## Install, update and uninstall
@@ -73,10 +75,10 @@ cd trlc-gui
 uv tool install --python /usr/bin/python3 .
 ```
 
-Keep `--python /usr/bin/python3`. Without it, uv may pick a Python of its
-own, whose text isn't smoothed, or a free-threaded one, which trlc can't
-install on. Use the full path: plain `python3` may be another Python on
-your `PATH`.
+Keep `--python /usr/bin/python3`. Without it, uv may pick an older Python
+of its own, whose text isn't smoothed, or a free-threaded one, which trlc
+can't install on. Use the full path: plain `python3` may be another
+Python on your `PATH`.
 
 **Update** to newer code: pull it into the clone, then reinstall from it.
 uv rebuilds from the directory you installed from, so keep the clone
@@ -136,8 +138,8 @@ uv tool install --python /usr/bin/python3 .
 
 **The text is jagged, and each start prints `trlc-gui: text is not
 smoothed, because this Python's Tk is built without Xft:`.** It was
-installed on another Python than the distribution's. With `python3-tk`
-installed, install it again:
+installed on another Python than the distribution's, such as an older one
+of uv's. With `python3-tk` installed, install it again:
 
 ```bash
 uv tool install --python /usr/bin/python3 .

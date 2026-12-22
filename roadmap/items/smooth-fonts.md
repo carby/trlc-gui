@@ -15,9 +15,21 @@ Implement and verify `TRLC_GUI.Smooth_Fonts` (Must):
 
 > On every supported platform, when the Tk it runs on is built with Xft, the application shall draw all its text anti-aliased, in the font that fontconfig gives for sans-serif (fc-match sans-serif), as other desktop applications on the same machine do.
 
-Why: uv's own Python builds have a Tk without Xft, which draws only unsmoothed X core fonts (Helvetica 9 on Debian 13), while a Tk with Xft, like the one gitk uses, draws fontconfig's font smoothly (DejaVu Sans 10).
+Why: uv's own Python builds had a Tk without Xft, which draws only unsmoothed X core fonts (Helvetica 9 on Debian 13), while a Tk with Xft, like the one gitk uses, draws fontconfig's font smoothly (DejaVu Sans 10).
 
-Not implemented yet. Verification method from the test plan, section 5: Test, Demonstration. Level: System, manual on X11 and under WSLg.
+**Implemented on 2026-12-22; only the look under WSLg is left.** Someone with a Windows machine installs trlc-gui there as README.md says and does test plan 4.7, item 6 (without the zoom, which isn't built). Then this item closes.
+
+**Seen in fresh containers on 2026-12-22**, with README.md's commands as written and uv 0.14.0:
+
+| | Debian 12 | Debian 13 | Ubuntu 24.04 | Ubuntu 26.04 |
+|---|---|---|---|---|
+| Python, Tk | 3.11.2, 8.6.13 | 3.13.5, 8.6.16 | 3.12.3, 8.6.14 | 3.14.4, 8.6.17 |
+| Install, start, update, uninstall | works | works | works | works |
+| Text in a screenshot, DejaVu Sans 10 | smooth | smooth | smooth | smooth |
+| Wheel by pip in a venv, and by pipx | works | works | works | works |
+
+- Each known problem gave the error README.md quotes, and its command fixed it, also after an upgrade from Debian 12 to 13. The jagged text only on an older uv build, 3.11.13.
+- **uv's newest builds have Xft**: with uv 0.14.0, 3.11.18, 3.12.16, 3.13.18 and 3.14.11, all Tk 9.0.5. What this item says below about uv's builds holds for the older ones. The route stays for now; `uv-python-by-default` is about going back.
 
 **What was found on 2026-12-21**, on Debian 13 under X11 with xmonad:
 - uv's CPython 3.11.13 (Tk 8.6.14), 3.13.15 and 3.14.8 (Tk 9.0.4): no `::tk::pkgconfig`, TkDefaultFont `helvetica` or `nimbus sans l`, 52 core-font families. No uv build has Xft.
@@ -55,9 +67,5 @@ Not implemented yet. Verification method from the test plan, section 5: Test, De
 The goal is a package on PyPI, which can't bring a system package with it. So this item also covers two messages for a user who missed the instructions, moved here from `packaging-requirements`:
 
 Implement and verify `TRLC_GUI.Missing_Tkinter_Hint` (Must) and Implement and verify `TRLC_GUI.Unsmoothed_Text_Hint` (Should).
-
-Either way a system package is needed (python3-tk or libtk8.6), so README.md's install section and its known problems change. Until this item closes, tests/test_project.py's Python_With_Tk tests and Local_Build_And_Install's system test still check the old wording (uv's own Python, no system package).
-
-UI tests that measure text (test plan, section 2) may need care: an Xft font's widths differ from the core fonts'.
 
 Done when the implementation is merged, a test tagged `# lobster-trace: TRLC_GUI.Smooth_Fonts` passes in CI, and the manual check (test plan 4.7, item 6) has passed on plain Linux and under WSLg.

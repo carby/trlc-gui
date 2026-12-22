@@ -362,8 +362,8 @@ flowchart TD
   (`Local_Build_And_Install`).
 - **The command names its Python** (`Python_With_Tk`): `/usr/bin/python3`,
   the distribution's own, whose Tk has Xft. `uv tool install` ignores the
-  project's own choice, and left to itself can take one of uv's builds,
-  whose text isn't smoothed, or a free-threaded one, which trlc's cvc5
+  project's own choice, and left to itself can take one of uv's older
+  builds, whose text isn't smoothed, or a free-threaded one, which trlc's cvc5
   dependency has no wheels for. The full path, because `python3` alone
   follows the PATH, where a self-built Python can come first. One command
   fits every distribution, whatever its version.
@@ -391,7 +391,7 @@ flowchart TD
   - without python3-tk, the install succeeds and the first start prints
     `Missing_Tkinter_Hint`'s message; the fix is
     `sudo apt install python3-tk`, with no reinstall;
-  - without `--python`, on one of uv's own builds, the text is jagged and
+  - without `--python`, on one of uv's older builds, the text is jagged and
     each start prints `Unsmoothed_Text_Hint`'s message; the fix is the
     install command as given, which moves the tool to that Python;
   - without `--python`, on a free-threaded build, the install fails: no
@@ -491,7 +491,7 @@ flowchart TD
 | What if the gate is interrupted or killed? | Ctrl-C, TERM or a hang-up stop the merge at once, and the worktree and temporary files are removed. A check killed outright can leave a worktree registered; the next gate prunes it. Found in the first architecture review. | Diagram 1 |
 | Where do the results go? | Git notes under `refs/notes/ci`. | Diagram 1 |
 | Install from the clone, or from a wheel built first? | From the clone: one command, and `uv tool install` builds the wheel with the same backend. `uv build` is its own branch, for packaging. | `Local_Build_And_Install`, diagram 3 |
-| Which Python does the install command name? | The distribution's, `/usr/bin/python3`, since 2026-12-22: its Tk has Xft, and no uv build's does. Before, 3.11 with `--managed-python`. | `Local_Build_And_Install`, `Python_With_Tk`, diagram 3 |
+| Which Python does the install command name? | The distribution's, `/usr/bin/python3`, since 2026-12-22: its Tk has Xft, and of uv's builds only the newest. Before, 3.11 with `--managed-python`. The aim is uv's own again (roadmap item `uv-python-by-default`). | `Local_Build_And_Install`, `Python_With_Tk`, diagram 3 |
 | Which Python do the checks run on? | The same `/usr/bin/python3`, whatever its version, until a hosted CI can run them on each. `.python-version` holds the path, so a clone's environment follows it with no option. | `Python_Project`, `Python_With_Tk`, diagram 2 |
 | An install error the README doesn't list? | Reported, with uv's output, rather than guessed at. Each one found becomes a known problem in the README. | `Getting_Started_Guide`, diagram 3 |
 | Install with the dependencies in `uv.lock`, or from the index? | From the index, within `pyproject.toml`'s ranges, as an install from PyPI will; the lock holds the project's own environment. Found in the DevOps review: the diagram first claimed the user ran what the tests ran. | `Local_Build_And_Install`, diagram 3 |
