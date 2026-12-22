@@ -3,6 +3,8 @@
 inputs:
   - requirements
 conversion-rules:
+  # The package of the type, not of the records: the one rule takes in the
+  # requirements of both TRLC_GUI and TRLC_GUI_Process.
   - package: TRLC_GUI
     record-type: Requirement
     namespace: req

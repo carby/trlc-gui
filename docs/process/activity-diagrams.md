@@ -5,8 +5,8 @@ These diagrams show the control flow of the use cases in
 lands, what the one check command does, how a new user installs trlc-gui and
 a new developer sets up a clone, following `README.md`, and how a clone's
 master catches up with the remote's. They cover the requirements in
-[`requirements/process.trlc`](../../requirements/process.trlc). The
-application's own activity diagrams are in
+[`requirements/process.trlc`](../../requirements/process.trlc), the package
+`TRLC_GUI_Process`. The application's own activity diagrams are in
 [`../gui/activity-diagrams.md`](../gui/activity-diagrams.md).
 
 For now there is no CI service, only a plain remote that clones share, so
@@ -613,5 +613,5 @@ flowchart TD
 | A clone with no local master branch? | `git switch master` before `scripts/setup-hooks`: without it the hooks do nothing. Found in the DevOps review. | `Developer_Guide`, diagram 4 |
 | Turn on the merge gate before or after the first check? | Before: the check doesn't need it, but a commit made before it is on isn't refused on master. | `Developer_Guide`, diagram 4 |
 | Does the gate make the developer wait? | Yes. A merge only completes once its checks have passed. | Diagram 1 |
-| Requirements with no test yet, because they aren't implemented? | Pending while their roadmap item is open, read from the item's "Implement and verify `TRLC_GUI.<Name>`" line. They must have a test, or a `verified_without_test` justification, once the item closes. Found while implementing: a strict report would have failed every merge. | Diagram 2 |
+| Requirements with no test yet, because they aren't implemented? | Pending while their roadmap item is open, read from the item's "Implement and verify `<package>.<Name>`" line, where the package is `TRLC_GUI` or `TRLC_GUI_Process`. They must have a test, or a `verified_without_test` justification, once the item closes. Found while implementing: a strict report would have failed every merge. | Diagram 2 |
 | Where is a requirement's reason for having no test recorded? | In a `verified_without_test` field on the requirement in TRLC. `# lobster-exclude:` can't do it: in a test it excuses the test from tracing, not a requirement. | Diagram 2 |

@@ -356,7 +356,8 @@ To work on trlc-gui, in a fresh clone:
 Where things are:
 
 - **Requirements**: `requirements/`, in TRLC: `gui.trlc` for the
-  application, `process.trlc` for how it is built, tested and installed.
+  application (package `TRLC_GUI`), `process.trlc` for how it is built,
+  tested and installed (package `TRLC_GUI_Process`).
 - **Test plan**: `docs/test-plan.md`.
 - **Roadmap**: `roadmap/README.md`, with one file per item in
   `roadmap/items/`, and the decisions in `roadmap/decisions.md`.

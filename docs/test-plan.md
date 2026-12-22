@@ -13,8 +13,8 @@ on 2026-12-11.
 
 **In scope**
 - Every requirement in [`requirements/`](../requirements/): the product
-  requirements in `gui.trlc`, and the development process requirements in
-  `process.trlc`.
+  requirements in `gui.trlc`, package `TRLC_GUI`, and the development
+  process requirements in `process.trlc`, package `TRLC_GUI_Process`.
 - The design decisions in the diagram documents, where they go beyond a
   requirement, such as the record range rule or the watcher's states.
 - How trlc-gui uses trlc: the copied checks loop, catching `ice_loc`, and
@@ -591,16 +591,19 @@ Inspection (I), Analysis (A) and Demonstration (D, a manual check).
 | `Rebase_Before_Merge` | I, D | Review of `scripts/merge`, the merge command that is part of the gate, and the git hooks; a merge with `scripts/merge` of a branch based on an older master is seen to rebase the branch, run each rebased commit and complete with the rebased commits on master; one whose rebase conflicts is seen not to complete, with the branch unchanged; a plain `git merge` of an out-of-date branch is seen to be refused |
 | `Update_From_Remote` | T, I, D | Unit (`tests/test_ci_upstream.py`): the rule for when master can fast-forward, in small repositories with a hand-set tracking ref: behind by merges; equal, ahead, diverged and a commit that isn't the tip; no upstream, a local branch, another remote branch and a missing tracking ref; a direct commit, named in the output; a tag named master. Review of the git hooks and `scripts/merge`; in throwaway clones with a stand-in remote: `git pull --ff-only` of a master behind the remote's is seen to move it to exactly the remote's tip, with no run and no merge commit; a merge into a master that is behind, with `scripts/merge` and with `git merge`, is seen to be refused before any run; a fast-forward to a local branch, to another remote branch, and to a remote's master with a direct commit on it is seen to be refused, and that direct commit to come in through a gated merge; an update of a diverged master is seen to stop with nothing changed |
 | `Code_Coverage` | I, D | Review of `scripts/check` and the coverage settings; code added without a test is seen to fail the CI run |
-| `Requirements_Traceability` | I, D | Review of the LOBSTER configuration; removing a requirement's only test is seen to fail the CI run |
+| `Requirements_Traceability` | T, I, D | Review of the LOBSTER configuration; removing a requirement's only test is seen to fail the CI run. `tests/test_traceability.py` runs the script's search for pending requirements on a stand-in roadmap: a name from each of the two packages in open items is found, and two in one item; a name an item only mentions, an archived item, a name without a package and names from other packages are ignored |
 | `Getting_Started_Guide` | I, D | Review of `README.md` against items (1) to (7); in a fresh container of each distribution it covers, with only the prerequisites the README names, and a display (WSLg's, or Xvfb with a screenshot), each install and start command is run as written and the installed `trlc-gui` is seen to open a project |
 | `Developer_Guide` | I, D | Review of `README.md` against the requirement; on a fresh clone of master, following it is seen to turn on the merge gate and give a passing `scripts/check` |
 
 **Tracing with LOBSTER.** BMW's LOBSTER tools check this table
 automatically, in `scripts/traceability.py`:
-- `lobster-trlc` reads the requirements, configured in `lobster/trlc.yaml`.
+- `lobster-trlc` reads the requirements, configured in `lobster/trlc.yaml`:
+  every record of type `TRLC_GUI.Requirement`, whatever its own package.
 - Each test names what it verifies in a comment inside the test function,
-  `# lobster-trace: TRLC_GUI.Search`. `lobster-python --activity` collects
-  them. A comment above the `def` isn't picked up.
+  `# lobster-trace: TRLC_GUI.Search`, or
+  `TRLC_GUI_Process.Run_CI_Locally` for a process requirement.
+  `lobster-python --activity` collects them. A comment above the `def`
+  isn't picked up.
 - `lobster-report` links the two, as `lobster/report.yaml` says. The report
   is written to `build/lobster/`, with `report.html` to read in a browser.
 
