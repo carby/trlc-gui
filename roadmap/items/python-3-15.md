@@ -4,6 +4,7 @@ title = "Implement and test Supports_Python_3_15"
 bucket = "later"
 rank = 2
 filed = 2026-12-15
+updated = 2026-12-22
 gate = "a test tagged `# lobster-trace: TRLC_GUI.Supports_Python_3_15` passes in CI"
 blocked_on = "trlc installing on CPython 3.15: trlc 4.0.0 declares requires-python <3.15 and pins PyVCG[api]==1.0.12, which pins cvc5==1.3.4, which has no cp315 wheels"
 
@@ -15,7 +16,7 @@ Implement and verify `TRLC_GUI.Supports_Python_3_15` (Should):
 
 > The trlc-gui command shall install and run on CPython 3.15.
 
-Why: uv and pip install with the newest Python on the machine unless told otherwise, so a user whose newest Python is 3.15 would get an install error.
+Why: `Python_With_Tk` runs trlc-gui on the distribution's own Python, and distributions are moving to 3.15: Fedora 45 has it. pip and uv may also choose 3.15 when no interpreter is named.
 
 Blocked in trlc, checked on 2026-12-15 with CPython 3.15.0b1:
 - trlc 4.0.0, the latest, declares `requires-python <3.15`.

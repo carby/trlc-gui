@@ -515,14 +515,15 @@ Inspection (I), Analysis (A) and Demonstration (D, a manual check).
 | `Keyboard_Navigation` | T, D | UI, manual |
 | `Standard_Shortcuts` | T | UI |
 | `Smooth_Fonts` | T, D | System (Tk reports the Xft font system, and the default font is `fc-match sans-serif`'s family), manual on X11 and under WSLg |
+| `Missing_Tkinter_Hint`, `Unsmoothed_Text_Hint` | T | System |
 | `Zoom_Text` | T, D | UI, manual |
 | `Read_Only` | T, A | Non-functional, static (no write-mode `open`) |
 | `Use_TRLC_API`, `Tkinter_GUI` | A | Static (import rules) |
 | `Minimal_Dependencies` | T, A | Static: the wheel's `Requires-Dist` is only `trlc` |
-| `Python_Project`, `Python_With_Tk` | I, T | Review of `pyproject.toml` and `.python-version`. Static tests repeat what a machine can check: the 3.11 pin, `uv.lock` and the `uv_build` backend, `python-preference = "only-managed"`, and that the tests themselves run on one of uv's own Pythons, which has Tkinter. *Being revised* (roadmap item `smooth-fonts`): `Python_With_Tk` now asks for a Tk with Xft, which no uv Python has, so these tests change with that item |
+| `Python_Project`, `Python_With_Tk` | I, T | Review of `pyproject.toml` and `.python-version`. Static tests repeat what a machine can check: the 3.11 pin, `uv.lock` and the `uv_build` backend, `python-preference = "only-managed"`, and that the tests themselves run on one of uv's own Pythons, which has Tkinter. *Being revised* (roadmap item `smooth-fonts`): `Python_Project` now covers CPython 3.11 to 3.14, and `Python_With_Tk` the distribution's own Python with an Xft Tk, so the 3.11 pin and the uv-managed checks change with that item |
 | `Supported_Platforms` | T, I | All automated tests run on Linux and under WSL |
 | `Command_Line_Launch` | T | System (installability) |
-| `Local_Build_And_Install` | T | System (section 4.5, install from a clone): `uv build` of a clone gives a wheel and an sdist with every module; `uv tool install --managed-python --python 3.11 <clone>` (no `uv.lock` constraints, so it needs the network) gives a `trlc-gui` that runs by name, on a uv-managed Python 3.11 whose Tcl/Tk is uv's too, with trlc within `pyproject.toml`'s range; after each of two `git pull`s, `uv tool upgrade --reinstall trlc-gui` installs the change; `uv tool uninstall trlc-gui` removes it |
+| `Local_Build_And_Install` | T | System (section 4.5, install from a clone): `uv build` of a clone gives a wheel and an sdist with every module; `uv tool install --managed-python --python 3.11 <clone>` (no `uv.lock` constraints, so it needs the network) gives a `trlc-gui` that runs by name, on a uv-managed Python 3.11 whose Tcl/Tk is uv's too, with trlc within `pyproject.toml`'s range; after each of two `git pull`s, `uv tool upgrade --reinstall trlc-gui` installs the change; `uv tool uninstall trlc-gui` removes it. *Being revised* (roadmap item `smooth-fonts`): the install names the distribution's interpreter instead |
 | `Continuous_Integration` | I, D | Review of the git hooks; a merge that breaks each check in turn is seen to fail the CI run |
 | `Run_CI_Locally` | I, D | Review that the git hooks only call the command; run by hand, the command runs every automated test, UI and system tests included (under Xvfb), and gives the same result as the CI run of the same commit |
 | `Test_Every_Master_Commit` | I, D | Review of the git hooks; a merge that brings two commits onto master is seen to give each of them, and the merge commit, a full test run, with the result in each commit's git note; a merge that could have been a fast-forward is seen to give its merge commit the merged commit's note, with a `taken from:` line |
@@ -530,7 +531,7 @@ Inspection (I), Analysis (A) and Demonstration (D, a manual check).
 | `Rebase_Before_Merge` | I, D | Review of `scripts/merge`, the merge command that is part of the gate, and the git hooks; a merge with `scripts/merge` of a branch based on an older master is seen to rebase the branch, run each rebased commit and complete with the rebased commits on master; one whose rebase conflicts is seen not to complete, with the branch unchanged; a plain `git merge` of an out-of-date branch is seen to be refused |
 | `Code_Coverage` | I, D | Review of `scripts/check` and the coverage settings; code added without a test is seen to fail the CI run |
 | `Requirements_Traceability` | I, D | Review of the LOBSTER configuration; removing a requirement's only test is seen to fail the CI run |
-| `Getting_Started_Guide` | I, D | Review of `README.md` against items (1) to (7); in a fresh Debian container with only the prerequisites the README names, and a display (WSLg's, or Xvfb with a screenshot), each install and start command is run as written and the installed `trlc-gui` is seen to open a project |
+| `Getting_Started_Guide` | I, D | Review of `README.md` against items (1) to (7); in a fresh container of each distribution it covers, with only the prerequisites the README names, and a display (WSLg's, or Xvfb with a screenshot), each install and start command is run as written and the installed `trlc-gui` is seen to open a project |
 | `Developer_Guide` | I, D | Review of `README.md` against the requirement; on a fresh clone of master, following it is seen to turn on the merge gate and give a passing `scripts/check` |
 
 **Tracing with LOBSTER.** BMW's LOBSTER tools check this table

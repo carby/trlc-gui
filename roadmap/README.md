@@ -61,7 +61,7 @@ flowchart LR
 
 ### Now (4)
 
-3. [Implement and test Smooth_Fonts](items/smooth-fonts.md) — filed 2026-12-21<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Smooth_Fonts` passes in CI; the text is seen to be smooth and in fc-match sans-serif's font on plain Linux under X11 and under WSLg, recorded in the closing note; Python_With_Tk, Local_Build_And_Install, README.md and their tests agree with the chosen route
+3. [Implement and test Smooth_Fonts](items/smooth-fonts.md) — filed 2026-12-21<br>  **Gate:** tests tagged `# lobster-trace:` with TRLC_GUI.Smooth_Fonts, TRLC_GUI.Missing_Tkinter_Hint and TRLC_GUI.Unsmoothed_Text_Hint pass in CI; the text is seen to be smooth and in fc-match sans-serif's font on plain Linux under X11 and under WSLg, recorded in the closing note; Python_Project, Python_With_Tk, Local_Build_And_Install, README.md, section 4.5 of the test plan and their tests agree with the chosen route
 4. [Implement and test Zoom_Text](items/zoom-text.md) — filed 2026-12-21<br>  **Gate:** a test tagged `# lobster-trace: TRLC_GUI.Zoom_Text` passes in CI<br>  **Depends on:** [Implement and test Smooth_Fonts](items/smooth-fonts.md)
 5. [Give process.trlc its own package](items/process-package.md) — filed 2026-12-21<br>  **Gate:** requirements/process.trlc declares its own package, trlc reports no issues, every trace tag and lobster/trlc.yaml use the new names, and scripts/check passes
 6. [Increase the space below the details pane's title](items/details-title-space.md) — filed 2026-12-21<br>  **Gate:** the details pane shows clearly more space between the record's title and the Type line; a UI test checks the title tag's spacing below; scripts/check passes
