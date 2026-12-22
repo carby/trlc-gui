@@ -546,6 +546,7 @@ Inspection (I), Analysis (A) and Demonstration (D, a manual check).
 | `Test_Every_Master_Commit` | I, D | Review of the git hooks; a merge that brings two commits onto master is seen to give each of them, and the merge commit, a full test run, with the result in each commit's git note; a merge that could have been a fast-forward is seen to give its merge commit the merged commit's note, with a `taken from:` line |
 | `Merge_Gate` | I, D | Review of the git hooks; a direct commit on master is seen to be refused, and a merge with one failing commit is seen not to complete; a merge that could have been a fast-forward, of a commit with a passing CI note, is seen to complete without a new run |
 | `Rebase_Before_Merge` | I, D | Review of `scripts/merge`, the merge command that is part of the gate, and the git hooks; a merge with `scripts/merge` of a branch based on an older master is seen to rebase the branch, run each rebased commit and complete with the rebased commits on master; one whose rebase conflicts is seen not to complete, with the branch unchanged; a plain `git merge` of an out-of-date branch is seen to be refused |
+| `Update_From_Remote` | T, I, D | Unit (`tests/test_ci_upstream.py`): the rule for when master can fast-forward, in small repositories with a hand-set tracking ref: behind by merges; equal, ahead, diverged and a commit that isn't the tip; no upstream, a local branch, another remote branch and a missing tracking ref; a direct commit, named in the output; a tag named master. Review of the git hooks and `scripts/merge`; in throwaway clones with a stand-in remote: `git pull --ff-only` of a master behind the remote's is seen to move it to exactly the remote's tip, with no run and no merge commit; a merge into a master that is behind, with `scripts/merge` and with `git merge`, is seen to be refused before any run; a fast-forward to a local branch, to another remote branch, and to a remote's master with a direct commit on it is seen to be refused, and that direct commit to come in through a gated merge; an update of a diverged master is seen to stop with nothing changed |
 | `Code_Coverage` | I, D | Review of `scripts/check` and the coverage settings; code added without a test is seen to fail the CI run |
 | `Requirements_Traceability` | I, D | Review of the LOBSTER configuration; removing a requirement's only test is seen to fail the CI run |
 | `Getting_Started_Guide` | I, D | Review of `README.md` against items (1) to (7); in a fresh container of each distribution it covers, with only the prerequisites the README names, and a display (WSLg's, or Xvfb with a screenshot), each install and start command is run as written and the installed `trlc-gui` is seen to open a project |
@@ -617,15 +618,15 @@ dev = [
 `uv run pytest` installs and uses the group by default.
 
 **Continuous integration** is required by `Continuous_Integration` in
-[`requirements/process.trlc`](../requirements/process.trlc). For now the
-project lives on one computer, with no remote and no CI service, so the CI
-run happens there, as a merge gate (`Merge_Gate`):
+[`requirements/process.trlc`](../requirements/process.trlc). For now there
+is no CI service, only a plain remote that clones share, so the CI run
+happens in each clone, as a merge gate (`Merge_Gate`):
 - Work happens on branches. A commit made directly on master is refused.
-- Merges into master never fast-forward (`branch.master.mergeOptions
-  --no-ff`). Before the merge commit is made, the CI run checks every commit
-  the merge brings onto master and the merge result, and the merge only
-  completes if all of them passed. This includes a merge that stopped on a
-  conflict, when `git commit` concludes it.
+- Merges of branches into master never fast-forward
+  (`branch.master.mergeOptions --no-ff`). Before the merge commit is made,
+  the CI run checks every commit the merge brings onto master and the merge
+  result, and the merge only completes if all of them passed. This includes
+  a merge that stopped on a conflict, when `git commit` concludes it.
 - A merge that could have been a fast-forward isn't run twice: when the
   commit at the tip of master is an ancestor of the one commit merged, the
   merge result has that commit's tree, and that commit's CI note says pass,
@@ -643,7 +644,18 @@ run happens there, as a merge gate (`Merge_Gate`):
   `git merge` of an out-of-date head, so the rebase can't be skipped.
 - The `prepare-commit-msg` hook does this, through `.githooks/ci-gate`. A
   `reference-transaction` hook also refuses any other forward move of
-  master, such as a fast-forward, `git reset` or `git update-ref`.
+  master, such as a fast-forward, `git reset` or `git update-ref`, unless
+  it is the update to the remote's master below.
+- Master is updated from the remote's with `git pull --ff-only`, with no
+  run and no merge commit (`Update_From_Remote`). It may move only to the
+  tip, as last fetched, of the remote's master that it tracks, and only if
+  the commits it lacks on that branch's first-parent line are all merges. A
+  direct commit there skipped the gate, so it comes in through a gated
+  merge of that tip. A diverged master stops the update with nothing
+  changed. While master can be updated, `scripts/merge` and the gate refuse
+  a merge into it, before any rebase or run. `.githooks/ci-upstream` holds
+  the rule for all of them. The CI notes aren't shared, so commits from the
+  remote show no result.
 - The hooks are kept in the repository, so they are versioned like any
   other file. Turn them on once per clone with `scripts/setup-hooks`, which
   sets `branch.master.mergeOptions --no-ff` and points `core.hooksPath` at
@@ -701,7 +713,10 @@ neither hook, but a clone without `scripts/setup-hooks` has no hooks,
 written by hand with `git notes --ref=ci add`, naming the current master's
 check command, counts as a pass, and on the
 head of a merge that could have been a fast-forward it can even skip the
-run of the merge result. Process
+run of the merge result. The remote checks nothing, and the gate
+guards only the local master, so any clone can push a merge that was never
+checked, and other clones then update to it. And a remote-tracking branch
+can be moved by hand, after which master fast-forwards to it. Process
 diagram 1 lists them all. Closing those gaps is the job of the later hosted
 merge gate.
 

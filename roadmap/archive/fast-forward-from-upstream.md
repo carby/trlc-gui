@@ -1,10 +1,11 @@
 +++
 id = "fast-forward-from-upstream"
 title = "Let master fast-forward to upstream without re-running CI"
-bucket = "now"
-rank = 7
 filed = 2026-12-22
 gate = "in a throwaway clone, a master behind its upstream is seen to move to exactly upstream's commit with no CI run and no merge commit; a fast-forward to a local branch, a direct commit and an update of a diverged master are seen to be refused; the requirements, test plan and process diagrams describe it, and scripts/check passes"
+closed = 2026-12-22
+outcome = "shipped"
+shipped_as = "branch fast-forward-from-upstream"
 
 [refs]
 files = [".githooks/reference-transaction", ".githooks/ci-gate", "scripts/setup-hooks", "requirements/process.trlc", "docs/test-plan.md", "docs/process/activity-diagrams.md", "docs/process/use-cases.md"]
@@ -35,3 +36,7 @@ Open point for the plan: what makes an upstream commit trusted.
 - **It has a passing CI note from upstream.** Stronger, but then `refs/notes/ci` has to be pushed and fetched along with master, and merged when two clones both added notes. The notes missing on the remote today would have to be filled in.
 
 Verification method: Inspection and Demonstration, in throwaway clones with a stand-in remote, never on the real master.
+
+**2026-12-22: shipped in branch fast-forward-from-upstream.** Master is updated with git pull --ff-only, under a new requirement, Update_From_Remote, rather than only amendments to the two this item names. The open point was settled by the user: the remote's master is trusted as last fetched, if it advanced only by merges; CI notes aren't shared. The rule is in .githooks/ci-upstream, with unit tests. Beyond the item: a merge into master is refused while master is behind the remote's, since a branch started from the remote's newer master would otherwise bring its commits through the gate again.
+
+Demonstrated on 2026-12-22 in throwaway clones with a stand-in remote, the branch's hooks and a stub check that counts its runs, git 2.39.5; 18 cases, all as expected. A master two merges behind moved to exactly the remote's tip with no run and no merge commit, also from a subdirectory, from a linked worktree and with pull.rebase on. Refused: a fast-forward to a local branch, to origin/feature and to a commit short of the tip, a direct commit, a plain git pull and any merge while behind. A diverged master stopped with nothing changed, and the README's way back worked. A direct commit on the remote's master was refused by name, came in through the gated merge, and other clones then updated over it; one that failed its run was refused. A clone with the older hooks refuses its first update, and needs git -c core.hooksPath=/dev/null pull --ff-only once.

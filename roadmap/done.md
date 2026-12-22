@@ -14,9 +14,10 @@ append-only. See [`README.md`](README.md).
 
 - **Minimal release: every Must requirement implemented and tested** — 2026-12-16: 26 shipped, 1 declined
 
-### 2026-12 (55)
+### 2026-12 (56)
 
 - **shipped** [Implement and test Clear_Details_On_Group](archive/clear-details-on-group.md) — closed 2026-12-22 as `branch clear-details-on-group`
+- **shipped** [Let master fast-forward to upstream without re-running CI](archive/fast-forward-from-upstream.md) — closed 2026-12-22 as `branch fast-forward-from-upstream`
 - **shipped** [Fix the gap right of the record list's columns](archive/record-list-column-gap.md) — closed 2026-12-22 as `branch record-list-column-gap`
 - **shipped** [Implement and test Smooth_Fonts](archive/smooth-fonts.md) — closed 2026-12-22 as `branch smooth-fonts`
 - **shipped** [Pass the test suite on plain Linux](archive/supported-platforms-plain-linux.md) — closed 2026-12-21 as `supported-platforms-plain-linux`

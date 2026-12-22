@@ -111,6 +111,10 @@ checkout of master, and reports the result. It doesn't fix failures or work
 around the gate: a failure or a rebase conflict goes back to the lead. If
 fixing it changes the diff, the new diff goes through step 5 again.
 
+If `scripts/merge` says master is behind the remote's, the agent runs
+`git pull --ff-only` and merges again. That isn't working around the gate.
+If the pull is refused, that goes back to the lead.
+
 ## Reviews and approvals
 
 - **Reviewers start fresh.** Give them the requirement, the diff or the plan,

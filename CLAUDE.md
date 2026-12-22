@@ -26,6 +26,7 @@ The main branch is `master`. Local git hooks, turned on once per clone with `scr
 
 - Commits made directly on master are refused. Work on a branch.
 - Merge with `scripts/merge <branch>`, from a clean checkout of master. It rebases a branch that is behind, then merges with `--no-ff`.
+- Update master from the remote's with `git pull --ff-only`: no run and no merge commit. Merges are refused while master can be updated this way. If the update is refused, see "For developers" in `README.md`.
 - The gate runs master's `scripts/check` on **every commit** the merge brings in, so each commit must pass on its own, not just the last. Results are git notes: `git log --notes=ci`.
 
 ## Working on a roadmap item
