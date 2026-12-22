@@ -1,13 +1,16 @@
 """cli.main(): what the trlc-gui command runs (Command_Line_Launch;
 activity diagram 1)."""
 
+import io
 import os
+import platform
 import re
 import subprocess
 import sys
 import tkinter
 import tkinter.filedialog
 import tkinter.ttk as ttk
+from pathlib import Path
 
 import pytest
 
@@ -180,7 +183,11 @@ def test_an_absolute_directory_needs_no_current_directory(
                             capture_output=True, text=True, timeout=60)
     expected = sorted(ProjectLoader().load(directory).records)
     assert expected
-    assert (result.returncode, result.stderr) == (0, f"{expected}\n")
+    # fontconfig prints "Fontconfig error:" lines when there is no current
+    # directory, and Tk still gets the right font.
+    stderr = "".join(line for line in result.stderr.splitlines(keepends=True)
+                     if not line.startswith("Fontconfig error:"))
+    assert (result.returncode, stderr) == (0, f"{expected}\n")
 
 
 def test_a_relative_directory_needs_the_current_directory(
@@ -262,7 +269,6 @@ def test_version_shows_the_versions_of_trlc_gui_and_trlc(capsys):
     # Checked against the sources rather than the metadata main() reads:
     # pyproject.toml's version, and the one trlc reports about itself.
     import tomllib
-    from pathlib import Path
 
     import trlc.version
 
@@ -486,3 +492,174 @@ def test_main_logs_only_with_debug(tk_root, monkeypatch, gui_logger,
     monkeypatch.setattr(cli, "log_to_stderr", lambda: calls.append(1))
     status, seen = run_main(monkeypatch, argv + [str(tmp_path)])
     assert (status, calls) == (0, [1] if logs else [])
+
+
+def cannot_import(monkeypatch, module, reason):
+    """Make the next import of module raise ImportError(reason)."""
+    class Refuse:
+        def find_spec(self, name, path=None, target=None):
+            if name == module:
+                raise ImportError(reason)
+
+    monkeypatch.delitem(sys.modules, module, raising=False)
+    monkeypatch.setattr(sys, "meta_path", [Refuse(), *sys.meta_path])
+
+
+def assert_names_this_python_and_what_to_install(message):
+    # The two messages break their lines in different places.
+    message = " ".join(message.split())
+    assert (f"Python {platform.python_version()} in {sys.base_prefix}"
+            in message)
+    assert "distribution's Tkinter package" in message
+    assert "python3-tk" in message
+    assert "install trlc-gui again on /usr/bin/python3" in message
+    assert '"Install, update and uninstall" in' in message
+    assert "README.md" in message
+
+
+def test_without_tkinter_says_what_to_install_and_returns_1(monkeypatch,
+                                                            capsys):
+    # lobster-trace: TRLC_GUI.Missing_Tkinter_Hint
+    # None in sys.modules makes the import raise ImportError.
+    monkeypatch.setitem(sys.modules, "tkinter", None)
+    assert cli.main([]) == 1
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert err.startswith("trlc-gui: cannot load Tkinter: import of tkinter"
+                          " halted")
+    assert_names_this_python_and_what_to_install(err)
+    assert "Traceback" not in err
+
+
+def test_without_libtk_gives_the_reason_python_reported(monkeypatch, capsys):
+    # lobster-trace: TRLC_GUI.Missing_Tkinter_Hint
+    # Tkinter is there, and the library it loads isn't.
+    reason = "libtk8.6.so: cannot open shared object file"
+    cannot_import(monkeypatch, "tkinter", reason)
+    assert cli.main([]) == 1
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert err.startswith(f"trlc-gui: cannot load Tkinter: {reason}\n")
+    assert_names_this_python_and_what_to_install(err)
+
+
+def test_a_process_without_tkinter_still_has_help_and_version(tmp_path):
+    # lobster-trace: TRLC_GUI.Missing_Tkinter_Hint
+    # A real process, with a stand-in tkinter found before the real one.
+    (tmp_path / "tkinter.py").write_text(
+        "raise ImportError('no Tkinter here')\n")
+
+    def run(*argv):
+        return subprocess.run(
+            [sys.executable, "-c",
+             "import sys\nfrom trlc_gui import cli\nsys.exit(cli.main())",
+             *argv],
+            env={**os.environ, "PYTHONPATH": str(tmp_path)}, cwd=tmp_path,
+            capture_output=True, text=True, timeout=60)
+
+    done = run()
+    assert (done.returncode, done.stdout) == (1, "")
+    assert done.stderr.startswith(
+        "trlc-gui: cannot load Tkinter: no Tkinter here\n")
+    assert "Traceback" not in done.stderr
+    for option in ("--help", "--version"):
+        done = run(option)
+        assert (done.returncode, done.stderr) == (0, ""), option
+        assert "trlc" in done.stdout
+
+
+def test_an_import_error_in_trlc_guis_own_code_is_not_caught(monkeypatch):
+    # lobster-trace: TRLC_GUI.Errors_To_Stderr
+    # A bug, so it reaches Python, which prints its stack trace.
+    monkeypatch.setattr(tkinter, "Tk", object)
+    monkeypatch.setattr(cli, "smooths_text", lambda root: True)
+    cannot_import(monkeypatch, "trlc_gui.ui.app", "a bug")
+    with pytest.raises(ImportError, match="a bug"):
+        cli.main([])
+
+
+@pytest.mark.parametrize("answer, smooths", [
+    ("xft", True), ("x11", False),
+    (tkinter.TclError('invalid command name "::tk::pkgconfig"'), False)])
+def test_text_is_smoothed_only_by_a_tk_with_xft(answer, smooths):
+    # lobster-trace: TRLC_GUI.Unsmoothed_Text_Hint
+    class Root:
+        class tk:
+            def call(*command):
+                assert command == ("::tk::pkgconfig", "get", "fontsystem")
+                if isinstance(answer, Exception):
+                    raise answer
+                return answer
+
+    assert cli.smooths_text(Root) is smooths
+
+
+def test_unsmoothed_text_is_said_once_and_the_window_opens(
+        tk_root, monkeypatch, capsys, project):
+    # lobster-trace: TRLC_GUI.Unsmoothed_Text_Hint
+    monkeypatch.setattr(cli, "smooths_text", lambda root: False)
+    status, seen = run_main(monkeypatch, [str(project("minimal"))])
+    assert (status, seen["title"]) == (0, "TRLC GUI")
+    assert seen["records"]
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert err.count("trlc-gui: text is not smoothed, because this Python's"
+                     " Tk is built without Xft:\n") == 1
+    assert_names_this_python_and_what_to_install(err)
+
+
+def test_smoothed_text_is_not_mentioned(tk_root, monkeypatch, capsys,
+                                        tmp_path):
+    # lobster-trace: TRLC_GUI.Unsmoothed_Text_Hint
+    monkeypatch.setattr(cli, "smooths_text", lambda root: True)
+    status, seen = run_main(monkeypatch, [str(tmp_path)])
+    assert (status, capsys.readouterr()) == (0, ("", ""))
+
+
+class Unwritable(io.TextIOBase):
+    """A stderr on a full disk."""
+
+    def write(self, text):
+        raise OSError(28, "No space left on device")
+
+    def flush(self):
+        raise OSError(28, "No space left on device")
+
+
+def closed_stream():
+    stream = io.StringIO()
+    stream.close()
+    return stream
+
+
+@pytest.mark.parametrize("stderr", [
+    lambda: None, Unwritable, closed_stream],
+    ids=["none", "full disk", "closed"])
+def test_the_window_opens_though_the_message_cannot_be_printed(
+        tk_root, monkeypatch, capsys, tmp_path, stderr):
+    # lobster-trace: TRLC_GUI.Unsmoothed_Text_Hint
+    monkeypatch.setattr(cli, "smooths_text", lambda root: False)
+    monkeypatch.setattr(sys, "stderr", stderr())
+    status, seen = run_main(monkeypatch, [str(tmp_path)])
+    assert (status, seen["title"]) == (0, "TRLC GUI")
+    assert capsys.readouterr().out == ""
+
+
+def test_without_a_stderr_an_error_does_not_go_to_stdout(monkeypatch,
+                                                         capsys):
+    # lobster-trace: TRLC_GUI.Command_Line_Launch
+    # print() to a stderr of None would write to stdout.
+    def no_display(*args, **kwargs):
+        raise tkinter.TclError("no display name")
+
+    monkeypatch.setattr(tkinter, "Tk", no_display)
+    monkeypatch.setattr(sys, "stderr", None)
+    assert cli.main([]) == 1
+    assert capsys.readouterr().out == ""
+
+
+def test_the_readme_has_the_section_the_messages_name():
+    # lobster-trace: TRLC_GUI.Missing_Tkinter_Hint
+    # lobster-trace: TRLC_GUI.Unsmoothed_Text_Hint
+    readme = Path(__file__).resolve().parent.parent / "README.md"
+    assert f"## {cli.INSTALL_SECTION}" in readme.read_text().splitlines()

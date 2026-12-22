@@ -18,8 +18,21 @@ failed=""
 # display must fail rather than be skipped (docs/test-plan.md, section 2).
 export TRLC_GUI_CI=1
 
+# Nothing from the caller's shell may put the tests on another Python than
+# .python-version names or on other code than this checkout's, or leave
+# pytest out of a new environment.
+unset UV_PYTHON UV_NO_CONFIG UV_NO_SYNC UV_PROJECT UV_WORKING_DIR \
+    UV_NO_DEV UV_NO_DEFAULT_GROUPS UV_NO_GROUP PYTHONHOME PYTHONPATH
+
+# The distribution's Python, as .python-version names it (Python_With_Tk),
+# and its version, empty if it can't be run.
+PYTHON=/usr/bin/python3
+python_version=$("$PYTHON" -I -c \
+    'import platform; print(platform.python_version())' 2>/dev/null)
+
 # Which platform this run is on, for Supported_Platforms: the kernel, the
-# distribution, and whether it is WSL. The git hooks copy it into the note.
+# distribution, whether it is WSL, and the Python the tests run on. The git
+# hooks copy it into the note.
 platform() {
     desc="$(uname -sr)"
     if [ -r /etc/os-release ]; then
@@ -27,6 +40,9 @@ platform() {
     fi
     if grep -qi microsoft /proc/version 2>/dev/null; then
         desc="$desc, WSL"
+    fi
+    if [ -n "$python_version" ]; then
+        desc="$desc, Python $python_version"
     fi
     echo "$desc"
 }
@@ -62,16 +78,44 @@ roadmap_cli() {
 # What the steps need from this machine, checked before any step runs, so a
 # missing tool isn't reported as a failure of the commit.
 missing=""
-command -v uv >/dev/null 2>&1 || missing="$missing uv"
-command -v xvfb-run >/dev/null 2>&1 || missing="$missing xvfb-run"
+why=""
+# lacks NAME REASON: record one thing that is missing.
+lacks() {
+    missing="$missing $1"
+    why="$why$2
+"
+}
+command -v uv >/dev/null 2>&1 || lacks uv "uv isn't on the PATH."
+command -v xvfb-run >/dev/null 2>&1 ||
+    lacks xvfb-run "xvfb-run isn't on the PATH."
+command -v fc-match >/dev/null 2>&1 ||
+    lacks fc-match "fc-match, which the font tests need, isn't on the PATH."
+if [ ! -x "$PYTHON" ]; then
+    lacks python3 "$PYTHON is absent."
+else
+    case $python_version in
+        3.1[1-4].*)
+            "$PYTHON" -I -c 'import tkinter' >/dev/null 2>&1 ||
+                lacks python3-tk "$PYTHON can't import tkinter."
+            ;;
+        *)
+            lacks python-3.11-to-3.14 \
+                "$PYTHON is Python ${python_version:-of an unknown version}, \
+not 3.11 to 3.14."
+            ;;
+    esac
+fi
 if [ -n "$pin" ] && ! roadmap_cli --version >/dev/null 2>&1; then
-    missing="$missing roadmap-$pin"
+    lacks "roadmap-$pin" "The roadmap CLI $pin can't be run."
 fi
 if [ -n "$missing" ]; then
     echo "check: environment: missing:$missing"
+    printf '%s' "$why"
     echo "This machine can't run the checks, so nothing was checked."
-    echo "Install what is missing (Xvfb is the xvfb package; the roadmap CLI is"
-    echo "npm install -g simple-agentic-roadmap-skill@$pin, or npx with network)."
+    echo "Install what is missing. On Debian and Ubuntu these are the packages"
+    echo "python3, python3-tk, fontconfig and xvfb. For the roadmap CLI:"
+    echo "npm install -g simple-agentic-roadmap-skill@$pin, or npx with network."
+    echo "For uv, see README.md, \"Before you install\"."
     exit 2
 fi
 

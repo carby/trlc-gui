@@ -29,9 +29,10 @@ dev = [
 ]
 
 [tool.uv]
-# Use uv's own Python builds: they always include Tkinter, while some Linux
-# system Pythons (Debian, Ubuntu) need a separate python3-tk package.
-python-preference = "only-managed"
+# Python_With_Tk: the distribution's Python has a Tk built with Xft; of uv's
+# own builds only the newest do. .python-version names the interpreter; this
+# only keeps uv's own builds out.
+python-preference = "only-system"
 
 [tool.coverage.run]
 # Code_Coverage: branch coverage of the application's own code.

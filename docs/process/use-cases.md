@@ -99,7 +99,7 @@ flowchart LR
         learn([Learn what trlc-gui is and why it uses Tkinter])
         install([Install trlc-gui from a clone])
         build([Build the wheel and sdist])
-        managed([Install with a uv-managed Python])
+        system([Install on the distribution's Python])
         update([Update or uninstall trlc-gui])
         fix([Fix a known installation problem])
         setup([Set up a clone for development])
@@ -113,7 +113,7 @@ flowchart LR
     dev --- setup
 
     install -. "«include»" .-> build
-    install -. "«include»" .-> managed
+    install -. "«include»" .-> system
     fix -. "«extend»" .-> install
     setup -. "«include»" .-> hooks
     setup -. "«include»" .-> local
@@ -127,23 +127,26 @@ flowchart LR
   trlc's Python package, and Tkinter keeps trlc the only dependency
   (`Getting_Started_Guide`, `Use_TRLC_API`, `Tkinter_GUI`).
 - **Install trlc-gui from a clone** is one `uv tool install` of the clone
-  that names a supported CPython version (`Local_Build_And_Install`). It
-  includes *Install with a uv-managed Python*, `--managed-python`, so that
-  Tkinter is there without system packages (`Python_With_Tk`); uv tool
-  install ignores the project's own `python-preference`. The README gives
-  the command as it is run (`Getting_Started_Guide`).
+  that names the distribution's Python (`Local_Build_And_Install`). It
+  includes *Install on the distribution's Python*, `/usr/bin/python3` with
+  the distribution's Tkinter package, whose Tk smooths text
+  (`Python_With_Tk`); uv tool install ignores the project's own choice of
+  Python. The README gives the command as it is run
+  (`Getting_Started_Guide`).
 - **Build the wheel and sdist** is one `uv build`, the same distributions
   PyPI will later get (`Local_Build_And_Install`).
 - **Update or uninstall trlc-gui**: after `git pull`, `uv tool upgrade
   --reinstall trlc-gui` installs the clone's new code, every time; `uv
   tool uninstall trlc-gui` removes it (`Local_Build_And_Install`).
-- **Fix a known installation problem** extends the install when it, or
-  the first start, fails in a known way: a free-threaded default Python
-  that trlc's cvc5 dependency has no wheels for, or a uv too old for
-  `--managed-python`, fails the install; a Python with no Tkinter, a
-  `trlc-gui` not on the PATH, or no display fails the first start. The
-  README gives the error the user sees and the command that fixes it
-  (`Getting_Started_Guide`).
+- **Fix a known installation problem** extends the install when it, or a
+  start after it, goes wrong in a known way: a free-threaded default
+  Python that trlc's cvc5 dependency has no wheels for fails the install; a missing Tkinter package, a `trlc-gui` not on the
+  PATH, or no display fails the first start; a Python of uv's own draws
+  jagged text; and a distribution upgrade breaks a tool that worked. The
+  README gives what the user sees and the command that fixes it
+  (`Getting_Started_Guide`), and trlc-gui itself says so for the Tkinter
+  package and the jagged text (`Missing_Tkinter_Hint`,
+  `Unsmoothed_Text_Hint`).
 - **Set up a clone for development** follows the README's developer part:
   the tools to install, `scripts/setup-hooks` to turn on the merge gate,
   and `scripts/check` to run every check (`Developer_Guide`). Without the
@@ -168,9 +171,9 @@ flowchart LR
 | Learn what trlc-gui is and why it uses Tkinter | `Getting_Started_Guide` |
 | Install trlc-gui from a clone | `Local_Build_And_Install`, `Getting_Started_Guide`, `Command_Line_Launch` |
 | Build the wheel and sdist | `Local_Build_And_Install` |
-| Install with a uv-managed Python | `Local_Build_And_Install`, `Python_With_Tk` |
+| Install on the distribution's Python | `Local_Build_And_Install`, `Python_With_Tk` |
 | Update or uninstall trlc-gui | `Local_Build_And_Install`, `Getting_Started_Guide` |
-| Fix a known installation problem | `Getting_Started_Guide` |
+| Fix a known installation problem | `Getting_Started_Guide`, `Missing_Tkinter_Hint`, `Unsmoothed_Text_Hint` |
 | Set up a clone for development | `Developer_Guide` |
 | Turn on the merge gate | `Developer_Guide`, `Merge_Gate` |
 

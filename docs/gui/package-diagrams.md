@@ -77,10 +77,16 @@ flowchart TB
   time, and it's one more native library that could crash
   (`Fatal_Crash_Trace`). The GUI can't avoid it without patching trlc, so
   it's on the [upstream wish list](../trlc-upstream-wishlist.md).
-- **tkinter comes with Python.** uv's managed Python builds always include
-  it, so it isn't a declared dependency. `[tool.uv]` sets
-  `python-preference = "only-managed"`, so the project's own environment,
-  where the tests and the CI run happen, always has it (`Python_With_Tk`).
+- **tkinter comes from the distribution** (`Python_With_Tk`). It is part of
+  Python's standard library, so it isn't a declared dependency, and none
+  can bring it: Debian and Ubuntu ship it as the system package
+  python3-tk. `.python-version` holds the path `/usr/bin/python3` rather
+  than a version, so uv makes the project's own environment, where the
+  tests and the CI run happen, on the distribution's Python. A version
+  would let uv take one of its own builds, whose Tk has Xft only in the
+  newest, or a self-built one from the PATH. `python-preference = "only-system"` only
+  keeps uv's own builds out should the path go; `UV_PYTHON` overrides
+  both, so scripts/check unsets it.
 - **Tests aren't shipped.** `tests/` sits next to `src/`, outside the
   wheel. The model tests run without a display. The UI tests need one:
   run by hand without a display they are skipped, but the CI run gives
@@ -215,11 +221,13 @@ build-backend = "uv_build"
   source directory by accident. So a test also catches a module missing
   from the wheel.
 - `uv tool install .` or `uv tool install trlc-gui` then puts `trlc-gui` on
-  the user's `PATH`, with its own environment. uv's tool commands don't
-  read the project's `[tool.uv]`, and the wheel doesn't carry it, so the
-  tool can get a system Python, which on Debian or Ubuntu lacks tkinter
-  without python3-tk. `uv tool install --managed-python trlc-gui` rules
-  that out.
+  the user's `PATH`, with its own environment. uv's tool commands read
+  neither the project's `[tool.uv]` nor its `.python-version`, and the
+  wheel carries neither, so the install command names the interpreter:
+  `uv tool install --python /usr/bin/python3 trlc-gui`. The environment
+  sees the tkinter of the Python it is made from. Without `--python`, uv
+  can take a build of its own, and if that is an older one, without Xft,
+  `cli` says that the text isn't smoothed (`Unsmoothed_Text_Hint`).
 
 ## Traceability
 
@@ -229,7 +237,7 @@ build-backend = "uv_build"
 | `Minimal_Dependencies` | Only `trlc` is declared. `PyVCG` and `cvc5` come with it |
 | `Command_Line_Launch` | `[project.scripts]` and `[build-system]` in `pyproject.toml`; `uv tool install` |
 | `Tkinter_GUI` | `tkinter` from the standard library, imported only by `cli` and `ui`. A widget ttk has comes from ttk, and no module imports another standard library UI, such as `curses` or `turtle`. The import-rule test checks all three |
-| `Python_With_Tk` | `python-preference = "only-managed"` in `pyproject.toml`'s `[tool.uv]`. `tests/test_project.py` checks the setting, and that the tests run on one of uv's own Pythons, with tkinter |
+| `Python_With_Tk` | `.python-version` and `python-preference = "only-system"`. Tests check both, and that the tests run on `/usr/bin/python3`'s installation, with a Tk built with Xft |
 | `Use_TRLC_API` | Only `trlc_gui.model.loader` imports `trlc` |
 
 ## Decisions made while drawing

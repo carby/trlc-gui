@@ -211,6 +211,14 @@ section "Error handling" {
     derived_from = [Partial_Results, Use_TRLC_API]
   }
 
+  Requirement Missing_Tkinter_Hint {
+    description = "If Tkinter cannot be imported when the trlc-gui command is about to open its window, the command shall print a message to standard error, without a stack trace, and exit with status 1. The message shall give the reason Python reported and the Python installation trlc-gui runs on, say that the Linux distribution's own Python needs the distribution's Tkinter package (python3-tk on Debian and Ubuntu) and that on any other Python trlc-gui is to be reinstalled with the distribution's, and say where to find the installation instructions."
+    kind        = Kind.Functional
+    priority    = Priority.Must
+    rationale   = "Debian and Ubuntu ship Python without Tkinter, and neither pip nor uv can add it to the distribution's Python, so the installation succeeds and the first start fails. Users who install from PyPI may never see README.md, and the stack trace that Python prints doesn't say what to do. The message covers both kinds of Python, since the distribution's package does nothing for one from pyenv, Homebrew or /usr/local. The cause is the Python installation, not an error in trlc-gui's own code, so Errors_To_Stderr doesn't apply."
+    derived_from = [Command_Line_Launch, Python_With_Tk]
+  }
+
   Requirement Errors_To_Stderr {
     description = "The application shall print the stack trace of every unexpected error in its own code to standard error, and shall keep running if the error happened while handling an event."
     kind        = Kind.Functional
@@ -257,11 +265,19 @@ section "Keyboard use" {
 section "Text" {
 
   Requirement Smooth_Fonts {
-    description = "On every supported platform, the application shall draw all its text anti-aliased, in the font that fontconfig gives for sans-serif (fc-match sans-serif), as other desktop applications on the same machine do."
+    description = "On every supported platform, when the Tk it runs on is built with Xft, the application shall draw all its text anti-aliased, in the font that fontconfig gives for sans-serif (fc-match sans-serif), as other desktop applications on the same machine do."
     kind        = Kind.Functional
     priority    = Priority.Must
-    rationale   = "Text is most of what the window shows, and it is read for long stretches. uv's own Python builds come with a Tk built without Xft, which can only draw X core bitmap fonts, unsmoothed: Helvetica 9 at 96 dpi on Debian 13, checked on 2026-12-21 for CPython 3.11, 3.13 and 3.14. A Tk built with Xft, such as the one Debian ships and gitk uses, takes its fonts from fontconfig and draws them smoothly: DejaVu Sans 10 on the same machine. fontconfig's sans-serif is the desktop's default, so the text matches the user's other applications."
+    rationale   = "Text is most of what the window shows, and it is read for long stretches. uv's own Python builds came with a Tk built without Xft, which can only draw X core bitmap fonts, unsmoothed: Helvetica 9 at 96 dpi on Debian 13, checked on 2026-12-21 for CPython 3.11, 3.13 and 3.14; the builds uv 0.14.0 downloads have Xft. A Tk built with Xft, such as the one Debian ships and gitk uses, takes its fonts from fontconfig and draws them smoothly: DejaVu Sans 10 on the same machine. fontconfig's sans-serif is the desktop's default, so the text matches the user's other applications."
     derived_from = [Tkinter_GUI]
+  }
+
+  Requirement Unsmoothed_Text_Hint {
+    description = "If the Tk it runs on is built without Xft, the application shall start and work all the same, and shall print one message to standard error each time it starts that says its text is not smoothed, why, and where to find how to install it with a Python that smooths it."
+    kind        = Kind.Functional
+    priority    = Priority.Should
+    rationale   = "uv can choose one of its own Python builds when the install command names no interpreter, or only a version, and the Tk of its older builds has no Xft. Jagged text is a worse trlc-gui, not a broken one, so refusing to start would be too harsh, but without a word the user can't know that a better one is a reinstall away. Standard error is where the user who started it from a terminal looks, and a message in the window would stay in the way of a user who can't change the installation."
+    derived_from = [Smooth_Fonts, Python_With_Tk]
   }
 
   Requirement Zoom_Text {
@@ -289,9 +305,10 @@ section "Constraints" {
   }
 
   Requirement Python_Project {
-    description = "The application shall be a Python 3.11 project whose dependencies are managed with uv."
+    description = "The application shall be a Python project that runs on CPython 3.11 to 3.14, with its dependencies managed with uv."
     kind        = Kind.Constraint
     priority    = Priority.Must
+    rationale   = "Python_With_Tk runs trlc-gui on the Linux distribution's own Python, whose version follows the distribution: 3.11 on Debian 12, 3.12 on Ubuntu 24.04, 3.13 on Debian 13. This requirement named 3.11 alone while trlc-gui ran on a Python that uv downloads. 3.14 is the newest version trlc 4.0.0 installs on; Supports_Python_3_15 covers the next. Free-threaded builds are left out: trlc's cvc5 dependency has no wheels for them. The checks run on one version, the Python of the machine they run on, until a hosted CI can run them on each."
   }
 
   Requirement Minimal_Dependencies {
@@ -306,7 +323,7 @@ section "Constraints" {
     description = "The application shall build its user interface with Tkinter and its themed ttk widgets."
     kind        = Kind.Constraint
     priority    = Priority.Must
-    rationale   = "Tkinter is part of the Python standard library, so it adds no dependency. Its tree view and text widget cover the record list and the details with clickable references. Qt was rejected for its install size, and a terminal UI for not being a windowed GUI."
+    rationale   = "Tkinter is part of the Python standard library, so it adds no Python package to install. Its tree view and text widget cover the record list and the details with clickable references. Qt was rejected for its install size, and a terminal UI for not being a windowed GUI."
     derived_from = [Minimal_Dependencies]
   }
 
@@ -319,10 +336,10 @@ section "Constraints" {
   }
 
   Requirement Python_With_Tk {
-    description = "The application shall run on a Python interpreter whose Tkinter has a Tk built with Xft, and installing it shall need no system packages other than those README.md names for each supported platform."
+    description = "On each Linux distribution that README.md gives installation instructions for, following them shall install the application on the distribution's own CPython, with a Tkinter whose Tk is built with Xft, and shall need no system packages other than those README.md names for that distribution."
     kind        = Kind.Constraint
     priority    = Priority.Must
-    rationale   = "Smooth_Fonts needs a Tk with Xft. This requirement used to say the opposite: use a Python managed by uv, so that Tkinter needs no system package, since Debian and Ubuntu ship Python without Tkinter unless python3-tk is installed, while uv's own builds always include Tk. But no uv build has a Tk with Xft (checked on 2026-12-21), so smooth text costs a system package after all: either the distribution's Python with its Tk package, or the distribution's Tk loaded into uv's Python, which was seen to work on Debian 13. The installation instructions name whichever package is needed, so it is no surprise."
+    rationale   = "Smooth_Fonts needs a Tk with Xft. The distributions' own Tk has it; uv's Python builds had none when this was chosen, and only the newest do, those that uv 0.14.0 downloads (seen on 2026-12-22). This requirement used to ask for a Python managed by uv, so that Tkinter needed no system package; smooth text costs one after all, python3-tk on Debian and Ubuntu. Chosen on 2026-12-22 after a trial on Debian 13, where the distribution's Python 3.13 with python3-tk drew DejaVu Sans 10 smoothly and the UI tests passed unchanged. Rejected: loading the distribution's Tk into uv's Python with LD_PRELOAD, which drew the same text but needs a restart of the process, library paths that differ between distributions and a mix of Tk versions, too fragile for a package on PyPI. A package on PyPI can't install or require a system package, so the instructions name it, and Missing_Tkinter_Hint and Unsmoothed_Text_Hint help a user who missed them. A distribution whose own Python is outside Python_Project's versions, such as Ubuntu 22.04 (3.10) or Fedora 45 (3.15), can't be covered this way, and README.md says so. The aim is to go back to uv's Python once a uv new enough can be counted on, so that users need no system package (roadmap item uv-python-by-default)."
     derived_from = [Tkinter_GUI, Python_Project, Smooth_Fonts]
   }
 
@@ -346,7 +363,7 @@ section "Constraints" {
     description = "The trlc-gui command shall install and run on CPython 3.15."
     kind        = Kind.Constraint
     priority    = Priority.Should
-    rationale   = "uv and pip install with the newest Python on the machine unless told otherwise, so a user whose newest Python is 3.15 would get an install error."
+    rationale   = "Python_With_Tk runs trlc-gui on the distribution's own Python, and distributions are moving to 3.15: Fedora 45 has it. Until trlc installs on it, trlc-gui can't be installed there as README.md describes. pip and uv may also choose 3.15 when no interpreter is named."
     derived_from = [Command_Line_Launch]
   }
 }

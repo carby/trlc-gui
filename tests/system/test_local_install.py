@@ -3,19 +3,18 @@ process activity diagram 3; test plan, section 4.5).
 
 From a git clone of the commit under test, with uv's commands only:
 `uv build` gives the wheel and the sdist; `uv tool install
---managed-python --python 3.11 <clone>` installs the trlc-gui command with
-one of uv's own Pythons, whose Tkinter and Tcl/Tk are uv's; after a
-`git pull`, `uv tool upgrade --reinstall trlc-gui` installs the new code,
-each time; `uv tool uninstall trlc-gui` removes it.
+--python /usr/bin/python3 <clone>` installs the trlc-gui command on the
+distribution's own Python, with its Tkinter and Tcl/Tk; after a `git pull`,
+`uv tool upgrade --reinstall trlc-gui` installs the new code, each time, on
+the same Python; `uv tool uninstall trlc-gui` removes it.
 
 Unlike test_install.py, the install isn't held to uv.lock: it resolves
-from the package index within pyproject.toml's ranges, as an install from
-PyPI will, so this test needs the network unless uv's cache has the index
-pages. It uses uv's own store of Pythons, as the user's install would, so
-the first run on a machine may download CPython 3.11 into it. Tools and
-their commands go to a temporary directory. The environment is cleared of
-what would steer uv or git away from what the user runs; the user's uv
-configuration file, like their choice of index, is trusted.
+from the package index within pyproject.toml's ranges, as an install
+from PyPI will, so this test needs the network unless uv's cache has the
+index pages. Tools and their commands go to a temporary directory. The
+environment is cleared of what would steer uv or git away from what the
+user runs; the user's uv configuration file, like their choice of index,
+is trusted.
 
 The clone is of the committed HEAD: changes not committed aren't in it,
 as they wouldn't be in a user's clone. HEAD may be on no branch, as in the
@@ -55,8 +54,10 @@ STEERING = (
     "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT",
 )
 
+DISTRIBUTION_PYTHON = "/usr/bin/python3"
+
 # The README's commands.
-INSTALL = ["tool", "install", "--managed-python", "--python", "3.11"]
+INSTALL = ["tool", "install", "--python", DISTRIBUTION_PYTHON]
 UPGRADE = ["tool", "upgrade", "--reinstall"]
 
 # Run with -I, so nothing in the environment or the current directory can
@@ -68,6 +69,11 @@ PROBE = ("import importlib.metadata as m, json, sys, tkinter, trlc_gui\n"
          " 'tcl': tkinter.Tcl().eval('info library'),"
          " 'trlc': m.version('trlc'),"
          " 'pulled': getattr(trlc_gui, 'PULLED', 0)}))\n")
+
+# The same two facts from the distribution's Python itself.
+ASK = ("import json, sys\n"
+       "print(json.dumps({'version': sys.version_info[:2],"
+       " 'base': sys.base_prefix}))\n")
 
 QUICK, SLOW = 60, 600  # seconds: git and probes; builds and installs
 
@@ -128,6 +134,8 @@ def flow(tmp_path_factory):
 
     uv_step(*INSTALL, str(clone))
     seen["installed"] = probe()
+    seen["distribution"] = json.loads(
+        step(DISTRIBUTION_PYTHON, "-I", "-c", ASK).stdout)
     seen["receipt"] = tomllib.loads(
         (where / "tools" / "trlc-gui" / "uv-receipt.toml").read_text())
     seen["python_dir"] = Path(
@@ -158,12 +166,14 @@ def flow(tmp_path_factory):
     return seen
 
 
-def uv_managed(installed, python_dir):
-    """The Python is one of uv's, and its Tcl/Tk came with it, not from a
-    system package."""
-    base = Path(installed["base"]).resolve()
-    return (base.is_relative_to(python_dir)
-            and Path(installed["tcl"]).resolve().is_relative_to(base))
+def on_the_distributions_python(installed, flow):
+    """The tool runs on the distribution's Python, and its Tcl/Tk is not
+    one that came with a Python of uv's."""
+    distribution = flow["distribution"]
+    assert installed["version"] == distribution["version"]
+    assert installed["base"] == distribution["base"]
+    assert not Path(installed["tcl"]).resolve().is_relative_to(
+        flow["python_dir"])
 
 
 def test_the_clone_is_of_the_commit_under_test(flow):
@@ -205,14 +215,11 @@ def test_both_distributions_hold_the_whole_application(flow):
                   ) == modules
 
 
-def test_the_install_uses_a_uv_managed_python_311_with_its_tk(flow):
+def test_the_install_uses_the_distributions_python_and_its_tk(flow):
     # lobster-trace: TRLC_GUI.Local_Build_And_Install
     # lobster-trace: TRLC_GUI.Python_With_Tk
-    # No system package: the interpreter and the Tcl/Tk it loads are both
-    # in uv's store.
     installed = flow["installed"]
-    assert installed["version"] == [3, 11]
-    assert uv_managed(installed, flow["python_dir"])
+    on_the_distributions_python(installed, flow)
     assert installed["tk"] >= 8.6
 
 
@@ -242,12 +249,11 @@ def test_the_installed_command_runs_by_name(flow):
 def test_uv_tool_upgrade_reinstall_installs_each_pulled_change(flow):
     # lobster-trace: TRLC_GUI.Local_Build_And_Install
     # lobster-trace: TRLC_GUI.Getting_Started_Guide
-    # The README's update command, on the same uv-managed Python 3.11.
+    # The README's update command, on the distribution's Python still.
     assert flow["installed"]["pulled"] == 0
     assert [upgraded["pulled"] for upgraded in flow["upgraded"]] == [1, 2]
     for upgraded in flow["upgraded"]:
-        assert upgraded["version"] == [3, 11]
-        assert uv_managed(upgraded, flow["python_dir"])
+        on_the_distributions_python(upgraded, flow)
 
 
 def test_uv_tool_uninstall_removes_the_command(flow):
