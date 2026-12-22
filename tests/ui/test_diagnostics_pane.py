@@ -2,13 +2,16 @@
 message and lint category (Show_Diagnostics; test plan, section 4.3).
 Needs a display: see tk_root."""
 
+import tkinter.font
 from pathlib import Path
 
 import pytest
 
 from trlc_gui.model.loader import ProjectLoader
 from trlc_gui.model.project import Diagnostic, DiagnosticKind
-from trlc_gui.ui.diagnostics_pane import DiagnosticsPane
+from trlc_gui.ui.diagnostics_pane import (MAX_WIDTHS, MESSAGE_MIN_WIDTH,
+                                          MIN_WIDTH, DiagnosticsPane)
+from trlc_gui.ui.text_size import CELL_PADDING, TextSize, style_font
 
 
 @pytest.fixture
@@ -187,3 +190,232 @@ def test_an_error_about_the_whole_project_shows_its_directory(pane):
     pane.show((Diagnostic("/p", None, DiagnosticKind.ERROR, "gone"),),
               Path("/p"))
     assert diagnostic_rows(pane)[0]["file"] == "/p"
+
+
+def zoom(pane, size, factor):
+    """Change the text size as App does, and let Tk lay the pane out."""
+    size.set(factor)
+    pane.rescale(factor)
+    pane.frame.update()
+
+
+def widths(pane):
+    return {column: pane.tree.column(column, "width")
+            for column in MAX_WIDTHS}
+
+
+def fitted(pane, factor):
+    """The width each column but the message should have at factor."""
+    rows = style_font(pane.tree, "Treeview")
+    heads = style_font(pane.tree, "Treeview.Heading")
+    cells = diagnostic_rows(pane)
+    return {column: min(
+        max([heads.measure(column.capitalize())]
+            + [rows.measure(row[column]) for row in cells]) + CELL_PADDING,
+        round(most * factor)) for column, most in MAX_WIDTHS.items()}
+
+
+# Short texts, which fit under the caps, and long ones, which don't.
+SHORT = Diagnostic("/p/a.trlc", 7, DiagnosticKind.ERROR, "one",
+                   category="cat", record="P.A")
+LONG = Diagnostic("/p/" + "file" * 30, 10 ** 12, DiagnosticKind.ERROR, "two",
+                  category="category" * 20, record="P." + "Record" * 20)
+
+
+@pytest.mark.parametrize("diagnostic", [SHORT, LONG])
+def test_the_columns_hold_their_texts_up_to_the_scaled_caps(tk_root, pane,
+                                                            diagnostic):
+    # lobster-trace: TRLC_GUI.Zoom_Text
+    # lobster-trace: TRLC_GUI.Show_Diagnostics
+    size = TextSize(tk_root)
+    pane.show((diagnostic,), Path("/p"))
+    assert widths(pane) == fitted(pane, 1)
+    for factor in TextSize.STEPS:
+        zoom(pane, size, factor)
+        assert widths(pane) == fitted(pane, factor), factor
+        for column in MAX_WIDTHS:
+            assert pane.tree.column(column, "minwidth") == \
+                round(MIN_WIDTH * factor), factor
+        assert pane.tree.column("message", "minwidth") == \
+            round(MESSAGE_MIN_WIDTH * factor), factor
+    if diagnostic is LONG:
+        assert widths(pane)["file"] == 3 * MAX_WIDTHS["file"]
+
+
+def test_diagnostics_shown_while_zoomed_get_the_scaled_caps(tk_root, pane):
+    # lobster-trace: TRLC_GUI.Zoom_Text
+    # lobster-trace: TRLC_GUI.Show_Diagnostics
+    size = TextSize(tk_root)
+    zoom(pane, size, 2)
+    pane.show((LONG,), Path("/p"))
+    assert widths(pane) == fitted(pane, 2)
+    assert widths(pane)["record"] == 2 * MAX_WIDTHS["record"]
+
+
+def test_back_at_the_default_size_the_columns_are_as_before(tk_root, pane,
+                                                            project):
+    # lobster-trace: TRLC_GUI.Zoom_Text
+    # lobster-trace: TRLC_GUI.Show_Diagnostics
+    size = TextSize(tk_root)
+    tk_root.geometry("1000x400")
+    tk_root.update()
+    loaded = ProjectLoader().load(project("lint_issues"))
+    pane.show(loaded.diagnostics, loaded.directory)
+    tk_root.update()
+
+    def every_width():
+        return [pane.tree.column(column, "width")
+                for column in pane.tree["columns"]]
+
+    before = every_width()
+    for factor in (1.5, 3, 0.8, 1):
+        zoom(pane, size, factor)
+    assert every_width() == before
+
+
+def needed(pane, factor):
+    """What the message column's longest text takes at factor."""
+    rows = style_font(pane.tree, "Treeview")
+    italic, = pane.fonts
+    widest = max(
+        [rows.measure(row["message"]) for row in diagnostic_rows(pane)]
+        + [italic.measure(line) for lines in explanations(pane)
+           for line in lines])
+    return max(widest + CELL_PADDING, round(MESSAGE_MIN_WIDTH * factor))
+
+
+def total_width(pane):
+    return sum(pane.tree.column(column, "width")
+               for column in pane.tree["columns"])
+
+
+@pytest.mark.parametrize("longest", ["message", "explanation"])
+def test_the_longest_text_can_be_scrolled_to(tk_root, pane, longest):
+    # lobster-trace: TRLC_GUI.Show_Diagnostics
+    # lobster-trace: TRLC_GUI.Zoom_Text
+    # In a narrow list the message column holds its longest text whole, a
+    # message or an explanation line, so scrolling right reaches its end.
+    long, short = "a long text " * 30, "short"
+    texts = {"message": short, "explanation": short, longest: long}
+    size = TextSize(tk_root)
+    tk_root.geometry("300x200")
+    pane.show([Diagnostic("/p/a.trlc", 1, DiagnosticKind.ERROR,
+                          texts["message"],
+                          explanation=texts["explanation"])], Path("/p"))
+    for factor in (1, 2.5, 1):
+        zoom(pane, size, factor)
+        pane.tree.xview_moveto(1)
+        tk_root.update()
+        width = pane.tree.column("message", "width")
+        assert width == needed(pane, factor), factor
+        assert pane.tree.column("message", "minwidth") == width, factor
+        # Its right end is in view.
+        assert pane.tree.xview()[1] == 1
+        x, _, shown, _ = pane.tree.bbox(pane.tree.get_children()[0],
+                                        "message")
+        assert x + shown <= pane.tree.winfo_width(), factor
+
+
+def test_the_message_column_fills_the_list_when_everything_fits(tk_root,
+                                                                pane):
+    # lobster-trace: TRLC_GUI.Show_Diagnostics
+    # lobster-trace: TRLC_GUI.Zoom_Text
+    # No gap, and nothing to scroll to: at another size, after a project
+    # with a long message, and in a wider window.
+    size = TextSize(tk_root)
+    tk_root.geometry("1000x300")
+    tk_root.update()
+
+    def filled():
+        tk_root.update()
+        # But for the border.
+        assert 0 <= pane.tree.winfo_width() - total_width(pane) <= 4
+        assert pane.tree.xview() == (0, 1)
+
+    pane.show((SHORT,), Path("/p"))
+    filled()
+    pane.show([Diagnostic("/p/a.trlc", 1, DiagnosticKind.ERROR,
+                          "a long message " * 30)], Path("/p"))
+    tk_root.update()
+    assert pane.tree.xview()[1] < 1
+    pane.show((SHORT,), Path("/p"))
+    filled()
+    for factor in (2, 0.8, 1):
+        zoom(pane, size, factor)
+        filled()
+    tk_root.geometry("1200x300")
+    filled()
+
+
+def test_the_explanations_font_follows_the_text_size(tk_root, pane):
+    # lobster-trace: TRLC_GUI.Zoom_Text
+    size = TextSize(tk_root)
+    default = tkinter.font.nametofont("TkDefaultFont", root=tk_root)
+    italic, = pane.fonts
+    before = italic.cget("size")
+    zoom(pane, size, 2)
+    assert italic.cget("size") == default.cget("size") == 2 * before
+    assert italic.cget("slant") == "italic"
+    zoom(pane, size, 1)
+    assert italic.cget("size") == before
+
+
+def many(tk_root, pane):
+    """A TextSize, and 40 diagnostics in a window too short for them."""
+    size = TextSize(tk_root)
+    tk_root.geometry("600x250")
+    pane.show([Diagnostic("/p/a.trlc", line, DiagnosticKind.ERROR, "m")
+               for line in range(40)], Path("/p"))
+    tk_root.update()
+    return size, pane.tree.get_children("")
+
+
+def test_a_selected_row_in_view_stays_in_view(tk_root, pane):
+    # lobster-trace: TRLC_GUI.Zoom_Text
+    size, rows = many(tk_root, pane)
+    assert pane.place() is None  # nothing selected
+    row = [row for row in rows if pane.tree.bbox(row)][-1]
+    pane.tree.selection_set(row)
+    place = pane.place()
+    zoom(pane, size, 3)
+    assert not pane.tree.bbox(row)  # larger rows pushed it out
+    pane.restore(place)
+    tk_root.update()
+    assert pane.tree.bbox(row)
+
+
+def test_a_selected_row_out_of_view_is_not_pulled_back(tk_root, pane):
+    # lobster-trace: TRLC_GUI.Zoom_Text
+    size, rows = many(tk_root, pane)
+    pane.tree.selection_set(rows[0])
+    pane.tree.yview_moveto(1)
+    tk_root.update()
+    place = pane.place()
+    zoom(pane, size, 3)
+    pane.restore(place)
+    tk_root.update()
+    assert not pane.tree.bbox(rows[0])
+
+
+def test_a_row_selected_since_place_is_left_where_it_is(tk_root, pane):
+    # lobster-trace: TRLC_GUI.Zoom_Text
+    size, rows = many(tk_root, pane)
+    pane.tree.selection_set(rows[0])
+    place = pane.place()
+    zoom(pane, size, 2)
+    pane.tree.selection_set(rows[-1])
+    pane.tree.see(rows[-1])
+    pane.restore(place)
+    tk_root.update()
+    assert pane.tree.bbox(rows[-1])
+
+
+def test_restoring_a_row_no_longer_shown_does_nothing(tk_root, pane):
+    # lobster-trace: TRLC_GUI.Zoom_Text
+    size, rows = many(tk_root, pane)
+    pane.tree.selection_set(rows[0])
+    place = pane.place()
+    assert place == rows[0]
+    pane.show((SHORT,), Path("/p"))
+    zoom(pane, size, 2)
+    pane.restore(place)

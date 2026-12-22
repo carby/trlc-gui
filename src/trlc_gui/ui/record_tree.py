@@ -14,21 +14,18 @@ nothing. The column shows only while some record of the project has
 something to say there, so a clean project keeps its width for the names.
 It and the Type column are as wide as their longest text, up to a cap, so
 the names keep room in a narrow list; the details and the diagnostics
-show in full what a capped cell crops.
+show in full what a capped cell crops. The caps, and the least the names
+get, grow and shrink with the text size (Zoom_Text).
 """
 
-import tkinter.font
 import tkinter.ttk as ttk
 
 from trlc_gui.model.project import Record
+from trlc_gui.ui.text_size import fit
 
-# The least the record names get, in pixels, however narrow the list.
+# The least the record names get, in pixels, however narrow the list. This
+# and the caps below are at the default text size.
 NAME_MIN_WIDTH = 60
-
-# Room around a column's text, in pixels. No theme reports a cell's
-# padding and border as one number, so this is an allowance; a test
-# measures every installed theme against it, as for app.SASH.
-CELL_PADDING = 16
 
 # The most the Type and Problems columns take, in pixels, whatever their
 # text: with the scrollbar, they leave the names more than NAME_MIN_WIDTH
@@ -58,6 +55,8 @@ class RecordTree:
         self.tree.column("type", width=TYPE_MAX_WIDTH, stretch=False)
         self.tree.column("problems", stretch=False)
         self.problems = {}  # fqn -> what its Problems cell says
+        self.types = []  # each record's type, as show() last got them
+        self.factor = 1  # the text size, as rescale() last got it
         scrollbar = ttk.Scrollbar(self.frame, orient="vertical",
                                   command=self.tree.yview)
         self.tree.configure(yscrollcommand=scrollbar.set)
@@ -79,32 +78,53 @@ class RecordTree:
         # doesn't come and go, nor change width, while typing.
         self.problems = {fqn: problems_text(project, record)
                          for fqn, record in project.records.items()}
-        texts = [text for text in self.problems.values() if text]
-        types = [record.type_name for record in project.records.values()]
-        # Before the widths: then Tk gives the names what the other columns
-        # leave. After them, it would take any gap or overflow as meant,
-        # and resizing the window would not reliably undo it.
-        self.tree.configure(displaycolumns=("type", "problems") if texts
-                            else ("type",))
-        # Measured now, in the fonts the theme gives the rows and the
-        # headings: a later change of font is picked up by the next show().
-        self.tree.column("type", width=self.fit(types, "Type",
-                                                TYPE_MAX_WIDTH))
-        if texts:
-            self.tree.column("problems", width=self.fit(
-                texts, "Problems", PROBLEMS_MAX_WIDTH))
+        self.types = [record.type_name
+                      for record in project.records.values()]
+        self._set_widths()
         for package in project.tree():
             self._insert("", package, "package", records)
         self._focus_first_row()
 
-    def fit(self, texts, heading, most):
-        """The width of a column holding texts under heading: the widest
-        of them, plus CELL_PADDING, and no more than most."""
-        rows = style_font(self.tree, "Treeview")
-        heads = style_font(self.tree, "Treeview.Heading")
-        widest = max([heads.measure(heading)]
-                     + [rows.measure(text) for text in texts])
-        return min(widest + CELL_PADDING, most)
+    def place(self):
+        """The selected row if it is in view, else None. Asked before the
+        text size changes, as it can't be told afterwards."""
+        return next((row for row in self.tree.selection()
+                     if self.tree.bbox(row)), None)
+
+    def rescale(self, factor):
+        """Fit the columns again, now that the fonts are factor times their
+        default size. The rows stay as they are."""
+        self.factor = factor
+        self._set_widths()
+
+    def restore(self, row):
+        """Scroll row, from place(), back into view, if it is still the
+        selected one: Tk keeps the first row in place, so larger rows push
+        the others out. A row selected since is left where it is."""
+        if row in self.tree.selection():
+            self.tree.see(row)
+
+    def _set_widths(self):
+        """Fit the Type and Problems columns to the texts show() noted, at
+        the present text size."""
+        texts = [text for text in self.problems.values() if text]
+        self.tree.column("#0",
+                         minwidth=round(NAME_MIN_WIDTH * self.factor))
+        # The shown columns before the widths: then Tk gives the names what
+        # the other columns leave. After them, it would take any gap or
+        # overflow as meant, and resizing the window would not reliably
+        # undo it.
+        self.tree.configure(displaycolumns=("type", "problems") if texts
+                            else ("type",))
+        # Measured now, in the fonts the theme gives the rows and the
+        # headings: show() and rescale() pick up a change of font.
+        self.tree.column("type", width=fit(
+            self.tree, self.types, "Type",
+            round(TYPE_MAX_WIDTH * self.factor)))
+        if texts:
+            self.tree.column("problems", width=fit(
+                self.tree, texts, "Problems",
+                round(PROBLEMS_MAX_WIDTH * self.factor)))
 
     def select(self, fqn):
         """Select fqn's row and scroll it into view; True if it is listed.
@@ -189,13 +209,3 @@ def _plural(count, noun):
     """"1 error", "2 errors": count, and noun in the plural unless it is
     one."""
     return f"{count} {noun}" if count == 1 else f"{count} {noun}s"
-
-
-def style_font(widget, style):
-    """The font ttk's current theme draws style in, in widget's Tk: a
-    named font as itself, so it follows changes to it, and any other as a
-    Font built from it. TkDefaultFont when the theme sets none."""
-    name = str(ttk.Style(widget).lookup(style, "font") or "TkDefaultFont")
-    if name in tkinter.font.names(root=widget):
-        return tkinter.font.nametofont(name, root=widget)
-    return tkinter.font.Font(root=widget, font=name)

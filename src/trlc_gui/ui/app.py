@@ -2,7 +2,8 @@
 
 App lays out every view in the one Tk root: the record list, the selected
 record's details and the diagnostics are on screen together, at every size
-the window allows (One_Window).
+the window allows (One_Window), and at every text size (Zoom_Text), which
+zoom() changes.
 
     banners                  StaleBanner, ChecksBanner
     +--------------+------------------+
@@ -28,9 +29,11 @@ from trlc_gui.ui.details_pane import DetailsPane
 from trlc_gui.ui.diagnostics_pane import DiagnosticsPane
 from trlc_gui.ui.record_tree import RecordTree
 from trlc_gui.ui.search_bar import SearchBar
+from trlc_gui.ui.text_size import TextSize
 
-# The smallest each area may get, in pixels. ttk.PanedWindow has no
-# per-pane minimum, so clamp_panes() keeps the dividers within these.
+# The smallest each area may get, in pixels at the default text size, and
+# times the zoom factor at others. ttk.PanedWindow has no per-pane minimum,
+# so clamp_panes() keeps the dividers within these.
 MIN_LIST_WIDTH = 200
 MIN_DETAILS_WIDTH = 200
 MIN_ROW_HEIGHT = 150  # the list and the details, below the search bar
@@ -40,6 +43,10 @@ MIN_DIAGNOSTICS_HEIGHT = 100
 # is an allowance; a test measures every installed theme against it. Tk
 # 8.6 draws 5 or 6 pixels, and 12 in the classic theme.
 SASH = 16
+
+# Room kept free when the text is zoomed in, in pixels, for the window's
+# title bar and the desktop's panel, whose sizes Tk can't tell.
+SCREEN_MARGIN = 64
 
 # How often poll_files() asks the watcher whether the files changed, in
 # milliseconds.
@@ -71,6 +78,12 @@ class App:
         self.current = None  # the fqn of the record in the details
         self.listed = None  # (project, the fqns the RecordTree lists)
         self.clamp_job = None
+        self.zoom_job = None  # finish_zoom()'s run, while one is pending
+        # Each view's place(), from before the first zoom that
+        # finish_zoom() hasn't yet brought back into view.
+        self.places = None
+        # Before the views, which measure their columns as they are built.
+        self.text_size = TextSize(root)
 
         root.title("TRLC GUI")
         root.geometry(DEFAULT_SIZE)
@@ -79,7 +92,8 @@ class App:
         # Reload, and F5. Standard_Shortcuts: those two, Ctrl+F, Escape and
         # Ctrl+Q here, on the window, so they work wherever the focus is;
         # Enter on a link is the DetailsPane's. Each letter in either case,
-        # so Caps Lock doesn't stop it.
+        # so Caps Lock doesn't stop it. Zoom_Text: the View menu and the
+        # zoom keys, on the window too.
         menubar = tk.Menu(root, tearoff=False)
         self.file_menu = tk.Menu(menubar, tearoff=False)
         self.file_menu.add_command(label="Open…", underline=0,
@@ -91,6 +105,15 @@ class App:
         self.file_menu.add_command(label="Quit", underline=0,
                                    accelerator="Ctrl+Q", command=self.quit)
         menubar.add_cascade(label="File", underline=0, menu=self.file_menu)
+        self.view_menu = tk.Menu(menubar, tearoff=False)
+        for label, underline, accelerator, step in (
+                ("Zoom In", 5, "Ctrl++", 1),
+                ("Zoom Out", 5, "Ctrl+-", -1),
+                ("Default Size", 0, "Ctrl+0", 0)):
+            self.view_menu.add_command(
+                label=label, underline=underline, accelerator=accelerator,
+                command=lambda step=step: self.zoom(step))
+        menubar.add_cascade(label="View", underline=0, menu=self.view_menu)
         root.configure(menu=menubar)
         # By name: the search bar is built further down.
         for letter, action in (("o", self.choose_directory),
@@ -100,6 +123,15 @@ class App:
                 root.bind(key, lambda event, action=action: action())
         root.bind("<F5>", lambda event: self.reload())
         root.bind("<Escape>", self.on_escape)
+        # + is Shift+= on some keyboards, so = will do too; the keypad's 0
+        # is KP_Insert with Num Lock off. "Key-0", as <Control-0> would be
+        # a mouse button.
+        for step, keys in ((1, ("plus", "equal", "KP_Add")),
+                           (-1, ("minus", "KP_Subtract")),
+                           (0, ("Key-0", "KP_0", "KP_Insert"))):
+            for key in keys:
+                root.bind(f"<Control-{key}>",
+                          lambda event, step=step: self.zoom(step))
         # One way out, so whatever quit() does, closing the window does too.
         root.protocol("WM_DELETE_WINDOW", self.quit)
 
@@ -168,26 +200,113 @@ class App:
         for frame in (self.search_area, self.status_frame):
             frame.bind("<Configure>", self.update_minsize, add="+")
         self.update_minsize()
+        # Last: whether a larger size fits the screen takes the bars'
+        # heights.
+        self.update_view_menu()
 
     def update_minsize(self, event=None):
-        """Let the window shrink only as far as every area still fits.
+        """Let the window shrink only as far as every area still fits, at
+        the present text size.
 
         Counts every banner in the banners frame at its requested height,
         shown or not, so the minimum holds while both banners show. Each
         banner's item calls this once its banner is built.
         """
         self.root.update_idletasks()
+        factor = self.text_size.factor
+        self.root.minsize(
+            min_width(factor),
+            min_height(factor) + self.fixed_height())
+
+    def fixed_height(self):
+        """The height of what isn't a pane: the banners, the search bar and
+        the status bar. The menu bar isn't part of the window's own size.
+        """
         # What the frame takes now (1 pixel when empty), or every banner
         # in it shown, whichever is more.
         banners = max(self.banners.winfo_reqheight(),
                       sum(banner.winfo_reqheight()
                           for banner in self.banners.winfo_children()))
-        width = MIN_LIST_WIDTH + SASH + MIN_DETAILS_WIDTH
-        height = (banners
-                  + self.search_area.winfo_reqheight() + MIN_ROW_HEIGHT
-                  + SASH + MIN_DIAGNOSTICS_HEIGHT
-                  + self.status_frame.winfo_reqheight())
-        self.root.minsize(width, height)
+        return (banners + self.search_area.winfo_reqheight()
+                + self.status_frame.winfo_reqheight())
+
+    def menu_height(self):
+        """The height of the menu bar. Tk shows a copy of it, a child of
+        the window whose name starts with ".#", and the original reports a
+        wrong height. Python's winfo_children() leaves the copy out."""
+        tk_ = self.root.tk
+        return sum(int(tk_.call("winfo", "reqheight", child))
+                   for child in tk_.splitlist(
+                       tk_.call("winfo", "children", self.root))
+                   if str(child).rsplit(".", 1)[-1].startswith("#"))
+
+    def fits_screen(self, factor):
+        """Whether the window at its smallest would fit on the screen with
+        the text factor times the default size, so that all three areas can
+        be seen whole at every size offered. Never refuses the default or
+        a smaller size.
+
+        What isn't a pane is taken at its present height, scaled by the
+        change.
+        """
+        if factor <= 1:
+            return True
+        fixed = ((self.fixed_height() + self.menu_height())
+                 * factor / self.text_size.factor)
+        height = min_height(factor) + round(fixed) + SCREEN_MARGIN
+        return (min_width(factor) <= self.root.winfo_screenwidth()
+                and height <= self.root.winfo_screenheight())
+
+    def can_zoom(self, step):
+        """Whether there is such a step: another size than the present one,
+        and, if larger, one that fits the screen."""
+        factor = self.text_size.after(step)
+        if factor > self.text_size.factor:
+            return self.fits_screen(factor)
+        return factor < self.text_size.factor
+
+    def zoom(self, step):
+        """Make the text one step larger (1) or smaller (-1), or the
+        default size (0): Zoom_Text, from the keys and the View menu.
+
+        finish_zoom() runs once Tk is idle. Until it has, as while a key
+        is held, the views' places from before the first step are kept:
+        asked again, they would say what the step before pushed out of
+        view.
+        """
+        if not self.can_zoom(step):
+            return
+        factor = self.text_size.after(step)
+        if self.zoom_job is not None:
+            # Before update_minsize(), which would run it halfway through.
+            self.root.after_cancel(self.zoom_job)
+        views = (self.record_tree, self.details, self.diagnostics)
+        if self.places is None:
+            # Before the fonts change: it can't be told afterwards.
+            self.places = [(view, view.place()) for view in views]
+        self.text_size.set(factor)
+        for view in views:
+            view.rescale(factor)
+        self.update_minsize()
+        self.zoom_job = self.root.after_idle(self.finish_zoom)
+        self.update_view_menu()
+
+    def finish_zoom(self):
+        """Once the window has its new layout: keep every area at its new
+        minimum, then bring back into view what was. In that order, as a
+        moved divider can push a row or link out of view."""
+        self.zoom_job = None
+        self.clamp_panes()
+        self.root.update_idletasks()
+        places, self.places = self.places, None
+        for view, place in places:
+            view.restore(place)
+
+    def update_view_menu(self):
+        """Disable Zoom In and Zoom Out while there is no such step."""
+        for label, step in (("Zoom In", 1), ("Zoom Out", -1)):
+            self.view_menu.entryconfigure(
+                label, state="normal" if self.can_zoom(step) else "disabled")
 
     def clamp_panes(self, event=None):
         """Move any divider that leaves an area below its minimum back.
@@ -197,11 +316,14 @@ class App:
         it shrinks.
         """
         self.clamp_job = None
+        factor = self.text_size.factor
         clamp(self.columns, self.columns.winfo_width(),
-              MIN_LIST_WIDTH, MIN_DETAILS_WIDTH)
+              scaled(MIN_LIST_WIDTH, factor),
+              scaled(MIN_DETAILS_WIDTH, factor))
         clamp(self.panes, self.panes.winfo_height(),
-              self.search_area.winfo_reqheight() + MIN_ROW_HEIGHT,
-              MIN_DIAGNOSTICS_HEIGHT)
+              self.search_area.winfo_reqheight()
+              + scaled(MIN_ROW_HEIGHT, factor),
+              scaled(MIN_DIAGNOSTICS_HEIGHT, factor))
 
     def clamp_when_idle(self, event=None):
         # One pending clamp, however many resizes come in: the latest
@@ -371,8 +493,12 @@ class App:
 
     def quit(self):
         """End the main loop and close the window: Ctrl+Q, File › Quit, and
-        closing the window. A load or a scan still running is on a daemon thread, which
-        ends with the process (Standard_Shortcuts)."""
+        closing the window. A load or a scan still running is on a daemon
+        thread, which ends with the process (Standard_Shortcuts)."""
+        # Tk would report them as errors once the window is gone.
+        for job in (self.zoom_job, self.clamp_job):
+            if job is not None:
+                self.root.after_cancel(job)
         self.root.destroy()
 
     def on_escape(self, event):
@@ -473,6 +599,24 @@ class App:
         record that is gone."""
         self.current = None
         self.details.clear()
+
+
+def scaled(pixels, factor):
+    """A size in pixels at the default text size, at factor times it."""
+    return round(pixels * factor)
+
+
+def min_width(factor):
+    """The width of the window at its smallest."""
+    return (scaled(MIN_LIST_WIDTH, factor) + SASH
+            + scaled(MIN_DETAILS_WIDTH, factor))
+
+
+def min_height(factor):
+    """The height of the window's two rows of panes at their smallest, and
+    the divider between them."""
+    return (scaled(MIN_ROW_HEIGHT, factor) + SASH
+            + scaled(MIN_DIAGNOSTICS_HEIGHT, factor))
 
 
 def clamp(paned, size, first, second):

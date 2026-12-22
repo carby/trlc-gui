@@ -587,11 +587,14 @@ classDiagram
     `style_font()`: the rows' for the texts, the headings' for the
     heading. `CELL_PADDING` is an allowance, since no theme reports its
     cell padding as one number; a test measures every installed theme
-    against it, as for `SASH`. The widths are worked out in `show()`, so
-    a later change of font is picked up at the next load.
+    against it, as for `SASH`. The widths are worked out in `show()`, and
+    again in `rescale()` when the text size changes, with the caps and
+    `NAME_MIN_WIDTH` multiplied by the zoom factor (`Zoom_Text`).
   - The caps keep the names more than `NAME_MIN_WIDTH` at the window's
-    first size, with the longest texts there are; the name column keeps
-    `NAME_MIN_WIDTH` in any list. What a capped cell crops is still said
+    first size and the default text size, with the longest texts there
+    are; the name column keeps `NAME_MIN_WIDTH` in any list. With larger
+    text, as in a narrow list, the longest texts can reach past the list's
+    right edge, until the user widens it. What a capped cell crops is still said
     in full: the `DetailsPane` says that the checks stopped, and the
     `DiagnosticsPane` lists every diagnostic the counts come from.
 
@@ -734,7 +737,11 @@ classDiagram
         -details: DetailsPane
         -diagnostics: DiagnosticsPane
         -file_menu: tk.Menu
+        -view_menu: tk.Menu
         -status: StatusBar
+        -text_size: TextSize
+        -zoom_job: str | None
+        -places: list | None
         -poll_job: str | None
         -loader: BackgroundLoader
         -watcher: FileWatcher
@@ -751,6 +758,10 @@ classDiagram
         +reload()
         +choose_directory()
         +quit()
+        +zoom(step)
+        -can_zoom(step) bool
+        -finish_zoom()
+        -fits_screen(factor) bool
         -poll_files()
         -poll_load()
         -swap_in(project)
@@ -763,11 +774,23 @@ classDiagram
         -on_escape(event)
     }
 
+    class TextSize {
+        +STEPS: tuple[float, ...]$
+        +factor: float
+        -defaults: dict[str, int]
+        +__init__(root)
+        +after(step) float
+        +set(factor)
+    }
+
     class RecordTree {
         +frame: ttk.Frame
         +tree: ttk.Treeview
         +__init__(parent, on_select)
         +show(project, records)
+        +place()
+        +rescale(factor)
+        +restore(place)
         +select(fqn) bool
         +selected() str | None
     }
@@ -779,6 +802,9 @@ classDiagram
         +__init__(parent, on_follow)
         +show(record, directory)
         +clear()
+        +place()
+        +rescale(factor)
+        +restore(place)
         +link_at(index) str | None
         -next_link(step)
         -follow_current()
@@ -789,6 +815,9 @@ classDiagram
         -rows: dict[str, Diagnostic]
         +__init__(parent, on_select)
         +show(diagnostics, directory)
+        +place()
+        +rescale(factor)
+        +restore(place)
         +select(diagnostic)
     }
     class SearchBar {
@@ -826,6 +855,7 @@ classDiagram
     }
 
     cli ..> App : creates
+    App *-- TextSize
     App *-- RecordTree
     App *-- DetailsPane
     App *-- DiagnosticsPane
@@ -863,7 +893,8 @@ classDiagram
   and the details, above the diagnostics. The user can drag the dividers.
   - **Every area keeps a minimum size**: 200 pixels wide for the list and
     for the details, 150 high for the row they share, and 100 high for the
-    diagnostics. `ttk.PanedWindow` has no per-pane minimum, unlike
+    diagnostics, each multiplied by the zoom factor (`Zoom_Text`).
+    `ttk.PanedWindow` has no per-pane minimum, unlike
     `tk.PanedWindow`, and gives space by weight only when growing. So
     `App.clamp_panes()` moves any divider (`sashpos`) that leaves a pane
     below its minimum back to it, with the module function `clamp()`. It
@@ -879,7 +910,8 @@ classDiagram
     banner in the `banners` frame whether shown or not, and the status
     bar, each at its requested size. It runs again by itself when the
     search bar's or the status bar's frame changes size; each banner's
-    item calls it once its banner is built. So at the smallest size the
+    item calls it once its banner is built, and `App.zoom()` calls it
+    after a change of text size. So at the smallest size the
     window allows, all three areas still fit, even while both banners
     show.
   - **Layout frames.** `banners`, `search_area`, `details_area`,
@@ -889,7 +921,8 @@ classDiagram
     `details_area` and `diagnostics_area` ask for their minimum size, not
     their view's (`pack_propagate(False)`), so the panes share the window
     by weight alone: the diagnostics' Treeview asks for ten rows, which
-    would take 50 pixels from the row above.
+    would take 50 pixels from the row above. That request only shares out
+    the window at the start, so it doesn't follow the zoom.
   - **First size.** `App` asks for 1000 × 700 pixels once; the user and
     the window manager can change it, but not below `root.minsize`.
   - **Tab order** follows the stacking order: creation order, except
@@ -975,6 +1008,10 @@ classDiagram
   shows Ctrl+Q (`Standard_Shortcuts`).
   Tk's standard menu keys, `Alt+F` and F10, reach it from the keyboard;
   keyboard-navigation checks them.
+- **The View menu**, after it, has Zoom In, Zoom Out and Default Size, which
+  show Ctrl++, Ctrl+- and Ctrl+0, so the user can find that the text can
+  be zoomed (`Zoom_Text`). They call `App.zoom()`, as the keys do. V, I, O
+  and D are underlined, for the keyboard.
 - **`App.reload()`** loads `project.directory`, the directory on
   screen, or `requested` before the first project arrives, so F5 retries
   a first load that failed; with neither, it does nothing (`Reload`).
@@ -1203,9 +1240,15 @@ classDiagram
   in the order trlc reported them, and the columns kind, file (relative to
   the project's directory), line (empty when there is none), lint category
   and message (`Show_Diagnostics`). The message is last and takes the
-  extra width, so the category stays in view; a horizontal scrollbar
-  reaches the rest of a long message, and every column at the window's
-  smallest size.
+  extra width, so the category stays in view. The others are as wide as
+  their longest text or heading, with `fit()`, up to 90, 160, 50, 160 and
+  150 pixels times the zoom factor, so the message keeps what they don't
+  need (`Zoom_Text`). The message column's `minwidth` is what its longest
+  message or explanation line takes, each in its own font, plus
+  `CELL_PADDING`, and no less than 200 pixels times the factor, with no
+  cap. So a horizontal scrollbar reaches the end of every message, and
+  every column at the window's smallest size. Tk widens or narrows the
+  column with its `minwidth`, and stretches it over a wider list.
   - The `explanation`, where there is one, is under the message: one child
     row per line, in italics, in the message column, open from the start.
     A Treeview row shows a single line, so a message's lines are joined.
@@ -1226,6 +1269,88 @@ classDiagram
   belongs to a record (`Jump_To_Diagnostic`), and does nothing for one
   that belongs to none. The focus stays in the diagnostics.
 
+**Text size**
+- **`TextSize`**, in `ui/text_size.py`, holds the one text size of the
+  window (`Zoom_Text`). Its `factor` is 1 at the start and always one of
+  `STEPS`: 80, 90, 100, 110, 125, 150, 175, 200, 250 and 300 percent. It
+  isn't kept between runs, but a reload or another directory keeps it.
+  - `after(step)` is the factor one step larger (1) or smaller (-1), the
+    same one at either end, or 1 for step 0. It changes nothing.
+  - `set(factor)` gives each of Tk's own named fonts, those whose names
+    start with `Tk` (`TkDefaultFont`, `TkHeadingFont`, `TkMenuFont` and the
+    rest), its default size, read once at the start, times the factor.
+    Always from the default, never from the size before, so rounding
+    doesn't add up and 1 restores it exactly. It sets only sizes, so the
+    family stays fontconfig's (`Smooth_Fonts`). Every widget, ttk style
+    and menu that draws in a named font follows by itself, and so does the
+    directory dialog.
+  - It also sets the `Treeview` style's `rowheight`, from the start and at
+    every step, to the default font's line height plus 3 pixels. ttk
+    doesn't make it follow the font: Tk 8.6 has 20 pixels whatever the
+    font, and Tk 9 works it out only once, at the start. With DejaVu
+    Sans 10 at 96 dpi, 17 pixels high, the rows keep the 20 they had.
+- **`fit()` and `style_font()`** are functions in `ui/text_size.py` too,
+  since both lists fit their columns to their texts. `RecordTree` had
+  them to itself before. `CELL_PADDING` moves with them.
+- **`place()`, `rescale(factor)` and `restore(place)`** on `RecordTree`,
+  `DetailsPane` and `DiagnosticsPane` keep a view whole through a zoom.
+  `place()`, before the fonts change, says what is in view, which can't be
+  told afterwards. `rescale()` redoes what the view derived from the fonts
+  or gave in pixels. `restore()`, once the window has its new layout,
+  brings back into view what `place()` said. The search bar, the banners
+  and the status bar have nothing of the kind, so they have none of them.
+  - `RecordTree` fits its columns again, to the texts it noted in
+    `show()`, without rebuilding the rows.
+  - `DiagnosticsPane` does the same, measures the message column's texts
+    again, each distinct one once, and gives its italic font, for the
+    explanations, its new size.
+  - Both lists scroll the selected row back into view if it was in view
+    and is still the selected one: Tk keeps the first row in place, so
+    larger rows push it out.
+  - `DetailsPane` gives its copies of the default font, for bold, italics
+    and the title, their new sizes, and measures the indents (`lmargin2`)
+    again. The text isn't written again, so the current link and a
+    selection stay. `restore()` puts the line that was at the top back
+    there, to within a line, as Tk alone would drift, as far as to the
+    record's start. Then the current link is scrolled into view if it was
+    in view, or if Tab has moved to it since `place()`
+    (`Keyboard_Navigation`). If another record is shown since, `restore()`
+    does nothing: `place()` notes `links`, a new list for each record.
+- **`App.zoom(step)`** is the one way the size changes:
+  1. It does nothing unless `can_zoom(step)`: `after(step)` must be another
+     factor than the present one, and a larger one must pass
+     `fits_screen()`.
+  2. It cancels a `finish_zoom()` still pending, and asks each view for its
+     `place()`, unless `places` still holds those from before an earlier
+     zoom. While a key is held, `finish_zoom()` doesn't run between the
+     steps, and a view asked again would say what the step before pushed
+     out of view.
+  3. It calls `text_size.set()`, then each view's `rescale()`.
+  4. It calls `update_minsize()`. Tk itself grows a window that is below
+     the new minimum, and gives it back the size the user chose once the
+     minimum allows it. A tiling window manager may ignore the minimum,
+     as it may today.
+  5. It schedules `finish_zoom()`, noted in `zoom_job`, for once Tk is
+     idle, and updates the View menu.
+- **`App.finish_zoom()`** runs `clamp_panes()`, so each area gets its new
+  minimum. Last, once that layout is done, it calls each view's `restore()`
+  and forgets the places. Any earlier, the new row height or a moved
+  divider would push the row or link out of view again.
+- **Zoom In and Zoom Out** in the View menu are disabled while `can_zoom()`
+  says there is no such step: at the ends of `STEPS`, and, for Zoom In, at
+  the screen's limit. This is set when the window is built, once the bars
+  whose heights it takes exist, and after each zoom.
+- **`App.fits_screen(factor)`** is true if the window at its smallest
+  would fit on the screen at that factor, so the sizes offered are those at
+  which all three areas can be seen whole. It adds up the pane minimums
+  times the factor, and the menu bar, search bar, both banners and status
+  bar at their present heights, scaled by the change. `root.minsize`
+  leaves out the menu bar, but the screen has to hold it. `SCREEN_MARGIN`,
+  64 pixels of the height, is kept free for the window's title bar and the
+  desktop's panel, which Tk can't tell the size of. With DejaVu Sans 10 at
+  96 dpi, that gives up to 175 percent on 1366 × 768, 250 on 1920 × 1080,
+  and 300 on 2560 × 1440. Smaller sizes and the default are never refused.
+
 **Shortcuts and errors**
 - **`App` binds the shortcuts on `root`** (`Standard_Shortcuts`): `<F5>`,
   `<Control-o>`, `<Control-f>`, `<Escape>` and `<Control-q>`, so they work
@@ -1237,6 +1362,12 @@ classDiagram
   is the
   `DetailsPane`'s, bound on its Text, since it follows the current link
   there and means nothing elsewhere.
+  - **The zoom keys** (`Zoom_Text`) are bound on `root` too: Control with
+    `plus`, `equal` or `KP_Add` for larger, `minus` or `KP_Subtract` for
+    smaller, and `0`, `KP_0` or `KP_Insert` for the default. `KP_Insert` is
+    what the keypad's 0 sends with Num Lock off. No widget's class binds
+    any of these with Control, so typing in the search field isn't
+    disturbed.
   - **`App.on_escape()`** clears the search, and the focus stays where it
     was. With no search text it changes nothing, so the list isn't
     rebuilt. Escape that closes a posted menu doesn't clear it: a menu
@@ -1245,9 +1376,10 @@ classDiagram
     no close button and Escape doesn't dismiss it.
   - **`App.quit()`**, Ctrl+Q or File › Quit, destroys `root`, which ends
     the main loop (activity diagram 1). Closing the window calls it too
-    (`WM_DELETE_WINDOW`), so there is one way out. A load or a scan
-    still running is on a daemon thread, which ends with the process,
-    and `cli.main()` returns 0.
+    (`WM_DELETE_WINDOW`), so there is one way out. It first cancels a
+    pending `finish_zoom()` or `clamp_panes()`, which Tk would otherwise
+    report as errors. A load or a scan still running is on a daemon
+    thread, which ends with the process, and `cli.main()` returns 0.
 - **No exception hook is installed.** By default, Tkinter's
   `report_callback_exception` prints the stack trace to stderr and keeps the
   event loop running. That is exactly `Errors_To_Stderr`, so `App` doesn't
@@ -1284,11 +1416,12 @@ classDiagram
 | `Record_Details` | `Record`, `Field`, `FieldValue`, `DetailsPane` |
 | `Clear_Details_On_Group` | `RecordTree` (`on_select(None)`), `App.on_record_selected`, `App.clear_record` |
 | `One_Window` | `App.panes`, the layout in `App.__init__`, `App.clamp_panes`, `root.minsize` |
+| `Zoom_Text` | `TextSize`, `App.zoom`, `App.fits_screen`, the views' `place`, `rescale` and `restore`, `fit`, the View menu |
 | `Follow_References` | `ReferenceValue`, `MarkupValue`, `DetailsPane`, `App.on_follow`, `App.show_record` |
 | `Unresolved_References` | `ReferenceValue.resolved`, `DetailsPane` |
 | `Search` | `SearchBar`, `Project.search` (case-insensitive) |
 | `Show_Diagnostics` | `CollectingMessageHandler`, `Diagnostic`, `DiagnosticsPane` |
-| `Diagnostic_Counts_In_List` | `Project.counts`, `ERROR_KINDS`, `WARNING_KINDS`, `RecordTree` (the Problems column, `fit`), `problems_text`, `style_font` |
+| `Diagnostic_Counts_In_List` | `Project.counts`, `ERROR_KINDS`, `WARNING_KINDS`, `RecordTree` (the Problems column), `problems_text`, `fit`, `style_font` |
 | `Unattached_Diagnostics` | `attach`, `ProjectLoader.record_ranges`, `ClosingBraces`, `Project.unattached`, `DiagnosticsPane` |
 | `Checks_Not_Run` | `TrackingSourceManager`, `Project.checks`, `ChecksStatus`, `ChecksBanner` |
 | `Record_Checks_Stopped` | `TrackingSourceManager`, `CollectingMessageHandler.current_record`, `mark_checks_stopped`, `Record.checks_stopped`, `RecordTree` (the Problems column), `DetailsPane` |
@@ -1309,6 +1442,32 @@ classDiagram
 
 ## Decided
 
+- **Zooming changes Tk's named fonts, in fixed steps** (`Zoom_Text`), so
+  everything that draws in them follows, menus and ttk styles included,
+  and only what was derived from them is redone. The steps are uneven, as
+  in browsers, since one point at a time takes many presses. Rejected:
+  Tk's `tk scaling`, which only affects sizes set after it; and
+  a font of our own on every widget, which would have to be given to each
+  new widget and wouldn't reach the menus' or a theme's own fonts.
+- **The pane minimums grow with the text, and a step that wouldn't fit the
+  screen isn't offered** (`Zoom_Text`, `One_Window`). With fixed
+  minimums, a 200-pixel list at 300 percent shows a few letters of each
+  name. Rejected: one fixed largest size, either too small for a large
+  screen or too large for a small one. With several monitors, Tk reports
+  them as one screen, so a step can be offered that doesn't fit one of
+  them; Ctrl+Minus undoes it.
+- **The diagnostics' columns fit their texts** (`Zoom_Text`,
+  `Show_Diagnostics`). They had fixed widths, 610 pixels together, which
+  at 150 percent left the message about 70 of the first window's 1000, and
+  nothing from 175. Fitted, they leave it 314 to 461 at 150 percent in
+  the test projects, and more than before at 100. The largest sizes still
+  need the scrollbar or a wider window: in `check_results`, whose longest
+  message is 369 pixels at 100 percent, that one is cut from about 125
+  percent, and at 250 no message shows without scrolling. The message
+  column is as wide as its longest text, so the scrollbar reaches all of
+  it. A width the user dragged is fitted again at the next zoom or load,
+  as in the record list. Rejected: multiplying the fixed widths. Found in
+  the architecture review of zoom-text.
 - **Counts in words, a count of none left out** (`Diagnostic_Counts_In_List`):
   "2 errors, 1 warning", "1 warning". A count that isn't there is none,
   and leaving it out keeps the column narrow in a list that is

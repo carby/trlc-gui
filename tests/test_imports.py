@@ -46,6 +46,10 @@ VIEWS = {"trlc_gui.ui.record_tree", "trlc_gui.ui.details_pane",
          "trlc_gui.ui.diagnostics_pane", "trlc_gui.ui.search_bar",
          "trlc_gui.ui.banners"}
 
+# The text size and the columns' fit, which App and the views share: no
+# view, and it imports only tkinter.
+TEXT_SIZE = "trlc_gui.ui.text_size"
+
 # What each module may import, besides its own package's __init__.
 RULES = {
     "trlc_gui": {STDLIB},
@@ -56,9 +60,10 @@ RULES = {
     "trlc_gui.ui": {STDLIB},
     "trlc_gui.ui.app": {STDLIB, "tkinter", "trlc_gui.model.project",
                         "trlc_gui.model.background",
-                        "trlc_gui.model.watcher"} | VIEWS,
-    **{view: {STDLIB, "tkinter", "trlc_gui.model.project"}
+                        "trlc_gui.model.watcher", TEXT_SIZE} | VIEWS,
+    **{view: {STDLIB, "tkinter", "trlc_gui.model.project", TEXT_SIZE}
        for view in VIEWS},
+    TEXT_SIZE: {STDLIB, "tkinter"},
     "trlc_gui.model": {STDLIB},
     "trlc_gui.model.background": {STDLIB, "trlc_gui.model.loader",
                                   "trlc_gui.model.project"},
@@ -207,7 +212,8 @@ def test_rules_catch_a_broken_import(tmp_path, monkeypatch):
 def test_only_cli_and_ui_may_import_tkinter():
     # lobster-trace: TRLC_GUI.Tkinter_GUI
     may = sorted(name for name, rules in RULES.items() if "tkinter" in rules)
-    assert may == sorted(["trlc_gui.cli", "trlc_gui.ui.app", *VIEWS])
+    assert may == sorted(["trlc_gui.cli", "trlc_gui.ui.app", TEXT_SIZE,
+                          *VIEWS])
 
 
 def test_the_ui_package_is_checked():

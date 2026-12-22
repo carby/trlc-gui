@@ -348,7 +348,46 @@ events that must change nothing:
   `root.winfo_children()` holds no `Toplevel`. Checked at the default size,
   at the window's minimum size with both banners shown, and in the states
   of state diagrams 1 to 3. Dragging a divider (`sashpos`) to 0 is clamped
-  back to the pane's minimum.
+  back to the pane's minimum. At every zoom step the minimums are times the
+  factor (see Zoom).
+- **Zoom** (`Zoom_Text`):
+  - *Size:* each step up and down, both ends, and the default from anywhere;
+    each size is taken from the default, so back at 100 percent every font
+    is exactly as before; rows stay at least as high as a line of text.
+  - *Lists:* the columns hold their texts up to their caps times the factor,
+    also for a project shown while zoomed, and are as before back at 100
+    percent. That includes the diagnostics' columns, which fit their texts
+    too (`Show_Diagnostics`), and the font of the explanation rows. The
+    message column holds its longest message or explanation line, which
+    scrolling right reaches, and fills the list when everything fits. A
+    selected row in view stays in view; one scrolled away isn't pulled
+    back, nor is one no longer selected.
+  - *Details:* fonts and indents follow, with the text, the selection and the
+    current link kept; the line at the top stays there to within a line; a
+    current link in view stays in view, and one out of view isn't pulled
+    back. After another record is shown, the old place is dropped; a link
+    Tab moved to since is shown.
+  - *Keys:* each of Ctrl with plus, =, keypad plus, minus, keypad minus, 0
+    and the keypad's 0 with Num Lock on and off, as X11 sends it, with the
+    focus in each area, leaving the search text alone. A held key, repeated
+    before Tk is idle, up to the largest step and back, keeps the selected
+    rows and the current link in view, in the first window and the smallest,
+    bringing them back once, after the last step.
+  - *Window:* every area keeps its minimum times the factor at every step,
+    in the smallest window with both banners and with a divider dragged to
+    either end; a window below the new minimum grows, and comes back with
+    Ctrl+0; dividers are clamped before rows and links are brought back. A
+    record selected, or a link tabbed to, before that stays in view. Quitting
+    before it leaves nothing for Tk to run.
+  - *Screen:* a step is refused where the smallest window would not fit, in
+    height against the measured window and menu bar with the margin kept
+    free, and in width to the pixel; a refused step and both ends change
+    nothing; the way down and back to the default works on a screen that
+    became too small.
+  - *View menu:* its labels, accelerators and underlines, Zoom In and Zoom
+    Out disabled at the ends, Zoom In also at the screen's limit, from the
+    start too, and Alt+V then I.
+  - A reload and another directory keep the size.
 
 ### 4.4 Errors: fault injection
 
@@ -461,7 +500,7 @@ doesn't stop reading.
 | Responsiveness (`Responsive_While_Loading`) | During that load, measure the longest gap between Tk timer ticks on the main thread, every 10 ms, until the project starts being shown. It must stay under 100 ms. The first load is followed by at least one reload of the same directory, and up to three loads in all; one under the limit passes, since the test machine's own load adds to every gap, and a window that is truly slow fails all three. The collection at the end of each load counts. A fast first load passes on its own, so this test doesn't guard the reload's gain: the `CollectorPause` unit tests do. The longest gap in the second after showing is printed too, not held to the limit, for a full collection the pause may leave to later. Showing it, `swap_in()` filling the list on the main thread, is printed with the load time, not held to the limit. |
 | Robustness (`Read_Only`) | Every integration test project is checksummed before and after the test, including mtimes. Nothing may change. |
 | Usability (`Keyboard_Navigation`) | Manual checklist: do every use case with the keyboard only. |
-| Usability (`Smooth_Fonts`, `Zoom_Text`) | `tests/ui/test_fonts.py`: Tk's font system is Xft, and every font in use, in widgets, ttk styles, headings, tags, menu entries and Tk's named fonts (all but `TkFixedFont`), has the family fontconfig gives for sans-serif, also when another is preferred. Smoothing can't be read from Tk, so the manual checklist looks: the text is smooth and in the desktop's font, on X11 and under WSLg, at every zoom step. A zoom isn't tested until `Zoom_Text` is built. |
+| Usability (`Smooth_Fonts`, `Zoom_Text`) | `tests/ui/test_fonts.py`: Tk's font system is Xft, and every font in use, in widgets, ttk styles, headings, tags, menu entries and Tk's named fonts (all but `TkFixedFont`), has the family fontconfig gives for sans-serif, also when another is preferred. Smoothing can't be read from Tk, so the manual checklist looks: the text is smooth and in the desktop's font, on X11 and under WSLg, at every zoom step. At 200 percent every font is larger and still that family. |
 | Installability | The system tests above. |
 
 ### 4.7 Manual checklist
@@ -503,7 +542,11 @@ Run before a release, on a real display:
    letters. Press Ctrl+Plus and Ctrl+Minus, with the
    main keys and the keypad, to the largest and smallest sizes, then
    Ctrl+0: every pane grows and shrinks together, stays readable, and
-   the default size comes back (`Zoom_Text`).
+   the default size comes back (`Zoom_Text`). Do this in a floating, a
+   maximized and a tiled window. Holding the key keeps the selected rows
+   and the current link in view. The smallest window at the largest size
+   offered fits beside the desktop's panel, and the directory dialog's
+   text follows the size.
 
 ## 5. Requirements traceability
 
@@ -533,7 +576,7 @@ Inspection (I), Analysis (A) and Demonstration (D, a manual check).
 | `Standard_Shortcuts` | T | UI |
 | `Smooth_Fonts` | T, D | UI (`tests/ui/test_fonts.py`: the Xft font system, and every font in use), manual on X11 and under WSLg |
 | `Missing_Tkinter_Hint`, `Unsmoothed_Text_Hint` | T | Unit and system (`tests/test_cli.py`, section 4.4) |
-| `Zoom_Text` | T, D | UI, manual |
+| `Zoom_Text` | T, D | UI (`tests/ui/test_text_size.py`, `test_record_tree.py`, `test_diagnostics_pane.py`, `test_details_pane.py`, `test_app.py` and `test_fonts.py`), manual |
 | `Read_Only` | T, A | Non-functional, static (no write-mode `open`) |
 | `Use_TRLC_API`, `Tkinter_GUI` | A | Static (import rules) |
 | `Minimal_Dependencies` | T, A | System (`tests/system/test_install.py`): the wheel's `Requires-Dist` is only `trlc` |

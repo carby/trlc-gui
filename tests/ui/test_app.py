@@ -7,6 +7,7 @@ import shutil
 import threading
 import time
 import tkinter
+import tkinter.font
 import tkinter.ttk as ttk
 from pathlib import Path
 
@@ -18,10 +19,11 @@ from trlc_gui.model.loader import ProjectLoader
 from trlc_gui.model.project import (ChecksStatus, Diagnostic, DiagnosticKind,
                                     Project, Record)
 from trlc_gui.ui.app import (MIN_DETAILS_WIDTH, MIN_DIAGNOSTICS_HEIGHT,
-                             MIN_LIST_WIDTH, MIN_ROW_HEIGHT, SASH, App,
-                             clamp)
+                             MIN_LIST_WIDTH, MIN_ROW_HEIGHT, SASH,
+                             SCREEN_MARGIN, App, clamp)
 from trlc_gui.ui.record_tree import (NAME_MIN_WIDTH, PROBLEMS_MAX_WIDTH,
                                      TYPE_MAX_WIDTH)
+from trlc_gui.ui.text_size import TextSize
 
 
 class FakeLoader:
@@ -59,18 +61,22 @@ def app(tk_root):
 
 def assert_all_three_visible(app):
     """The record list, details and diagnostics areas are all shown in the
-    one window, each at least its minimum size, laid out as designed."""
+    one window, each at least its minimum size at the present text size,
+    laid out as designed."""
     root = app.root
+    factor = app.text_size.factor
     areas = {"list": app.list_area, "details": app.details_area,
              "diagnostics": app.diagnostics_area}
     for name, area in areas.items():
         assert area.winfo_ismapped(), name
         assert area.winfo_toplevel() is root, name
-    assert app.list_area.winfo_width() >= MIN_LIST_WIDTH
-    assert app.details_area.winfo_width() >= MIN_DETAILS_WIDTH
-    assert app.record_tree.frame.winfo_height() >= MIN_ROW_HEIGHT
-    assert app.details_area.winfo_height() >= MIN_ROW_HEIGHT
-    assert app.diagnostics_area.winfo_height() >= MIN_DIAGNOSTICS_HEIGHT
+    assert app.list_area.winfo_width() >= round(MIN_LIST_WIDTH * factor)
+    assert app.details_area.winfo_width() >= round(MIN_DETAILS_WIDTH * factor)
+    row = round(MIN_ROW_HEIGHT * factor)
+    assert app.record_tree.frame.winfo_height() >= row
+    assert app.details_area.winfo_height() >= row
+    assert (app.diagnostics_area.winfo_height()
+            >= round(MIN_DIAGNOSTICS_HEIGHT * factor))
     # Side by side, with the diagnostics below both, none overlapping.
     list_ = app.list_area
     assert app.details_area.winfo_rootx() >= (list_.winfo_rootx()
@@ -2280,3 +2286,459 @@ def test_closing_the_window_quits_the_same_way(app):
     app.root.tk.call(command)
     with pytest.raises(tkinter.TclError):
         app.root.winfo_exists()
+
+
+# Zoom_Text: the zoom keys, the View menu, and the window around the text.
+
+SHIFT = 0x1
+NUM_LOCK = 0x10
+STEPS = TextSize.STEPS
+
+
+@pytest.fixture
+def screen(app, monkeypatch):
+    """Set the size Tk says the screen has, at first far larger than any
+    text size needs: Xvfb's is 1280 x 1024."""
+    def size(width=10_000, height=10_000):
+        monkeypatch.setattr(app.root, "winfo_screenwidth", lambda: width)
+        monkeypatch.setattr(app.root, "winfo_screenheight", lambda: height)
+    size()
+    return size
+
+
+def zoom_to(app, factor):
+    """Zoom, a step at a time, until the text is factor times its default
+    size, and let the window settle."""
+    while app.text_size.factor != factor:
+        before = app.text_size.factor
+        app.zoom(1 if factor > before else -1)
+        assert app.text_size.factor != before, f"stopped at {before}"
+    settle(app.root)
+
+
+def font_sizes(app):
+    return {name: tkinter.font.nametofont(name, root=app.root).cget("size")
+            for name in tkinter.font.names(root=app.root)}
+
+
+# Each zoom key as X11 sends it: what to generate, the keysym that must
+# arrive, and the factor it gives from 1.25.
+ZOOM_KEYS = [
+    # + is Shift+= here: without Shift, Tk says "equal" for it.
+    ({"keysym": "plus", "state": CONTROL | SHIFT}, "plus", 1.5),
+    ({"keysym": "equal", "state": CONTROL}, "equal", 1.5),
+    ({"keysym": "KP_Add", "state": CONTROL}, "KP_Add", 1.5),
+    ({"keysym": "minus", "state": CONTROL}, "minus", 1.1),
+    ({"keysym": "KP_Subtract", "state": CONTROL}, "KP_Subtract", 1.1),
+    ({"keysym": "0", "state": CONTROL}, "0", 1),
+    # The keypad's 0: one key, whose keysym Num Lock decides.
+    ({"keycode": 90, "state": CONTROL | NUM_LOCK}, "KP_0", 1),
+    ({"keycode": 90, "state": CONTROL}, "KP_Insert", 1),
+]
+
+
+@pytest.mark.parametrize("area", AREAS)
+def test_every_zoom_key_zooms_wherever_the_focus_is(app, project, area):
+    # lobster-trace: TRLC_GUI.Zoom_Text
+    app.swap_in(ProjectLoader().load(project("all_value_kinds")))
+    app.search.set_text("level")
+    widget = focus_in(app, area)
+    arrived = []
+    # Ahead of the widget's own tags, to see each key as Tk takes it.
+    widget.bindtags(("Spy",) + widget.bindtags())
+    widget.bind_class("Spy", "<KeyPress>", lambda event: arrived.append(
+        (event.keysym, event.state)))
+    for event, keysym, factor in ZOOM_KEYS:
+        zoom_to(app, 1.25)
+        arrived.clear()
+        widget.event_generate("<KeyPress>", **event)
+        settle(app.root)
+        assert arrived == [(keysym, event["state"])]
+        assert app.text_size.factor == factor, keysym
+        assert app.search.text() == "level", keysym
+        assert app.root.focus_get() is widget
+
+
+def test_every_area_keeps_its_scaled_minimum_at_every_step(app, project,
+                                                           screen):
+    # lobster-trace: TRLC_GUI.Zoom_Text
+    # lobster-trace: TRLC_GUI.One_Window
+    app.swap_in(ProjectLoader().load(project("lint_issues")))
+    app.stale_banner.show()
+    app.checks_banner.show(ChecksStatus.NOT_RUN, None, Path("/p"))
+    settle(app.root)
+    for factor in STEPS:
+        zoom_to(app, factor)
+        shrink_to_minimum(app)
+        assert_all_three_visible(app)
+    # In a window with room to spare, a divider dragged to either end
+    # stops at the scaled minimum too.
+    for factor in (STEPS[-1], 2):
+        zoom_to(app, factor)
+        width, height = app.root.minsize()
+        app.root.geometry(f"{width + 100}x{height + 100}")
+        settle(app.root)
+        for paned in (app.columns, app.panes):
+            for to in (0, 10_000):
+                paned.sashpos(0, to)
+                paned.event_generate("<ButtonRelease-1>")
+                settle(app.root)
+                assert_all_three_visible(app)
+
+
+@pytest.mark.parametrize("before, after", [(1, 1.1), (2.5, 3)])
+def test_a_step_is_offered_only_where_the_window_fits_in_height(
+        app, screen, before, after):
+    # lobster-trace: TRLC_GUI.Zoom_Text
+    # Against the window as it really is at the larger size, both banners
+    # and the menu bar included, give or take what the estimate from the
+    # smaller one may be off.
+    app.stale_banner.show()
+    app.checks_banner.show(ChecksStatus.NOT_RUN, None, Path("/p"))
+    zoom_to(app, after)
+    shrink_to_minimum(app)
+    # The copy of the menu bar that Tk shows, above the window's own top.
+    bar, = [child for child in app.root.tk.splitlist(
+        app.root.tk.call("winfo", "children", app.root))
+        if str(child).startswith(".#")]
+    menu = app.root.winfo_rooty() - int(
+        app.root.tk.call("winfo", "rooty", bar))
+    assert menu > 0
+    need = app.root.winfo_height() + menu + SCREEN_MARGIN
+    zoom_to(app, before)
+    screen(height=need - 40)
+    app.zoom(1)
+    assert app.text_size.factor == before
+    screen(height=need + 40)
+    app.zoom(1)
+    assert app.text_size.factor == after
+
+
+def test_a_step_is_offered_only_where_the_window_fits_in_width(app, screen):
+    # lobster-trace: TRLC_GUI.Zoom_Text
+    # At 1.1, two areas of 220 pixels and the divider's 16.
+    screen(width=455)
+    app.zoom(1)
+    assert app.text_size.factor == 1
+    screen(width=456)
+    app.zoom(1)
+    assert app.text_size.factor == 1.1
+
+
+def zoom_key(app, keysym):
+    press(app, keysym, CONTROL | (SHIFT if keysym == "plus" else 0))
+
+
+def test_a_refused_step_and_both_ends_change_nothing(app, screen,
+                                                     monkeypatch):
+    # lobster-trace: TRLC_GUI.Zoom_Text
+    focus_in(app, "search")
+    sets = []
+    real_set = app.text_size.set
+    monkeypatch.setattr(app.text_size, "set", lambda factor: (
+        sets.append(factor), real_set(factor)))
+
+    def unchanged(keysym):
+        before = (app.text_size.factor, font_sizes(app), app.root.minsize())
+        sets.clear()
+        zoom_key(app, keysym)
+        assert sets == []
+        assert (app.text_size.factor, font_sizes(app),
+                app.root.minsize()) == before
+        assert app.places is None and app.zoom_job is None
+
+    screen(width=100, height=100)
+    unchanged("plus")
+    screen()
+    zoom_to(app, STEPS[-1])
+    unchanged("plus")
+    zoom_to(app, STEPS[0])
+    unchanged("minus")
+    # On a screen that has become too small, the way back still works,
+    # also the way up to the default.
+    screen(width=100, height=100)
+    zoom_key(app, "0")
+    assert app.text_size.factor == 1
+    screen()
+    zoom_to(app, 2)
+    screen(width=100, height=100)
+    zoom_key(app, "minus")
+    assert app.text_size.factor == 1.75
+    zoom_key(app, "0")
+    assert app.text_size.factor == 1
+
+
+def test_the_view_menu_zooms_and_disables_what_has_no_step(app, screen):
+    # lobster-trace: TRLC_GUI.Zoom_Text
+    bar = app.root.nametowidget(app.root["menu"])
+    assert bar.entrycget(1, "label") == "View"
+    assert bar.entrycget(1, "underline") == 0
+    assert app.root.nametowidget(bar.entrycget(1, "menu")) is app.view_menu
+    menu = app.view_menu
+    entries = range(menu.index("end") + 1)
+    assert [(menu.entrycget(index, "label"),
+             menu.entrycget(index, "accelerator"),
+             menu.entrycget(index, "label")[menu.entrycget(index,
+                                                           "underline")])
+            for index in entries] == [
+        ("Zoom In", "Ctrl++", "I"), ("Zoom Out", "Ctrl+-", "O"),
+        ("Default Size", "Ctrl+0", "D")]
+
+    def states():
+        return [str(menu.entrycget(index, "state")) for index in entries]
+
+    assert states() == ["normal", "normal", "normal"]
+    menu.invoke("Zoom In")
+    assert app.text_size.factor == 1.1
+    menu.invoke("Zoom Out")
+    menu.invoke("Zoom Out")
+    assert app.text_size.factor == 0.9
+    menu.invoke("Default Size")
+    assert app.text_size.factor == 1
+    zoom_to(app, STEPS[-1])
+    assert states() == ["disabled", "normal", "normal"]
+    zoom_to(app, STEPS[0])
+    assert states() == ["normal", "disabled", "normal"]
+    menu.invoke("Default Size")
+    assert states() == ["normal", "normal", "normal"]
+
+
+def menu_states(app):
+    """The states of Zoom In, Zoom Out and Default Size."""
+    return [str(app.view_menu.entrycget(label, "state"))
+            for label in ("Zoom In", "Zoom Out", "Default Size")]
+
+
+def test_zoom_in_is_disabled_at_the_screens_limit(app, screen):
+    # lobster-trace: TRLC_GUI.Zoom_Text
+    # Room for 1.25, two areas of 250 pixels and the divider, but not 1.5.
+    screen(width=520)
+    app.view_menu.invoke("Zoom In")
+    assert menu_states(app) == ["normal", "normal", "normal"]
+    app.view_menu.invoke("Zoom In")
+    assert app.text_size.factor == 1.25
+    assert menu_states(app) == ["disabled", "normal", "normal"]
+    focus_in(app, "search")
+    zoom_key(app, "minus")
+    assert menu_states(app) == ["normal", "normal", "normal"]
+
+
+@pytest.mark.parametrize("width, height", [(455, 10_000), (10_000, 300)])
+def test_zoom_in_starts_disabled_on_a_screen_too_small(tk_root, monkeypatch,
+                                                       width, height):
+    # lobster-trace: TRLC_GUI.Zoom_Text
+    monkeypatch.setattr(tk_root, "winfo_screenwidth", lambda: width)
+    monkeypatch.setattr(tk_root, "winfo_screenheight", lambda: height)
+    app = App(tk_root, FakeLoader(), FakeWatcher())
+    assert menu_states(app) == ["disabled", "normal", "normal"]
+
+
+def test_alt_v_then_i_zooms_in(app):
+    # lobster-trace: TRLC_GUI.Zoom_Text
+    # lobster-trace: TRLC_GUI.Keyboard_Navigation
+    focus_in(app, "search")
+    press(app, "v", 0x8)
+    menu = app.root.tk.eval("set tk::Priv(activeMenu)")
+    app.root.tk.call("event", "generate", menu, "<KeyPress>", "-keysym", "i")
+    settle(app.root)
+    app.root.tk.call("tk::MenuUnpost", "")
+    settle(app.root)
+    assert app.text_size.factor == 1.1
+
+
+def test_a_window_below_the_new_minimum_grows_and_comes_back(app, screen):
+    # lobster-trace: TRLC_GUI.Zoom_Text
+    def size():
+        return app.root.winfo_width(), app.root.winfo_height()
+
+    app.root.geometry("500x450")
+    settle(app.root)
+    assert size() == (500, 450)
+    focus_in(app, "search")
+    zoom_to(app, 2)
+    assert size() == app.root.minsize() and size()[0] > 500
+    assert_all_three_visible(app)
+    zoom_key(app, "0")
+    assert size() == (500, 450)
+
+
+def long_project(directory):
+    """Write a project at directory with more records and diagnostics than
+    any area holds, each record long, its links last: R40 and later fail a
+    check each."""
+    directory.mkdir()
+    (directory / "model.rsl").write_text(
+        "package Long\n"
+        "type Item {\n"
+        "  num  Integer\n"
+        "  text String\n"
+        "  links Item [0 .. *]\n"
+        "}\n"
+        "checks Item {\n"
+        "  num != 0, warning \"zero\", num\n"
+        "}\n")
+    text = "\n".join(f"line {number} of a long text" for number in range(40))
+    records = ["package Long"]
+    for number in range(60):
+        links = ", ".join(f"R{other:02}" for other in range(3)
+                          if number > 2)
+        records.append(f"Item R{number:02} {{\n"
+                       f"  num = {int(number < 40)}\n"
+                       f"  text = \'\'\'{text}\'\'\'\n"
+                       f"  links = [{links}]\n"
+                       "}")
+    (directory / "records.trlc").write_text("\n".join(records) + "\n")
+    return directory
+
+
+def put_at_bottom(widget, index, root):
+    """Scroll widget, a list or the details, so that index is in view with
+    as little as can be below it: whatever grows pushes it out. index must
+    be further down than the first page."""
+    widget.see(index)
+    root.update()
+    for _ in range(1000):
+        if not widget.bbox(index):
+            break
+        widget.yview_scroll(-1, "units")
+        root.update()
+    assert not widget.bbox(index), "too near the top"
+    widget.yview_scroll(1, "units")
+    root.update()
+    assert widget.bbox(index)
+
+
+@pytest.mark.parametrize("window", ["default", "smallest"])
+def test_a_held_zoom_key_keeps_the_rows_and_link_in_view(
+        app, screen, tmp_path, monkeypatch, window):
+    # lobster-trace: TRLC_GUI.Zoom_Text
+    # lobster-trace: TRLC_GUI.Keyboard_Navigation
+    # The key repeats before Tk is idle, so finish_zoom() runs only once,
+    # after the last step.
+    app.swap_in(ProjectLoader().load(long_project(tmp_path / "long")))
+    if window == "smallest":
+        shrink_to_minimum(app)
+    else:
+        settle(app.root)
+    details = focus_in(app, "details")
+    rows = app.diagnostics.tree.get_children("")
+    assert len(rows) == 20
+    # A diagnostic low in its list, which shows its record.
+    tree = app.diagnostics.tree
+    row = rows[12]
+    put_at_bottom(tree, row, app.root)
+    tree.selection_set(row)
+    settle(app.root)
+    assert app.current == "Long.R52"
+    put_at_bottom(app.record_tree.tree, app.current, app.root)
+    app.details.next_link(-1)
+    link = f"{app.details.links[app.details.current_link][0]}.first"
+    put_at_bottom(details, link, app.root)
+
+    finishes = []
+    finish_zoom = app.finish_zoom
+    monkeypatch.setattr(app, "finish_zoom", lambda: (
+        finishes.append(1), finish_zoom()))
+
+    def check(factor):
+        assert app.text_size.factor == factor
+        assert app.record_tree.tree.bbox("Long.R52"), "record"
+        assert tree.bbox(row), "diagnostic"
+        assert details.bbox(link), "link"
+
+    for keysym, state, factor in (("plus", CONTROL | SHIFT, STEPS[-1]),
+                                  ("minus", CONTROL, 1)):
+        for _ in range(STEPS.index(STEPS[-1]) - STEPS.index(1)):
+            details.event_generate("<KeyPress>", keysym=keysym, state=state)
+        settle(app.root)
+        # Once, after the last step, not between the steps.
+        assert finishes == [1]
+        finishes.clear()
+        check(factor)
+
+
+def scrolled_record(app, tmp_path):
+    """app with a record shown, its details scrolled down."""
+    app.swap_in(ProjectLoader().load(long_project(tmp_path / "long")))
+    app.show_record("Long.R05")
+    settle(app.root)
+    app.details.text.yview("30.0")
+    settle(app.root)
+    assert app.details.text.index("@0,0") != "1.0"
+
+
+def test_a_record_selected_before_finish_zoom_is_left_in_view(app, tmp_path):
+    # lobster-trace: TRLC_GUI.Zoom_Text
+    scrolled_record(app, tmp_path)
+    app.zoom(1)
+    app.record_tree.tree.selection_set("Long.R50")
+    app.show_record("Long.R50")
+    assert app.zoom_job is not None
+    settle(app.root)
+    assert app.current == "Long.R50"
+    assert app.details.text.index("@0,0") == "1.0"
+    assert app.record_tree.tree.bbox("Long.R50")
+
+
+def test_a_link_tabbed_to_before_finish_zoom_is_left_in_view(app, tmp_path):
+    # lobster-trace: TRLC_GUI.Zoom_Text
+    # lobster-trace: TRLC_GUI.Keyboard_Navigation
+    # From the top, where the first link is far below.
+    app.swap_in(ProjectLoader().load(long_project(tmp_path / "long")))
+    app.show_record("Long.R05")
+    settle(app.root)
+    app.zoom(1)
+    app.details.next_link(1)
+    assert app.zoom_job is not None
+    settle(app.root)
+    tag, _ = app.details.links[app.details.current_link]
+    assert app.details.text.bbox(f"{tag}.first")
+
+
+def test_quitting_before_finish_zoom_leaves_nothing_to_run(app):
+    # lobster-trace: TRLC_GUI.Zoom_Text
+    # lobster-trace: TRLC_GUI.Standard_Shortcuts
+    # Tk would report a job left over as an error on stderr.
+    tk_ = app.root.tk
+    app.zoom(1)
+    app.clamp_when_idle()
+    assert app.zoom_job is not None and app.clamp_job is not None
+    app.quit()
+    assert tk_.splitlist(tk_.call("after", "info")) == ()
+
+
+def test_finish_zoom_clamps_before_it_restores(app, monkeypatch):
+    # lobster-trace: TRLC_GUI.Zoom_Text
+    # A divider moved after a row or link was brought into view could push
+    # it out again. Xvfb doesn't show that, so the calls are noted.
+    calls = []
+    monkeypatch.setattr(app, "clamp_panes",
+                        lambda event=None: calls.append("clamp"))
+    for view in (app.record_tree, app.details, app.diagnostics):
+        monkeypatch.setattr(view, "restore",
+                            lambda place: calls.append("restore"))
+    app.zoom(1)
+    assert "restore" not in calls
+    # Without the clamps of resizes that zoom() itself got through.
+    calls.clear()
+    app.root.update_idletasks()
+    assert calls == ["clamp", "restore", "restore", "restore"]
+    assert app.places is None and app.zoom_job is None
+
+
+def test_a_reload_and_another_directory_keep_the_text_size(opened, project):
+    # lobster-trace: TRLC_GUI.Zoom_Text
+    opened.zoom(1)
+    opened.zoom(1)
+    settle(opened.root)
+    sizes = font_sizes(opened)
+    for load in (opened.reload,
+                 lambda: opened.load(project("lint_issues"))):
+        load()
+        wait_for_load(opened)
+        settle(opened.root)
+        assert opened.text_size.factor == 1.25
+        assert font_sizes(opened) == sizes
+        # The new rows' columns are fitted at this size, not the default.
+        for view in (opened.record_tree, opened.diagnostics):
+            assert view.factor == 1.25

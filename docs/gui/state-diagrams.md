@@ -15,6 +15,7 @@ or diagrams:
 | Content | No project, Project shown | `App.project` |
 | Staleness | Not watching, Checking, Fresh, Stale | `App.stale`, `StaleBanner`, `watcher.changed()` |
 | Selection and search | No record selected, Selected, Hidden; No filter, Filtering | `App.current`, `RecordTree`, `SearchBar` |
+| Text size | One of `TextSize.STEPS`, 100 percent at the start; not drawn, since nothing but the zoom keys and the View menu changes it (`Zoom_Text`) | `TextSize.factor` |
 
 All of them change only on the Tk main thread, through events and timers. A
 change made by another thread reaches them only through `poll_load()` and

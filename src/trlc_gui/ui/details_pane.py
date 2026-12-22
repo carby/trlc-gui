@@ -21,6 +21,10 @@ to link, boxed and highlighted, and on to the next or previous widget past
 the last or first; Enter follows the link (Follow_References). The keys
 are bound on the widget, not on the tags, so they don't depend on how Tk
 routes key events to tags.
+
+Around a change of text size, the caller asks place() what is in view,
+changes Tk's named fonts, calls rescale(), and once the new layout is done,
+restore() (Zoom_Text).
 """
 
 import tkinter as tk
@@ -77,10 +81,10 @@ class DetailsPane:
         bold = self.font.copy()
         bold.configure(weight="bold")
         title = bold.copy()
-        title.configure(size=round(bold.cget("size") * 1.3))
         italic = self.font.copy()
         italic.configure(slant="italic")
         self.fonts = (bold, title, italic)
+        self._size_fonts()
         self.text.tag_configure("title", font=title, spacing3=4)
         self.text.tag_configure("label", font=bold)
         self.text.tag_configure("null", font=italic)
@@ -139,6 +143,56 @@ class DetailsPane:
     def clear(self):
         self._replace([])
 
+    def place(self):
+        """What is in view, for restore(): the index of the top line,
+        whether the current link is in view, and the links and the current
+        link, to tell what has changed since. Asked before the fonts change,
+        as it can't be told afterwards."""
+        in_view = False
+        if self.current_link is not None:
+            tag, _ = self.links[self.current_link]
+            in_view = self.text.bbox(f"{tag}.first") is not None
+        return (self.text.index("@0,0"), in_view, self.links,
+                self.current_link)
+
+    def rescale(self, factor):
+        """Follow TkDefaultFont to its new size. Nothing here is given in
+        pixels, so factor isn't needed. The text isn't written again, so
+        the current link and a selection stay."""
+        self._size_fonts()
+        for spaces in self.margins:
+            self._set_indent(spaces)
+
+    def restore(self, place):
+        """Put the line that was at the top back there, as Tk alone would
+        drift as the lines wrap anew; then the current link back into view,
+        if it was in view or Tab has moved to it since
+        (Keyboard_Navigation). Does nothing if another record is shown since
+        place()."""
+        top, link_was_in_view, links, link = place
+        # A new list for each record shown.
+        if links is not self.links:
+            return
+        self.text.yview(top)
+        if self.current_link is not None and (link_was_in_view
+                                              or self.current_link != link):
+            tag, _ = self.links[self.current_link]
+            self.text.see(f"{tag}.first")
+
+    def _size_fonts(self):
+        """Give the copies of the default font its size, and the title 1.3
+        times it."""
+        size = self.font.cget("size")
+        bold, title, italic = self.fonts
+        bold.configure(size=size)
+        title.configure(size=round(size * 1.3))
+        italic.configure(size=size)
+
+    def _set_indent(self, spaces):
+        """Wrap lines indented by spaces that far in, at the font's size."""
+        self.text.tag_configure(f"indent{spaces}",
+                                lmargin2=self.font.measure(" " * spaces))
+
     def _replace(self, chunks):
         self.text.configure(state="normal")
         self.text.delete("1.0", "end")
@@ -163,12 +217,11 @@ class DetailsPane:
         for number, line in enumerate(lines, start=1):
             spaces = len(line) - len(line.lstrip(" "))
             if spaces:
-                tag = f"indent{spaces}"
                 if spaces not in self.margins:
                     self.margins.add(spaces)
-                    self.text.tag_configure(
-                        tag, lmargin2=self.font.measure(" " * spaces))
-                self.text.tag_add(tag, f"{number}.0", f"{number}.end")
+                    self._set_indent(spaces)
+                self.text.tag_add(f"indent{spaces}", f"{number}.0",
+                                  f"{number}.end")
 
     def _press(self, event):
         """Note the link a press starts on. Tk calls this for the

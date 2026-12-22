@@ -112,6 +112,8 @@ trlc-gui path/to/your/requirements
 Without a directory, it opens the current one. It finds every `.rsl`,
 `.trlc` and `.trlc.md` file under the directory, as the `trlc` command
 does. File › Open… (Ctrl+O) picks another directory, and F5 reloads.
+Ctrl+Plus and Ctrl+Minus make the text larger and smaller, and Ctrl+0 gives
+the default size again; the View menu has the same three.
 
 `trlc-gui --help` lists the options: `--version` prints the versions of
 trlc-gui and trlc, for bug reports, and `--debug` prints what each load
