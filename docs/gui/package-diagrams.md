@@ -26,7 +26,7 @@ flowchart TB
         subgraph tg ["«package» trlc_gui"]
             cli["«module» cli"]
             subgraph ui ["«package» trlc_gui.ui"]
-                uimods["app · record_tree · details_pane ·<br/>diagnostics_pane · search_bar · banners"]
+                uimods["app · record_tree · details_pane ·<br/>diagnostics_pane · search_bar · banners ·<br/>text_size"]
             end
             subgraph model ["«package» trlc_gui.model"]
                 mmods["project · discovery · loader ·<br/>background · watcher"]
@@ -105,6 +105,7 @@ flowchart TB
     subgraph ui ["«package» trlc_gui.ui"]
         app["«module» app"]
         views["«module» record_tree · details_pane ·<br/>diagnostics_pane · search_bar · banners"]
+        text_size["«module» text_size"]
     end
 
     subgraph model ["«package» trlc_gui.model"]
@@ -122,11 +123,14 @@ flowchart TB
     cli -. late .-> background
     cli -. late .-> watcher
     app -.-> views
+    app -.-> text_size
     app -.-> background
     app -.-> watcher
     app -.-> project
     views -.-> project
     views -.-> tkinter
+    views -.-> text_size
+    text_size -.-> tkinter
     app -.-> tkinter
     background -.-> loader
     background -.-> project
@@ -146,9 +150,14 @@ flowchart TB
   the class diagrams have `cli` create.
 - **`project` and `discovery` import nothing from trlc-gui.** They are the
   base the rest builds on, and can be tested alone.
-- **Views never import each other, or `model` beyond `project`.** They only
+- **Views never import each other, or `model` beyond `project`.** From `ui`
+  they import only `text_size`, for measuring text. They only
   display `Project` objects and report events to `App` through callbacks
   (class diagrams, "Structure").
+- **`text_size` is no view: it imports only tkinter, and `App` and the
+  views may import it.** `App` alone creates the `TextSize` and tells the
+  views the factor; the two lists use only its functions `fit()` and
+  `style_font()` (`Zoom_Text`).
 - **The import-rule test** from the component diagrams also fails on a
   cycle and on any arrow not drawn here.
 
@@ -185,7 +194,8 @@ trlc-gui/
 │           ├── details_pane.py
 │           ├── diagnostics_pane.py
 │           ├── search_bar.py
-│           └── banners.py
+│           ├── banners.py
+│           └── text_size.py
 └── tests/
     ├── conftest.py          the project fixture: a copy that must not change
     ├── projects/            test data: one small TRLC project per situation
