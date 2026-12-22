@@ -813,6 +813,7 @@ classDiagram
         +frame: ttk.Frame
         +tree: ttk.Treeview
         -rows: dict[str, Diagnostic]
+        -directory: Path | None
         +__init__(parent, on_select)
         +show(diagnostics, directory)
         +place()
@@ -1248,7 +1249,10 @@ classDiagram
   `CELL_PADDING`, and no less than 200 pixels times the factor, with no
   cap. So a horizontal scrollbar reaches the end of every message, and
   every column at the window's smallest size. Tk widens or narrows the
-  column with its `minwidth`, and stretches it over a wider list.
+  column with its `minwidth`, and stretches it over a wider list. Another
+  directory's diagnostics start at the first column, while a reload stays
+  scrolled sideways as it was: `show()` compares the directory with the one
+  it last got.
   - The `explanation`, where there is one, is under the message: one child
     row per line, in italics, in the message column, open from the start.
     A Treeview row shows a single line, so a message's lines are joined.
