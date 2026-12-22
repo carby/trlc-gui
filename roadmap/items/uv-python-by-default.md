@@ -4,7 +4,7 @@ title = "Install on uv's own Python by default, with no system package"
 bucket = "later"
 rank = 5
 filed = 2026-12-22
-gate = "README.md's normal install needs uv and no sudo, and gives smooth text in fresh containers of every distribution it covers; Python_With_Tk, Python_Project, Local_Build_And_Install and Getting_Started_Guide say so; the wheel still installs with pip into a virtual environment"
+gate = "scripts/check runs on a Python given to it, 3.11 to 3.14, and fails if the tests ran on another; README.md's normal install needs uv and no sudo, and gives smooth text in fresh containers of every distribution it covers; Python_With_Tk, Python_Project, Local_Build_And_Install and Getting_Started_Guide say so; the wheel still installs with pip into a virtual environment"
 blocked_on = "how old a uv, and how old a downloaded Python, trlc-gui must cope with: only the newest builds smooth text, and the version number doesn't tell which"
 depends_on = ["smooth-fonts"]
 
@@ -24,7 +24,16 @@ Why: implementation details like the Tk package are trlc-gui's concern, not the 
 **To decide and find out:**
 - The lowest uv version, and what a user with an older uv or an older downloaded Python does: `uv python install --reinstall`, or something trlc-gui's own message can say. `Unsmoothed_Text_Hint` already detects the case.
 - The command: it must name a version, such as `--managed-python --python 3.13`, since uv's default can be free-threaded (`installable-with-default-python`).
-- Which Python the project's tests and the merge gate run on, and whether both kinds are tested.
+- Which Python the merge gate runs on by default, once the version to test is a setting (below).
 - Fonts under WSL without a desktop, and a message for the crash above.
+
+**First step: no hard-coded Python in the checks.** It doesn't wait for the decisions above, nor for GitHub. `/usr/bin/python3` is written into:
+- `scripts/check`, which also unsets `UV_PYTHON`: a hosted job for another version would test `/usr/bin/python3` all the same, and show green;
+- `tests/test_project.py`, where a test fails on any other Python;
+- `tests/system/test_local_install.py`, which only ever installs on that one;
+- `tests/test_check_script.py`, which follows `scripts/check`;
+- `.python-version` and `python-preference`, the project's default.
+
+Instead, one setting names the Python to test, a version or a path, with a default. `scripts/check` passes it on to uv, still ignores a stray `UV_PYTHON`, and puts the version really used in the platform line; a test fails if the run is on another Python than the one asked for. The path stays only where it is itself what is tested or told, as in README.md's install command and the start-up messages. Tried on CPython 3.11, 3.12, 3.13 and 3.14 on this machine. `test-every-python-version` builds on it.
 
 Done when the gate is met. The PyPI instructions (`packaging-requirements`) should then give this command first.
