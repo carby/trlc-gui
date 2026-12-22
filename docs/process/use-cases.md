@@ -18,10 +18,10 @@ check (`Run_CI_Locally`), and the git hooks that call it. Both live in the
 repository. The Developer is the only actor: the gate runs because the
 developer merges into master, not on its own.
 
-For now the project lives only on this computer, with no remote and no CI
-service, so git hooks run the merge gate. A hosted merge gate and delivery
-come later. They would call the same command, so the use cases inside the
-boundary stay the same.
+For now there is no CI service: clones share the project through a plain
+remote repository, which checks nothing itself, so git hooks in each clone
+run the merge gate. A hosted merge gate and delivery come later. They would
+call the same command, so the use cases inside the boundary stay the same.
 
 ```mermaid
 flowchart LR
@@ -31,6 +31,7 @@ flowchart LR
         direction TB
         local([Run checks locally])
         merge([Merge a branch into master])
+        update([Update master from the remote])
         gate([Pass the merge gate])
         each([Check one commit])
         suite([Run the check suite])
@@ -44,6 +45,7 @@ flowchart LR
 
     dev --- local
     dev --- merge
+    dev --- update
     dev --- results
 
     local -. "«include»" .-> suite
@@ -60,10 +62,16 @@ flowchart LR
 - **Run the check suite** is the one command. *Run checks locally* and
   *Check one commit* both include it, which is what keeps the local and CI
   checks from drifting apart (`Run_CI_Locally`).
-- **Merge a branch into master** is the only way a change reaches master. A
-  commit made directly on master is refused (`Merge_Gate`). A branch based
-  on an older master is rebased onto master first, with `scripts/merge`
-  (`Rebase_Before_Merge`).
+- **Merge a branch into master** is the only way a new change reaches
+  master. A commit made directly on master is refused (`Merge_Gate`). A
+  branch based on an older master is rebased onto master first, with
+  `scripts/merge` (`Rebase_Before_Merge`). While master is behind the
+  remote's, the merge is refused until master is updated
+  (`Update_From_Remote`).
+- **Update master from the remote** brings in what other clones merged and
+  pushed, with `git pull --ff-only` (`Update_From_Remote`). It doesn't
+  include *Pass the merge gate*: the remote's master is trusted, as long as
+  it advanced only by merges, so nothing is run again.
 - **Pass the merge gate** runs *Check one commit* for every commit the merge
   brings onto master, and for the merge result. The merge only completes if
   all of them passed (`Merge_Gate`, `Test_Every_Master_Commit`).
@@ -135,9 +143,9 @@ flowchart LR
   (`Getting_Started_Guide`).
 - **Build the wheel and sdist** is one `uv build`, the same distributions
   PyPI will later get (`Local_Build_And_Install`).
-- **Update or uninstall trlc-gui**: after `git pull`, `uv tool upgrade
-  --reinstall trlc-gui` installs the clone's new code, every time; `uv
-  tool uninstall trlc-gui` removes it (`Local_Build_And_Install`).
+- **Update or uninstall trlc-gui**: after `git pull --ff-only`, `uv tool
+  upgrade --reinstall trlc-gui` installs the clone's new code, every time;
+  `uv tool uninstall trlc-gui` removes it (`Local_Build_And_Install`).
 - **Fix a known installation problem** extends the install when it, or a
   start after it, goes wrong in a known way: a free-threaded default
   Python that trlc's cvc5 dependency has no wheels for fails the install; a missing Tkinter package, a `trlc-gui` not on the
@@ -158,7 +166,8 @@ flowchart LR
 | Use case | Requirements |
 |---|---|
 | Run checks locally | `Run_CI_Locally` |
-| Merge a branch into master | `Merge_Gate`, `Rebase_Before_Merge` |
+| Merge a branch into master | `Merge_Gate`, `Rebase_Before_Merge`, `Update_From_Remote` |
+| Update master from the remote | `Update_From_Remote`, `Merge_Gate` |
 | Pass the merge gate | `Merge_Gate`, `Continuous_Integration`, `Test_Every_Master_Commit` |
 | Check one commit | `Test_Every_Master_Commit` |
 | Run the check suite | `Continuous_Integration`, `Run_CI_Locally` |

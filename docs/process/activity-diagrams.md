@@ -1,16 +1,17 @@
 # Development process activity diagrams
 
 These diagrams show the control flow of the use cases in
-[`use-cases.md`](use-cases.md): how a merge into master is
-checked before it lands, what the one check command does, and how a new
-user installs trlc-gui and a new developer sets up a clone, following
-`README.md`. They cover the requirements in
-[`requirements/process.trlc`](../../requirements/process.trlc). The application's
-own activity diagrams are in [`../gui/activity-diagrams.md`](../gui/activity-diagrams.md).
+[`use-cases.md`](use-cases.md): how a merge into master is checked before it
+lands, what the one check command does, how a new user installs trlc-gui and
+a new developer sets up a clone, following `README.md`, and how a clone's
+master catches up with the remote's. They cover the requirements in
+[`requirements/process.trlc`](../../requirements/process.trlc). The
+application's own activity diagrams are in
+[`../gui/activity-diagrams.md`](../gui/activity-diagrams.md).
 
-For now the project lives only on this computer, so git hooks run the
-merge gate (test plan, section 7). The notation is the same as in
-`../gui/activity-diagrams.md`:
+For now there is no CI service, only a plain remote that clones share, so
+git hooks in each clone run the merge gate (test plan, section 7). The
+notation is the same as in `../gui/activity-diagrams.md`:
 
 | Symbol | Meaning |
 |---|---|
@@ -23,8 +24,8 @@ merge gate (test plan, section 7). The notation is the same as in
 
 ## 1. Gate a commit or merge on master
 
-Covers `Merge_Gate`, `Continuous_Integration`, `Test_Every_Master_Commit`
-and `Rebase_Before_Merge`.
+Covers `Merge_Gate`, `Continuous_Integration`, `Test_Every_Master_Commit`,
+`Rebase_Before_Merge` and `Update_From_Remote`.
 
 The gate has two parts: the merge command, `scripts/merge`, and the git
 hooks. A branch is merged with `scripts/merge <branch>`, on master. It
@@ -37,7 +38,9 @@ flowchart TD
     start((" ")):::initial --> ready{"on master, nothing in progress,<br/>no changes, and the argument<br/>names one branch?"}
     ready -->|"[no]"| no("refuse and say why")
     no --> end0(((" "))):::final
-    ready -->|"[yes]"| based{"master's tip an ancestor<br/>of the branch's tip?"}
+    ready -->|"[yes]"| upd{"could master be updated from<br/>the remote? [diagram 5]"}
+    upd -->|"[yes]"| no
+    upd -->|"[no]"| based{"master's tip an ancestor<br/>of the branch's tip?"}
     based -->|"[yes]"| m1{" "}
     based -->|"[no]"| onmaster{"the branch's tip already<br/>in master's history?"}
     onmaster -->|"[yes]"| uptodate("say: already up to date")
@@ -85,7 +88,11 @@ flowchart TD
     refuse --> exit1a("exit 1")
     exit1a --> end1(((" "))):::final
 
-    merging -->|"[yes]"| stale{"a head based on an older master?<br/>(master's tip not its ancestor)"}
+    merging -->|"[yes]"| remote{"could master be updated from<br/>the remote? [diagram 5]"}
+    remote -->|"[yes]"| refuse3("refuse: abort the merge and<br/>git pull --ff-only first")
+    refuse3 --> exit1e("exit 1")
+    exit1e --> end6(((" "))):::final
+    remote -->|"[no]"| stale{"a head based on an older master?<br/>(master's tip not its ancestor)"}
     stale -->|"[yes]"| refuse2("refuse: abort the merge and<br/>merge with scripts/merge,<br/>which rebases first")
     refuse2 --> exit1d("exit 1")
     exit1d --> end5(((" "))):::final
@@ -134,12 +141,16 @@ flowchart TD
     classDef final fill:#000,stroke:#000
 ```
 
-- **Only merges reach master.** A commit made directly on master is refused
-  with a hint to use a branch. Merges into master never fast-forward
+- **New changes reach master only by a merge.** A commit made directly on
+  master is refused with a hint to use a branch. Merges into master never
+  fast-forward
   (`branch.master.mergeOptions --no-ff`, set by `scripts/setup-hooks`), so
   every merge creates a merge commit and the hook runs. A merge that stops on a conflict is
   concluded with `git commit`, which runs the same hook, so it's gated
   through the same steps.
+- **A master that is behind the remote's is updated first**, by a
+  fast-forward (`Update_From_Remote`, diagram 5). Any merge into it is
+  refused until then, before any rebase or run.
 - **A branch based on an older master is rebased first.** Its commits were
   checked against code master no longer has (`Rebase_Before_Merge`).
   `scripts/merge` rebases it onto master's tip in a clean, detached worktree
@@ -213,8 +224,9 @@ flowchart TD
   a commit is made, so the `reference-transaction` hook guards the ref
   itself. Git runs it for every ref update, and it lets master move forward
   only to a merge commit whose first parent is master and whose tree
-  `ci-gate` just passed. A fast-forward merge, `git reset`, `git branch -f`
-  and `git update-ref` are refused. Moving master back to one of its own
+  `ci-gate` just passed, or to the remote's master (diagram 5). Any other
+  fast-forward, by `git merge`, `git reset`, `git branch -f` or
+  `git update-ref`, is refused. Moving master back to one of its own
   ancestors is allowed.
 - **A refused move can leave files behind.** Git updates the index and the
   working tree before it moves the ref, so a refused fast-forward or reset
@@ -239,7 +251,12 @@ flowchart TD
     could have been a fast-forward, it even skips the run of the merge
     result, so the code lands with no run at all;
   - the wrappers `scripts/setup-hooks` put in the git directory can be
-    edited or replaced.
+    edited or replaced;
+  - the remote checks nothing, and the gate guards only the local master:
+    any clone can push a merge that was never checked, for example from
+    another branch, and other clones then update to it;
+  - a remote-tracking branch can be moved by hand, and master then
+    fast-forwards to it.
 
   A hosted merge gate closes these gaps later.
 - The notes are kept under their own ref, `refs/notes/ci`, so they don't mix
@@ -323,7 +340,7 @@ flowchart TD
     clone --> what{"install the command,<br/>update it, or only build<br/>the distributions?"}
     what -->|"[build]"| build("uv build: the wheel and the<br/>sdist in dist/")
     build --> e0(((" "))):::final
-    what -->|"[update]"| pull("git pull in the clone")
+    what -->|"[update]"| pull("git pull --ff-only in the clone")
     pull --> upg("uv tool upgrade --reinstall trlc-gui")
     upg --> e3(((" "))):::final
     what -->|"[install]"| inst("uv tool install<br/>--python /usr/bin/python3 &lt;clone&gt;")
@@ -451,18 +468,109 @@ flowchart TD
 - **A missing tool is found by the check itself.** scripts/check exits 2
   and names what is missing before running any step (diagram 2), so the
   README's tool list and the check can't disagree for long.
-- **A fresh clone of master passes.** Every commit on master passed the
-  gate, so a failure here points at the machine or the instructions, not
-  at the code, and is worth reporting.
+- **A fresh clone of master passes.** Every commit on master is meant to
+  have passed the gate, so a failure here points at the machine or the
+  instructions, not at the code, and is worth reporting.
+
+## 5. Update master from the remote
+
+Covers `Update_From_Remote`. The developer runs `git pull --ff-only` on
+master. Git does the work, and the `reference-transaction` hook decides
+whether master may move:
+
+```mermaid
+flowchart TD
+    start((" ")):::initial --> clean("commit or stash any changes")
+    clean --> pull("git pull --ff-only, on master:<br/>git fetches the remote's master")
+    pull --> has{"does the local master have<br/>commits the remote's lacks?"}
+    has -->|"[no]"| behind{"is it behind?"}
+    behind -->|"[no]"| utd("say: already up to date")
+    utd --> e0(((" "))):::final
+    subgraph hook ["reference-transaction hook"]
+        direction TB
+        same{"the new tip is the tip, as fetched,<br/>of the remote's master that<br/>the local master tracks?"}
+        same -->|"[yes]"| merges{"are the commits master lacks on<br/>its first-parent line all merges?"}
+    end
+    behind -->|"[yes]"| files("git updates the index<br/>and the working tree")
+    files --> same
+    merges -->|"[yes]"| move("master moves to the remote's tip:<br/>no run, no merge commit, no CI note")
+    move --> e1(((" "))):::final
+    same -->|"[no]"| refuse("refuse: say how to make master<br/>track the remote's master")
+    refuse --> reset2("git reset --merge<br/>puts master's files back")
+    reset2 --> track("git branch -u &lt;remote&gt;/master master,<br/>then update again")
+    track --> e2(((" "))):::final
+    merges -->|"[no]"| direct("refuse: name the direct commits")
+    direct --> reset("git reset --merge<br/>puts master's files back")
+    reset --> gated("git merge --no-ff @{upstream}:<br/>the gate checks every commit [diagram 1]")
+    gated --> passed{"passed?"}
+    passed -->|"[yes]"| fixed("git push: other clones<br/>can now update to it")
+    fixed --> e3(((" "))):::final
+    passed -->|"[no]"| repair("git merge --abort, then agree with the others<br/>to move the remote's master back, and bring<br/>the change in again on a branch")
+    repair --> e6(((" "))):::final
+
+    has -->|"[yes]"| only{"is it behind too?"}
+    only -->|"[no]"| push("nothing to update:<br/>git push when ready")
+    push --> e4(((" "))):::final
+    only -->|"[yes]"| stop("git stops, changing nothing:<br/>not possible to fast-forward")
+    stop --> back("move master back to where they parted:<br/>git reset --keep $(git merge-base master @{upstream})")
+    back --> again("git pull --ff-only, then scripts/merge<br/>each local branch again [diagram 1]")
+    again --> e5(((" "))):::final
+
+    classDef initial fill:#000,stroke:#000
+    classDef final fill:#000,stroke:#000
+```
+
+- **Only the remote's master counts.** The hook takes master's upstream
+  setting, and requires it to be a branch named master on a remote. With a
+  local branch or another remote branch as the upstream, unchecked work
+  could otherwise be fast-forwarded into master. Only exactly the fetched
+  tip is let through.
+- **Only merges.** The gate leaves a merge commit for every change, so a
+  direct commit on the remote's first-parent line skipped the gate. It gets
+  in through a merge, which checks it. Once that merge is pushed, other
+  clones can update to it: on its first-parent line they see only merges.
+- **A direct commit that fails its run blocks every clone**, since no merge
+  can leave it out. The remote's master has to be moved back, with a push
+  that the people sharing it have agreed on.
+- **Master is updated before anything is merged into it.** While master
+  could be updated, `scripts/merge` and `ci-gate` refuse a merge of any
+  branch. A branch started from the remote's newer master would bring all
+  of its commits through the gate again, and any other would make the two
+  masters diverge. They use the same rule as the hook, from one helper, so
+  a remote's master that can't be fast-forwarded to can still be merged.
+  They go by what was last fetched, and don't fetch themselves. Until such
+  a remote's master has been merged or repaired, other branches can still be
+  merged; that makes the two masters diverge, but lets nothing unchecked
+  in, and the way back is the one for a diverged master.
+- **`--ff-only` is needed**, since `branch.master.mergeOptions --no-ff`
+  makes a plain `git pull` try a merge. The gate refuses that before any
+  run, and names the right command.
+- **A diverged master is redone, not merged.** Its local merges were checked
+  against a master that isn't the newest any more, so their branches are
+  merged again, and `scripts/merge` rebases them (`Rebase_Before_Merge`).
+  A branch that was deleted is brought back first, with
+  `git branch <name> <merge commit>^2`.
+- **A remote master that was moved back** makes the local one look ahead.
+  `git fetch` says `(forced update)`. Pushing then would bring back what
+  was withdrawn.
+- **`git reset --merge` drops staged changes**, so changes are committed or
+  stashed before the pull.
+- **The CI notes stay in the clone that made them.** Git doesn't share
+  `refs/notes/ci` by default, so `git log --notes=ci` shows no result for a
+  commit that came from the remote.
+- **The first update to this rule** is judged by the hooks on the clone's
+  older master, which refuse it. That clone turns the hooks off for one
+  command: `git -c core.hooksPath=/dev/null pull --ff-only`.
 
 ## Traceability
 
 | Diagram | Requirements |
 |---|---|
-| 1. Gate a commit or merge on master | `Merge_Gate`, `Continuous_Integration`, `Test_Every_Master_Commit` |
+| 1. Gate a commit or merge on master | `Merge_Gate`, `Continuous_Integration`, `Test_Every_Master_Commit`, `Rebase_Before_Merge`, `Update_From_Remote` |
 | 2. Run the check suite | `Python_With_Tk`, `Continuous_Integration`, `Run_CI_Locally`, `Requirements_Traceability`, `Code_Coverage`, `Test_Every_Master_Commit` |
 | 3. Install trlc-gui from a clone | `Local_Build_And_Install`, `Getting_Started_Guide`, `Python_With_Tk`, `Missing_Tkinter_Hint`, `Unsmoothed_Text_Hint`, `Command_Line_Launch` |
 | 4. Set up a clone for development | `Developer_Guide`, `Merge_Gate`, `Run_CI_Locally` |
+| 5. Update master from the remote | `Update_From_Remote`, `Merge_Gate`, `Test_Every_Master_Commit` |
 
 ## Decisions made while drawing
 
@@ -470,11 +578,14 @@ flowchart TD
 |---|---|---|
 | Check before or after a commit lands on master? | Before. The run is a merge gate, and a failing merge doesn't complete. | `Merge_Gate`, diagram 1 |
 | Commits made directly on master? | Refused. Work happens on branches and comes in through a merge. | `Merge_Gate`, diagram 1 |
-| Fast-forward merges into master? | Turned off with `branch.master.mergeOptions --no-ff`, so every merge makes a merge commit and the gate runs. | Diagram 1 |
-| Other ways to move master: a fast-forward, `git reset`, `git branch -f`, `git update-ref`? | Refused by a `reference-transaction` hook, unless master moves back to an ancestor. Found while implementing: `prepare-commit-msg` never sees them. | Diagram 1 |
+| Fast-forward merges into master? | Turned off with `branch.master.mergeOptions --no-ff`, so every merge makes a merge commit and the gate runs. Only an update from the remote fast-forwards. | Diagrams 1 and 5 |
+| Other ways to move master: a fast-forward, `git reset`, `git branch -f`, `git update-ref`? | Refused by a `reference-transaction` hook, unless master moves back to an ancestor or on to the remote's master. Found while implementing: `prepare-commit-msg` never sees them. | Diagrams 1 and 5 |
 | Whose hooks and check command gate a merge? | Master's, extracted by `scripts/run-hook-from-master`. Found in the first architecture review: with `core.hooksPath=.githooks`, a branch that replaced both hooks merged a failing test unchecked. | Diagram 1 |
 | How does a clone get the per-clone settings? | `scripts/setup-hooks` sets `core.hooksPath` and `branch.master.mergeOptions`. Git doesn't copy either with a clone. | Diagram 1 |
 | A merge that stopped on a conflict? | Gated when `git commit` concludes it, by the same hook and steps. | Diagram 1 |
+| What makes the remote's commits trusted? | They are on the remote's master as last fetched, which advanced only by merges. Rejected: trusting it whatever is on it, which lets a direct commit in unnoticed; and requiring a passing CI note on each commit, which needs `refs/notes/ci` pushed, fetched and merged between clones. | `Update_From_Remote`, diagram 5 |
+| A command of its own for updating master? | No: the hook sees every ref update, so `git pull --ff-only` does it. Making a plain `git pull` work needs `pull.ff only`, which applies to every branch in the clone and breaks a pull that rebases. Found in the architecture review. | Diagram 5 |
+| Merge a branch while master is behind the remote's? | Refused: update first. Refusing only a merge of the remote's tip itself missed a branch started from it, which brought every remote commit through the gate again. Found in the architecture review. | `Update_From_Remote`, diagrams 1 and 5 |
 | Which hook runs the gate? | `prepare-commit-msg`. `pre-merge-commit` runs before `MERGE_HEAD` exists, and `--no-verify` skips it and `pre-commit`. Found while implementing. | Diagram 1 |
 | Check the developer's working tree, or the commit? | The commit, in a clean detached worktree. The working tree can hold changes that aren't committed. | Diagram 1 |
 | Check the branch's own commits, or only the merge result? | Both. Every commit that lands on master needs its own run (`Test_Every_Master_Commit`), and the merge can only pass if all of them passed. | Diagram 1 |
@@ -495,7 +606,7 @@ flowchart TD
 | Which Python do the checks run on? | The same `/usr/bin/python3`, whatever its version, until a hosted CI can run them on each. `.python-version` holds the path, so a clone's environment follows it with no option. | `Python_Project`, `Python_With_Tk`, diagram 2 |
 | An install error the README doesn't list? | Reported, with uv's output, rather than guessed at. Each one found becomes a known problem in the README. | `Getting_Started_Guide`, diagram 3 |
 | Install with the dependencies in `uv.lock`, or from the index? | From the index, within `pyproject.toml`'s ranges, as an install from PyPI will; the lock holds the project's own environment. Found in the DevOps review: the diagram first claimed the user ran what the tests ran. | `Local_Build_And_Install`, diagram 3 |
-| How does a user get newer code into an installed trlc-gui? | `git pull`, then `uv tool upgrade --reinstall trlc-gui`. Running the install again keeps the old code with uv 0.11 while the version stays 0.1.0, found in the DevOps review; plain `uv tool upgrade` picks up only the first pull, found while writing the README. | `Local_Build_And_Install`, diagram 3 |
+| How does a user get newer code into an installed trlc-gui? | `git pull --ff-only`, then `uv tool upgrade --reinstall trlc-gui`. A plain `git pull` is refused in a clone with the merge gate on (diagram 5). Running the install again keeps the old code with uv 0.11 while the version stays 0.1.0, found in the DevOps review; plain `uv tool upgrade` picks up only the first pull, found while writing the README. | `Local_Build_And_Install`, diagram 3 |
 | Where does a missing Tkinter show? | At the first start, not the install, which succeeds without it. So the flow checks that the window opened, and trlc-gui itself says what to install. Found in the DevOps review. | `Missing_Tkinter_Hint`, `Getting_Started_Guide`, diagram 3 |
 | A clone with no local master branch? | `git switch master` before `scripts/setup-hooks`: without it the hooks do nothing. Found in the DevOps review. | `Developer_Guide`, diagram 4 |
 | Turn on the merge gate before or after the first check? | Before: the check doesn't need it, but a commit made before it is on isn't refused on master. | `Developer_Guide`, diagram 4 |
