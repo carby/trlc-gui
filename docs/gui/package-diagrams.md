@@ -168,7 +168,7 @@ trlc-gui/
 ├── pyproject.toml
 ├── uv.lock
 ├── .python-version
-├── requirements/            TRLC requirements: gui.trlc and process.trlc
+├── requirements/            TRLC requirements: gui.trlc and process.trlc (section 4)
 ├── docs/                    test plan and trlc upstream wish list
 │   ├── gui/                 diagrams of the application
 │   └── process/             diagrams of the build and check process
@@ -239,6 +239,41 @@ build-backend = "uv_build"
   can take a build of its own, and if that is an older one, without Xft,
   `cli` says that the text isn't smoothed (`Unsmoothed_Text_Hint`).
 
+## 4. Requirements packages
+
+trlc-gui's own requirements are in two TRLC packages, one per file. These
+are TRLC's packages, not Python's: here a box is a TRLC package with the
+files that declare it, and an arrow is TRLC's `import`.
+
+```mermaid
+flowchart LR
+    process["«TRLC package» TRLC_GUI_Process<br/>process.trlc: how trlc-gui is<br/>built, tested and installed"]
+    gui["«TRLC package» TRLC_GUI<br/>gui.trlc: what the application does<br/>model.rsl: the Requirement type and its checks"]
+
+    process -. "«import»" .-> gui
+```
+
+- **One package per file**, so the record list, which groups by package and
+  then section (`Record_List`), shows the application's requirements and the
+  development process's as two top-level nodes.
+- **The process depends on the product, never the other way.** Process
+  requirements are derived from the application's, such as
+  `Local_Build_And_Install` from `TRLC_GUI.Python_With_Tk`; `gui.trlc`
+  refers to no process requirement. That is a convention: trlc accepts
+  two `.trlc` files that import each other's packages.
+- **The type stays in `TRLC_GUI`.** `process.trlc` imports it anyway, for
+  those references, so a third package for `model.rsl` would only add an
+  import to both files.
+- **The packages are siblings.** TRLC packages don't nest: a dotted name
+  such as `TRLC_GUI.Process` is only a name, and would suggest a hierarchy
+  that isn't there.
+- **A trace tag names the record's package**, such as
+  `TRLC_GUI_Process.Run_CI_Locally`. `lobster/trlc.yaml` names the package
+  of the *type*, so its one rule, for `TRLC_GUI.Requirement`, takes in the
+  records of both packages (`Requirements_Traceability`).
+- **The documents name requirements without the package**, such as
+  `Merge_Gate`, so a name is used in only one of the two.
+
 ## Traceability
 
 | Requirement | Where it shows |
@@ -257,4 +292,5 @@ build-backend = "uv_build"
 | Source layout? | `src/trlc_gui`, with `tests/` outside the wheel. |
 | Build backend? | `uv_build`, uv's own backend. `pyproject.toml` lacked one, so `trlc-gui` couldn't be installed as a command yet. |
 | trlc's `cvc5`? | It's installed and imported, because trlc requires `PyVCG[api]` and imports cvc5 eagerly. Accepted, and added to the upstream wish list. |
+| One TRLC package for all requirements, or one per file? | One per file. In one package, `process.trlc`'s sections were listed among the application's, as if the file wasn't loaded. |
 | Test framework? | Not decided here. See the [test plan](../test-plan.md). |

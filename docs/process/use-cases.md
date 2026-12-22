@@ -1,9 +1,9 @@
 # Development process use cases
 
 Derived from the requirements in
-[`requirements/process.trlc`](../../requirements/process.trlc). These are about
-how trlc-gui is built, verified, installed and documented, not about what
-the application does. The
+[`requirements/process.trlc`](../../requirements/process.trlc), the package
+`TRLC_GUI_Process`. These are about how trlc-gui is built, verified,
+installed and documented, not about what the application does. The
 application's own use cases are in [`../gui/use-cases.md`](../gui/use-cases.md).
 
 The diagrams use the same conventions as `../gui/use-cases.md`: Mermaid has no use

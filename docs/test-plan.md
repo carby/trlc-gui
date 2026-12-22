@@ -13,8 +13,8 @@ on 2026-12-11.
 
 **In scope**
 - Every requirement in [`requirements/`](../requirements/): the product
-  requirements in `gui.trlc`, and the development process requirements in
-  `process.trlc`.
+  requirements in `gui.trlc`, package `TRLC_GUI`, and the development
+  process requirements in `process.trlc`, package `TRLC_GUI_Process`.
 - The design decisions in the diagram documents, where they go beyond a
   requirement, such as the record range rule or the watcher's states.
 - How trlc-gui uses trlc: the copied checks loop, catching `ice_loc`, and
@@ -597,10 +597,13 @@ Inspection (I), Analysis (A) and Demonstration (D, a manual check).
 
 **Tracing with LOBSTER.** BMW's LOBSTER tools check this table
 automatically, in `scripts/traceability.py`:
-- `lobster-trlc` reads the requirements, configured in `lobster/trlc.yaml`.
+- `lobster-trlc` reads the requirements, configured in `lobster/trlc.yaml`:
+  every record of type `TRLC_GUI.Requirement`, whatever its own package.
 - Each test names what it verifies in a comment inside the test function,
-  `# lobster-trace: TRLC_GUI.Search`. `lobster-python --activity` collects
-  them. A comment above the `def` isn't picked up.
+  `# lobster-trace: TRLC_GUI.Search`, or
+  `TRLC_GUI_Process.Run_CI_Locally` for a process requirement.
+  `lobster-python --activity` collects them. A comment above the `def`
+  isn't picked up.
 - `lobster-report` links the two, as `lobster/report.yaml` says. The report
   is written to `build/lobster/`, with `report.html` to read in a browser.
 
