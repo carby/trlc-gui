@@ -85,7 +85,7 @@ uv rebuilds from the directory you installed from, so keep the clone
 there. In the clone:
 
 ```bash
-git pull
+git pull --ff-only
 uv tool upgrade --reinstall trlc-gui
 ```
 
@@ -264,6 +264,79 @@ To work on trlc-gui, in a fresh clone:
 
    It rebases a branch that is behind master, then merges it with the
    checks; the merge only completes if they pass.
+
+6. **Update master from the remote**, on master, with your changes
+   committed or stashed:
+
+   ```bash
+   git pull --ff-only
+   ```
+
+   It runs no checks and makes no merge commit. While master is behind the
+   remote's, every merge into it is refused, so update before you merge.
+   [Diagram 5](docs/process/activity-diagrams.md#5-update-master-from-the-remote)
+   gives the reasons for what follows.
+
+   **A plain `git pull` says `Refused: master is behind the remote's
+   master`.** Abort the merge it started, then update:
+
+   ```bash
+   git merge --abort
+   git pull --ff-only
+   ```
+
+   **git says `Not possible to fast-forward`.** Both your master and the
+   remote's have moved on. After a plain `git pull`, run
+   `git merge --abort` first. List your local merges, then move master
+   back to where the two parted, update, and merge each of those branches
+   again:
+
+   ```bash
+   git log --merges --first-parent @{upstream}..master
+   git reset --keep $(git merge-base master @{upstream})
+   git pull --ff-only
+   scripts/merge <branch>
+   ```
+
+   To bring back a branch you have deleted, run
+   `git branch <name> <merge commit>^2` for its merge in that list.
+
+   **`Refused: the remote's master has commits that were made directly on
+   it`.** Merge the remote's master through the gate, then push. This runs
+   the checks on every commit your clone lacks, not only the direct one.
+   The reset drops changes you had staged:
+
+   ```bash
+   git reset --merge
+   git merge --no-ff @{upstream}
+   git push
+   ```
+
+   If the checks fail, don't push. Run `git merge --abort`, agree with the
+   others to move the remote's master back, and bring the change in again
+   on a branch.
+
+   **The refusal says master `must track the remote's master`**, or git
+   says `There is no tracking information`. Make master track it, then
+   update. The reset puts back the files a refused pull left behind, and
+   drops changes you had staged:
+
+   ```bash
+   git reset --merge
+   git fetch <remote>
+   git branch -u <remote>/master master
+   git pull --ff-only
+   ```
+
+   **`git pull --ff-only` says `Refused: master only moves forward through
+   a merge`, with nothing about tracking.** Your clone's master has the
+   gate from before it allowed this update. Turn the hooks off for this one
+   command, this once:
+
+   ```bash
+   git reset --merge
+   git -c core.hooksPath=/dev/null pull --ff-only
+   ```
 
 Where things are:
 
