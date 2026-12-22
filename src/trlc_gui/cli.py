@@ -13,9 +13,13 @@ parsed, so --help and --version work without a display, and quickly
 import argparse
 import faulthandler
 import logging
+import platform
 import sys
 from importlib.metadata import version
 from pathlib import Path
+
+# The section of README.md that both messages about Python's Tk point to.
+INSTALL_SECTION = "Install, update and uninstall"
 
 
 def main(argv=None):
@@ -48,18 +52,25 @@ def main(argv=None):
         except FileNotFoundError:
             # Started from a directory that was deleted since: nothing to
             # load or to show, and not a bug.
-            print("trlc-gui: the current directory no longer exists",
-                  file=sys.stderr)
+            complain("trlc-gui: the current directory no longer exists")
             return 1
 
-    import tkinter
+    try:
+        import tkinter
+    except ImportError as error:
+        # Missing_Tkinter_Hint: the Python installation's fault, not a bug.
+        complain(missing_tkinter(error))
+        return 1
     try:
         root = tkinter.Tk()
     except tkinter.TclError as error:
         # Such as no display, over SSH without X forwarding: not a bug, so
         # no stack trace.
-        print(f"trlc-gui: cannot open a window: {error}", file=sys.stderr)
+        complain(f"trlc-gui: cannot open a window: {error}")
         return 1
+    if not smooths_text(root):
+        # Unsmoothed_Text_Hint: said once, and the window opens all the same.
+        complain(unsmoothed_text())
 
     from trlc_gui.model.background import BackgroundLoader
     from trlc_gui.model.watcher import FileWatcher
@@ -70,6 +81,66 @@ def main(argv=None):
     app = App(root, loader=BackgroundLoader(), watcher=FileWatcher())
     app.run(directory)
     return 0
+
+
+def complain(message):
+    """Print message to stderr, or nowhere: with no stderr, print would
+    write to stdout, and one that can't be written to, as on a full disk,
+    mustn't keep the window from opening."""
+    if sys.stderr is None:
+        return
+    try:
+        print(message, file=sys.stderr, flush=True)
+    except (OSError, ValueError):
+        pass
+
+
+def this_python():
+    """The running Python's version, and the installation it is, which is
+    the one behind trlc-gui's own virtual environment."""
+    return f"Python {platform.python_version()} in {sys.base_prefix}"
+
+
+def missing_tkinter(error):
+    """The message for an ImportError from "import tkinter"
+    (Missing_Tkinter_Hint)."""
+    return (
+        f"trlc-gui: cannot load Tkinter: {error}\n"
+        f"trlc-gui runs on {this_python()}.\n"
+        "- If that is your Linux distribution's own Python,"
+        " /usr/bin/python3,\n"
+        "  install the distribution's Tkinter package: python3-tk on Debian"
+        " and\n"
+        "  Ubuntu.\n"
+        "- If it is any other Python, install that package, then install"
+        " trlc-gui\n"
+        f'  again on /usr/bin/python3: see "{INSTALL_SECTION}" in\n'
+        "  trlc-gui's README.md.")
+
+
+def smooths_text(root):
+    """True if root's Tk smooths text: one built with Xft."""
+    import tkinter
+
+    try:
+        return root.tk.call("::tk::pkgconfig", "get", "fontsystem") == "xft"
+    except tkinter.TclError:
+        # Such as a Tk without that command.
+        return False
+
+
+def unsmoothed_text():
+    """The message for a Tk that doesn't smooth text
+    (Unsmoothed_Text_Hint)."""
+    return (
+        "trlc-gui: text is not smoothed, because this Python's Tk is built"
+        " without Xft:\n"
+        f"  {this_python()}\n"
+        "To smooth it, install your Linux distribution's Tkinter package"
+        " (python3-tk\n"
+        "on Debian and Ubuntu), then install trlc-gui again on"
+        " /usr/bin/python3: see\n"
+        f'"{INSTALL_SECTION}" in trlc-gui\'s README.md.')
 
 
 def enable_crash_trace():
