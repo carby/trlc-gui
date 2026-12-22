@@ -1,0 +1,58 @@
+#!/bin/sh
+# Can master be updated from the remote's master, by a fast-forward with no
+# CI run (Update_From_Remote)? The one place that holds the rule: the
+# reference-transaction hook, ci-gate and scripts/merge all ask here.
+#
+#   ci-upstream [COMMIT]
+#
+# It looks at the local master and the remote-tracking branch it tracks, as
+# last fetched. It never fetches and changes nothing. The exit status is:
+#
+#   0  master can fast-forward to the tip of the remote's master: it is
+#      behind, and lacks only merge commits on the first-parent line.
+#   1  nothing to update: master is at the tip, ahead of it or diverged from
+#      it, or COMMIT was given and isn't the tip.
+#   2  master tracks no remote's master, or a git command failed.
+#   3  master is behind, but the remote's master has direct commits on its
+#      first-parent line, so it skipped the merge gate. Prints them, one per
+#      line, as "<short id> <subject>".
+#
+# Only 0 lets master move, so a git command that fails must never end in 0.
+#
+# The ci- prefix keeps scripts/setup-hooks from installing it as a hook.
+# See docs/process/activity-diagrams.md, diagram 5.
+
+# Only the remote's master counts: a local branch, or another branch of a
+# remote, as the upstream could hold work that no gate has checked.
+[ "$(git config --get-all branch.master.merge)" = refs/heads/master ] || exit 2
+upstream=$(git rev-parse --symbolic-full-name 'master@{upstream}' 2>/dev/null) || exit 2
+case $upstream in
+    refs/remotes/*) ;;
+    *) exit 2 ;;
+esac
+
+# Commit ids from here on: a tag named master would win over the short name.
+master=$(git rev-parse -q --verify 'refs/heads/master^{commit}') || exit 2
+tip=$(git rev-parse -q --verify "$upstream^{commit}") || exit 2
+
+if [ $# -gt 0 ]; then
+    commit=$(git rev-parse -q --verify "$1^{commit}") || exit 2
+    [ "$commit" = "$tip" ] || exit 1
+fi
+[ "$master" != "$tip" ] || exit 1
+git merge-base --is-ancestor "$master" "$tip"
+case $? in
+    0) ;;
+    1) exit 1 ;; # ahead or diverged
+    *) exit 2 ;;
+esac
+
+# The status is checked apart from the output: a rev-list that fails prints
+# nothing, which would look like no direct commits.
+direct=$(git rev-list --first-parent --no-merges "$master..$tip") || exit 2
+if [ -n "$direct" ]; then
+    # shellcheck disable=SC2086 # $direct is a list of commits
+    git log --no-walk=unsorted --no-show-signature --format='%h %s' $direct || exit 2
+    exit 3
+fi
+exit 0

@@ -19,6 +19,10 @@
 #   note, so it gets a CI run, and the merge could now have been a
 #   fast-forward, so the merge result takes over the tip's note.
 #
+# While master can be updated from the remote's, as .githooks/ci-upstream
+# says, it refuses and changes nothing: the update comes first
+# (Update_From_Remote).
+#
 # It merges one branch, named as a branch. A commit or several branches have
 # no single branch to move: rebase them by hand, then merge them.
 #
@@ -71,6 +75,28 @@ fi
 
 master=$(git rev-parse refs/heads/master) || exit 1
 old=$(git rev-parse "refs/heads/$branch") || exit 1
+
+# Before any rebase: while master can be updated from the remote's, the
+# update comes first (Update_From_Remote). The gate would refuse the merge,
+# but only after the branch had been moved. A master from before the check
+# has no ci-upstream.
+if [ -e "$top/.githooks/ci-upstream" ]; then
+    "$top/.githooks/ci-upstream" >/dev/null
+    upstream=$?
+    case $upstream in
+        0)
+            cat >&2 <<MSG
+Master is behind the remote's master, so update it first
+(Update_From_Remote), then merge again:
+    git pull --ff-only
+    scripts/merge $branch
+MSG
+            exit 1
+            ;;
+        1 | 2 | 3) ;;
+        *) echo "Warning: couldn't check whether master is behind the remote's master (ci-upstream exit $upstream). The merge goes on through the gate." >&2 ;;
+    esac
+fi
 
 # merge BRANCH: git merge, of the branch by its full ref name, since a tag
 # or other ref with the same short name would win over it.
