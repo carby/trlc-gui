@@ -1,7 +1,8 @@
 # TRLC GUI package diagrams
 
 These diagrams show the Python packages and distributions that make up
-trlc-gui, and the import dependencies between them. They complement
+trlc-gui, and the import dependencies between them. Section 4 shows the
+TRLC packages of its requirements. They complement
 [`component-diagrams.md`](component-diagrams.md), which shows the same
 modules as components with interfaces and threads. They follow these
 constraints: `Python_Project`, `Minimal_Dependencies`, `Command_Line_Launch`,
@@ -241,8 +242,8 @@ build-backend = "uv_build"
 
 ## 4. Requirements packages
 
-trlc-gui's own requirements are in two TRLC packages, one per file. These
-are TRLC's packages, not Python's: here a box is a TRLC package with the
+trlc-gui's own requirements are in two TRLC packages, one per `.trlc` file.
+These are TRLC's packages, not Python's: here a box is a TRLC package with the
 files that declare it, and an arrow is TRLC's `import`.
 
 ```mermaid
@@ -253,15 +254,15 @@ flowchart LR
     process -. "«import»" .-> gui
 ```
 
-- **One package per file**, so the record list, which groups by package and
+- **One package per `.trlc` file**, so the record list, which groups by package and
   then section (`Record_List`), shows the application's requirements and the
   development process's as two top-level nodes.
-- **The process depends on the product, never the other way.** Process
-  requirements are derived from the application's, such as
+- **The process depends on the product, never the other way.** Some
+  process requirements are derived from the application's, such as
   `Local_Build_And_Install` from `TRLC_GUI.Python_With_Tk`; `gui.trlc`
   refers to no process requirement. That is a convention: trlc accepts
   two `.trlc` files that import each other's packages.
-- **The type stays in `TRLC_GUI`.** `process.trlc` imports it anyway, for
+- **The type and its enumerations stay in `TRLC_GUI`.** `process.trlc` imports it anyway, for
   those references, so a third package for `model.rsl` would only add an
   import to both files.
 - **The packages are siblings.** TRLC packages don't nest: a dotted name
@@ -272,7 +273,8 @@ flowchart LR
   of the *type*, so its one rule, for `TRLC_GUI.Requirement`, takes in the
   records of both packages (`Requirements_Traceability`).
 - **The documents name requirements without the package**, such as
-  `Merge_Gate`, so a name is used in only one of the two.
+  `Merge_Gate`, so a name is used in only one of the two. That is a
+  convention too: nothing checks it.
 
 ## Traceability
 
@@ -284,6 +286,7 @@ flowchart LR
 | `Tkinter_GUI` | `tkinter` from the standard library, imported only by `cli` and `ui`. A widget ttk has comes from ttk, and no module imports another standard library UI, such as `curses` or `turtle`. The import-rule test checks all three |
 | `Python_With_Tk` | `.python-version` and `python-preference = "only-system"`. Tests check both, and that the tests run on `/usr/bin/python3`'s installation, with a Tk built with Xft |
 | `Use_TRLC_API` | Only `trlc_gui.model.loader` imports `trlc` |
+| `Requirements_Traceability` | The requirements' two packages, and the one rule in `lobster/trlc.yaml` that takes in both |
 
 ## Decisions made while drawing
 
@@ -292,5 +295,5 @@ flowchart LR
 | Source layout? | `src/trlc_gui`, with `tests/` outside the wheel. |
 | Build backend? | `uv_build`, uv's own backend. `pyproject.toml` lacked one, so `trlc-gui` couldn't be installed as a command yet. |
 | trlc's `cvc5`? | It's installed and imported, because trlc requires `PyVCG[api]` and imports cvc5 eagerly. Accepted, and added to the upstream wish list. |
-| One TRLC package for all requirements, or one per file? | One per file. In one package, `process.trlc`'s sections were listed among the application's, as if the file wasn't loaded. |
+| One TRLC package for all requirements, or one per `.trlc` file? | One per file. In one package, `process.trlc`'s sections were listed among the application's, as if the file wasn't loaded. |
 | Test framework? | Not decided here. See the [test plan](../test-plan.md). |

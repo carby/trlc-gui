@@ -61,7 +61,7 @@ flowchart LR
 
 ### Now (2)
 
-5. [Give process.trlc its own package](items/process-package.md) — filed 2026-12-21<br>  **Gate:** requirements/process.trlc declares its own package, trlc reports no issues, every trace tag and lobster/trlc.yaml use the new names, and scripts/check passes
+5. [Give process.trlc its own package](items/process-package.md) — filed 2026-12-21<br>  **Gate:** requirements/process.trlc declares its own package, trlc reports no issues, the process requirements' trace tags use the new name, scripts/traceability.py finds pending requirements in both packages, and scripts/check passes
 6. [Increase the space below the details pane's title](items/details-title-space.md) — filed 2026-12-21<br>  **Gate:** the details pane shows clearly more space between the record's title and the Type line; a UI test checks the title tag's spacing below; scripts/check passes
 
 ### Next (0)

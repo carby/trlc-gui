@@ -4,10 +4,10 @@ title = "Give process.trlc its own package"
 bucket = "now"
 rank = 5
 filed = 2026-12-21
-gate = "requirements/process.trlc declares its own package, trlc reports no issues, every trace tag and lobster/trlc.yaml use the new names, and scripts/check passes"
+gate = "requirements/process.trlc declares its own package, trlc reports no issues, the process requirements' trace tags use the new name, scripts/traceability.py finds pending requirements in both packages, and scripts/check passes"
 
 [refs]
-files = ["requirements/process.trlc", "lobster/trlc.yaml", "tests/system/test_local_install.py"]
+files = ["requirements/process.trlc", "scripts/traceability.py", "tests/system/test_local_install.py", "tests/test_ci_upstream.py", "tests/test_check_script.py"]
 +++
 
 A restructuring the user decided on 2026-12-21: one package per requirements file, so the record list shows the GUI's requirements and the development process's as two top-level nodes.
@@ -22,5 +22,11 @@ What changes:
 - lobster/trlc.yaml names the packages whose records are requirements; it lists only TRLC_GUI.
 - The trace tags of the 10 process requirements: 9 in tests/system/test_local_install.py, and any in scripts, the git hooks or the docs, such as docs/test-plan.md and scripts/traceability.py.
 - The roadmap archive is append-only, so its old `TRLC_GUI.` names stay.
+
+**Corrected on 2026-12-22**, when the design was tried on a copy:
+- lobster/trlc.yaml stays as it is. Its rule names the package of the record type, not of the records, so it takes in both packages while the type is in TRLC_GUI; a rule for the new package makes lobster-trlc fail. The gate said otherwise.
+- `Kind` and `Priority` need the package too: `TRLC_GUI.Kind.Constraint`, `TRLC_GUI.Priority.Must`.
+- There are 11 process requirements, and 23 tags in three files: test_local_install.py (9), test_ci_upstream.py (11) and test_check_script.py (3). They change in the same commit as process.trlc, or the traceability step fails.
+- scripts/traceability.py finds pending requirements by the text `TRLC_GUI.<Name>`, so it must learn the new package. CLAUDE.md describes both that text and the tags.
 
 Done when scripts/check passes with the new package, its traceability step included.
