@@ -20,8 +20,8 @@ conventions:
 ## 1. Startup and shutdown
 
 Covers `Command_Line_Options`, `Fatal_Crash_Trace`, `Debug_Option`,
-`Directory_Argument`, `Default_To_Current_Directory`, `Standard_Shortcuts`
-and `One_Window`.
+`Directory_Argument`, `Default_To_Current_Directory`, `Standard_Shortcuts`,
+`One_Window`, `Missing_Tkinter_Hint` and `Unsmoothed_Text_Hint`.
 This is `cli.main()` and `App.run()`.
 
 ```mermaid
@@ -48,12 +48,21 @@ flowchart TD
     fromArg --> m2{" "}
     fromCwd --> m2
 
-    m2 --> tk("import tkinter, create Tk()")
+    m2 --> imp("import tkinter")
+    imp --> impok{"imported?"}
+    impok -->|"[no: ImportError]"| notk("print missing_tkinter() to stderr:<br/>the reason, the Python it runs on<br/>and what to install")
+    notk --> m4{" "}
+    m4 --> exit1("return 1")
+    impok -->|"[yes]"| tk("create Tk()")
     tk --> tkok{"Tk() succeeded?"}
     tkok -->|"[no: TclError,<br/>such as no display]"| nodisplay("print the error to stderr,<br/>without a stack trace")
-    nodisplay --> exit1("return 1")
+    nodisplay --> m4
     exit1 --> done1(((" "))):::final
-    tkok -->|"[yes]"| build("build the one window: list and<br/>details side by side, diagnostics below;<br/>set its minimum size,<br/>bind the shortcuts")
+    tkok -->|"[yes]"| xft{"smooths_text(root)?"}
+    xft -->|"[no: Tk without Xft]"| jagged("print to stderr that the text isn't<br/>smoothed, why, and where to<br/>find how to install it")
+    xft -->|"[yes]"| m3{" "}
+    jagged --> m3
+    m3 --> build("build the one window: list and<br/>details side by side, diagnostics below;<br/>set its minimum size,<br/>bind the shortcuts")
     build --> watch("start the watcher thread [diagram 6]<br/>and poll_files() [diagram 4]")
     watch --> load("schedule load(directory) [diagram 4]<br/>for when the main loop is idle")
     load --> mainloop("Tk main loop:<br/>handle events and timers")
@@ -76,6 +85,21 @@ flowchart TD
   directory.
 - **The load starts from the main loop**, once it is idle, so the window
   is on screen first.
+- **No Tkinter** (`Missing_Tkinter_Hint`). `import tkinter` raises
+  `ImportError` on a Debian or Ubuntu Python without python3-tk, and also
+  when Tkinter is there but its libtk isn't. `main()` prints
+  `missing_tkinter()`'s message and returns 1, with no stack trace. The
+  message names both cures, since it can't tell for certain whose Python
+  it runs on: the distribution's package for the distribution's Python,
+  and a reinstall on that Python for any other. Only this import is
+  caught, so an `ImportError` in trlc-gui's own modules still shows its
+  trace (`Errors_To_Stderr`).
+- **Text that isn't smoothed** (`Unsmoothed_Text_Hint`). `smooths_text()`
+  asks Tk for its font system once there is a root. It is `xft` for a
+  Tk built with Xft; one without says `x11`, or lacks the command that
+  answers, which counts as no. The window opens all the same. With Xft,
+  Tk's own default fonts are fontconfig's sans-serif, so the views set no
+  font family (`Smooth_Fonts`).
 - **No display.** `Tk()` raises `TclError` when there's no display to open,
   for example over SSH without X forwarding. That isn't a bug, so `main()`
   prints just the message and returns 1 instead of showing a stack trace.
@@ -475,7 +499,7 @@ flowchart TD
 
 | Diagram | Requirements |
 |---|---|
-| 1. Startup and shutdown | `Command_Line_Options`, `Fatal_Crash_Trace`, `Debug_Option`, `Directory_Argument`, `Default_To_Current_Directory`, `Standard_Shortcuts`, `Errors_To_Stderr`, `One_Window` |
+| 1. Startup and shutdown | `Command_Line_Options`, `Fatal_Crash_Trace`, `Debug_Option`, `Directory_Argument`, `Default_To_Current_Directory`, `Standard_Shortcuts`, `Errors_To_Stderr`, `One_Window`, `Missing_Tkinter_Hint`, `Unsmoothed_Text_Hint` |
 | 2. Load and check files | `Discover_Files`, `Unreadable_Files`, `Use_TRLC_API`, `Partial_Results`, `Checks_Not_Run`, `Contain_TRLC_Failures`, `Unresolved_References`, `Prompt_Reload_On_Change` |
 | 3. Attach a diagnostic | `Unattached_Diagnostics`, `Diagnostic_Counts_In_List`, `Record_Checks_Stopped`, `Jump_To_Diagnostic` |
 | 4. Load, swap and poll | `Responsive_While_Loading`, `Latest_Load_Wins`, `Reload`, `Keep_State_On_Reload`, `Fresh_State_On_Open`, `Prompt_Reload_On_Change` |

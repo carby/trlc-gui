@@ -46,6 +46,12 @@ Not implemented yet. Verification method from the test plan, section 5: Test, De
 - `scripts/check` will need python3-tk, and should report it as a missing tool (exit 2).
 - The distributions' Pythons: Debian 12 and 13 have 3.11 and 3.13, Ubuntu 24.04 and 26.04 have 3.12 and 3.14 (python3-tk on all). Ubuntu 22.04 (3.10) and Fedora 45 (3.15) are out of range. Fedora 44 (python3-tkinter) and Arch (tk) have 3.14. From their package services; only Debian 13 was run.
 
+**Found in the architecture review, 2026-12-22, for the plan:**
+- Commit order: the gate runs master's old `scripts/check` on every commit. Switch the environment first, with its test changes in the same commit; then the hints, which on uv's 3.11 would print at every start and fail four tests in `test_cli.py`.
+- With only the switch, 4 tests fail: three in `tests/test_project.py`, and the deleted-directory one, which should tolerate only fontconfig's own lines.
+- The install command works with every uv tried from 0.3.0 to 0.13.7, so the "uv too old" problem goes from the README, which still names a lowest version that was tested.
+- Every font the views use is fontconfig's sans-serif on an Xft Tk, in all four themes, so the views need no change.
+
 The goal is a package on PyPI, which can't bring a system package with it. So this item also covers two messages for a user who missed the instructions, moved here from `packaging-requirements`:
 
 Implement and verify `TRLC_GUI.Missing_Tkinter_Hint` (Must) and Implement and verify `TRLC_GUI.Unsmoothed_Text_Hint` (Should).

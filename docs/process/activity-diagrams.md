@@ -248,14 +248,14 @@ flowchart TD
 ## 2. Run the check suite
 
 Covers `Continuous_Integration`, `Run_CI_Locally`, `Requirements_Traceability`,
-`Code_Coverage` and `Test_Every_Master_Commit`. This is the one command.
+`Code_Coverage`, `Test_Every_Master_Commit` and `Python_With_Tk`. This is the one command.
 Diagram 1 runs it in a worktree, and a developer runs it by hand in their
 own working tree.
 
 ```mermaid
 flowchart TD
-    start((" ")):::initial --> plat("print the platform:<br/>kernel, distribution, WSL or not")
-    plat --> env{"does this machine have<br/>uv, xvfb-run<br/>and the pinned roadmap CLI?"}
+    start((" ")):::initial --> plat("unset UV_PYTHON;<br/>print the platform: kernel,<br/>distribution, WSL or not,<br/>and the Python version")
+    plat --> env{"does this machine have uv, xvfb-run,<br/>the pinned roadmap CLI, and a<br/>/usr/bin/python3 of 3.11 to 3.14<br/>with Tkinter?"}
     env -->|"[no]"| exit2("exit 2: nothing checked")
     exit2 --> d2(((" "))):::final
     env -->|"[yes]"| s1("trlc on requirements/")
@@ -282,7 +282,15 @@ flowchart TD
   tool the steps need is missing, the command exits 2 before any step, and
   the gate stops the merge without writing a note, so a retry after fixing
   the machine checks the commit afresh. A fail note written by mistake can
-  be removed with `git notes --ref=ci remove <commit>`.
+  be removed with `git notes --ref=ci remove <commit>`. A
+  `/usr/bin/python3` without Tkinter counts as a missing tool,
+  python3-tk, and so does one of a version `Python_Project` leaves out.
+- **The tests run on the machine's own Python** (`Python_With_Tk`), the one
+  `.python-version` names. Its version follows the distribution, so the
+  platform line gives it, and the note in diagram 1 shows which version
+  each commit was tested on. scripts/check first unsets `UV_PYTHON`,
+  which would override `.python-version`: the tests would run on another
+  Python than the line says, or fail and blame the commit.
 - **No test is skipped for lack of a display, and none shares the
   developer's.** pytest always runs under `xvfb-run`, so the UI and system
   tests run too and the suite is the full one (`Test_Every_Master_Commit`).
@@ -306,7 +314,7 @@ this is the only way to install it.
 
 ```mermaid
 flowchart TD
-    start((" ")):::initial --> pre("install uv and git, if they aren't<br/>there: the README names the<br/>lowest uv version that works")
+    start((" ")):::initial --> pre("install uv, git and the distribution's<br/>Tkinter package, if they aren't there:<br/>the README names the lowest uv version<br/>that works, and the package")
     pre --> clone("git clone the repository")
     clone --> what{"install the command,<br/>update it, or only build<br/>the distributions?"}
     what -->|"[build]"| build("uv build: the wheel and the<br/>sdist in dist/")
@@ -314,13 +322,13 @@ flowchart TD
     what -->|"[update]"| pull("git pull in the clone")
     pull --> upg("uv tool upgrade --reinstall trlc-gui")
     upg --> e3(((" "))):::final
-    what -->|"[install]"| inst("uv tool install --managed-python<br/>--python 3.11 &lt;clone&gt;")
+    what -->|"[install]"| inst("uv tool install<br/>--python /usr/bin/python3 &lt;clone&gt;")
     inst --> m1{" "}
     m1 --> ok{"did it install?"}
     ok -->|"[no]"| m3{" "}
     m3 --> known{"is the error one the<br/>README lists?"}
     known -->|"[yes]"| fixkind{"an install problem?"}
-    fixkind -->|"[yes]"| fix("run the fix the README gives:<br/>update uv, or install again<br/>as given")
+    fixkind -->|"[yes]"| fix("run the fix the README gives:<br/>install python3-tk, or install<br/>again as given")
     fix --> m1
     fixkind -->|"[no: no display]"| fixdisp("start it from a desktop,<br/>or over ssh -X")
     fixdisp --> run
@@ -335,23 +343,26 @@ flowchart TD
     started -->|"[no]"| m3
     started -->|"[yes]"| app("the application's<br/>activity diagram 1")
     app --> e2(((" "))):::final
+    app -. "later, the distribution is upgraded<br/>and trlc-gui no longer starts" .-> upg
+    app -. "the text is jagged:<br/>Unsmoothed_Text_Hint" .-> inst
 
     classDef initial fill:#000,stroke:#000
     classDef final fill:#000,stroke:#000
 ```
 
-- **One command installs, with uv and git.** It also needs the network,
-  for the dependencies and for uv's Python download; offline installs are
-  not covered. `uv tool install` of the clone builds the wheel itself, with the same `uv_build` backend as `uv
-  build`, so a user never needs the build branch; it is there for
+- **One command installs, with uv, git and python3-tk.** It also needs the
+  network, for the dependencies; offline installs are not covered.
+  `uv tool install` of the clone builds the wheel itself, with the same
+  `uv_build` backend as `uv build`, so a user never needs the build branch; it is there for
   packaging and for checking what PyPI will later get
   (`Local_Build_And_Install`).
-- **The command names its Python.** `--managed-python` gives one of uv's
-  own builds, which have Tkinter, because `uv tool install` ignores the
-  project's `python-preference` (`Python_With_Tk`). `--python 3.11`
-  avoids a free-threaded default, which trlc's cvc5 dependency has no
-  wheels for, and is the version `.python-version` pins, so the user runs
-  the Python the tests run on.
+- **The command names its Python** (`Python_With_Tk`): `/usr/bin/python3`,
+  the distribution's own, whose Tk has Xft. `uv tool install` ignores the
+  project's own choice, and left to itself can take one of uv's builds,
+  whose text isn't smoothed, or a free-threaded one, which trlc's cvc5
+  dependency has no wheels for. The full path, because `python3` alone
+  follows the PATH, where a self-built Python can come first. One command
+  fits every distribution, whatever its version.
 - **The dependencies come from the package index, not from `uv.lock`.**
   `uv tool install` resolves within the ranges in `pyproject.toml`, as an
   install from PyPI will, so the user may get a newer trlc 4.x than the
@@ -368,18 +379,22 @@ flowchart TD
   uninstall checked on 2026-12-18, and every merge since by
   `tests/system/test_local_install.py`, which runs this diagram's build,
   install, update and uninstall from a clone.
-- **Known problems come from the install or the first start.** Each one
+- **Known problems come from the install, a start, or a later upgrade of
+  the distribution.** Each one
   the README lists has the error the user sees and the command that fixes
-  it (`Getting_Started_Guide`). Five, each seen and its fix run on
-  2026-12-19:
-  - without `--python`, the install fails: no cvc5 wheel for a
-    free-threaded Python; the fix is the install command as given;
-  - a uv older than 0.6.8 doesn't know `--managed-python`; the fix is
-    `uv self update`, then the install again;
-  - without `--managed-python`, on a system Python with no Tkinter, the
-    install succeeds and the first start fails with
-    `ModuleNotFoundError: No module named 'tkinter'`; the fix reinstalls
-    with `--reinstall --managed-python`;
+  it (`Getting_Started_Guide`). Each is seen, and its fix run, before the
+  README lists it:
+  - without python3-tk, the install succeeds and the first start prints
+    `Missing_Tkinter_Hint`'s message; the fix is
+    `sudo apt install python3-tk`, with no reinstall;
+  - without `--python`, on one of uv's own builds, the text is jagged and
+    each start prints `Unsmoothed_Text_Hint`'s message; the fix is the
+    install command as given, which moves the tool to that Python;
+  - without `--python`, on a free-threaded build, the install fails: no
+    cvc5 wheel; the fix is the install command as given;
+  - a distribution upgrade replaces the Python under the tool, and it
+    fails with `No module named 'trlc_gui'` before any of its own code
+    runs; the fix is the update command, which rebuilds the tool;
   - `trlc-gui` isn't on the PATH: `uv tool update-shell`, below;
   - no display, as over SSH: `cannot open a window`; the fix is in the
     environment, a desktop session or `ssh -X`, and then the flow starts
@@ -397,7 +412,7 @@ which includes *Turn on the merge gate* and *Run checks locally*.
 
 ```mermaid
 flowchart TD
-    start((" ")):::initial --> tools("install the tools: uv, git, Xvfb<br/>(the xvfb package), Node.js with npm,<br/>and the roadmap CLI at the<br/>version roadmap.toml pins")
+    start((" ")):::initial --> tools("install the tools: uv, git, python3-tk,<br/>Xvfb (the xvfb package), Node.js with npm,<br/>and the roadmap CLI at the<br/>version roadmap.toml pins")
     tools --> clone("git clone the repository")
     clone --> master{"is there a local<br/>master branch?"}
     master -->|"[no]"| sw("git switch master")
@@ -441,8 +456,8 @@ flowchart TD
 | Diagram | Requirements |
 |---|---|
 | 1. Gate a commit or merge on master | `Merge_Gate`, `Continuous_Integration`, `Test_Every_Master_Commit` |
-| 2. Run the check suite | `Continuous_Integration`, `Run_CI_Locally`, `Requirements_Traceability`, `Code_Coverage`, `Test_Every_Master_Commit` |
-| 3. Install trlc-gui from a clone | `Local_Build_And_Install`, `Getting_Started_Guide`, `Python_With_Tk`, `Command_Line_Launch` |
+| 2. Run the check suite | `Python_With_Tk`, `Continuous_Integration`, `Run_CI_Locally`, `Requirements_Traceability`, `Code_Coverage`, `Test_Every_Master_Commit` |
+| 3. Install trlc-gui from a clone | `Local_Build_And_Install`, `Getting_Started_Guide`, `Python_With_Tk`, `Missing_Tkinter_Hint`, `Unsmoothed_Text_Hint`, `Command_Line_Launch` |
 | 4. Set up a clone for development | `Developer_Guide`, `Merge_Gate`, `Run_CI_Locally` |
 
 ## Decisions made while drawing
@@ -472,11 +487,12 @@ flowchart TD
 | What if the gate is interrupted or killed? | Ctrl-C, TERM or a hang-up stop the merge at once, and the worktree and temporary files are removed. A check killed outright can leave a worktree registered; the next gate prunes it. Found in the first architecture review. | Diagram 1 |
 | Where do the results go? | Git notes under `refs/notes/ci`. | Diagram 1 |
 | Install from the clone, or from a wheel built first? | From the clone: one command, and `uv tool install` builds the wheel with the same backend. `uv build` is its own branch, for packaging. | `Local_Build_And_Install`, diagram 3 |
-| Which Python does the install command name? | 3.11, with `--managed-python`: the version `.python-version` pins, and one of uv's own builds, with Tkinter. Checked on 2026-12-18: Python 3.11.15, Tk 9.0. | `Local_Build_And_Install`, `Python_With_Tk`, diagram 3 |
+| Which Python does the install command name? | The distribution's, `/usr/bin/python3`, since 2026-12-22: its Tk has Xft, and no uv build's does. Before, 3.11 with `--managed-python`. | `Local_Build_And_Install`, `Python_With_Tk`, diagram 3 |
+| Which Python do the checks run on? | The same `/usr/bin/python3`, whatever its version, until a hosted CI can run them on each. `.python-version` holds the path, so a clone's environment follows it with no option. | `Python_Project`, `Python_With_Tk`, diagram 2 |
 | An install error the README doesn't list? | Reported, with uv's output, rather than guessed at. Each one found becomes a known problem in the README. | `Getting_Started_Guide`, diagram 3 |
 | Install with the dependencies in `uv.lock`, or from the index? | From the index, within `pyproject.toml`'s ranges, as an install from PyPI will; the lock holds the project's own environment. Found in the DevOps review: the diagram first claimed the user ran what the tests ran. | `Local_Build_And_Install`, diagram 3 |
 | How does a user get newer code into an installed trlc-gui? | `git pull`, then `uv tool upgrade --reinstall trlc-gui`. Running the install again keeps the old code with uv 0.11 while the version stays 0.1.0, found in the DevOps review; plain `uv tool upgrade` picks up only the first pull, found while writing the README. | `Local_Build_And_Install`, diagram 3 |
-| Where does a missing Tkinter show? | At the first start, not the install, which succeeds on a system Python. So the flow checks that the window opened. Found in the DevOps review. | `Getting_Started_Guide`, diagram 3 |
+| Where does a missing Tkinter show? | At the first start, not the install, which succeeds without it. So the flow checks that the window opened, and trlc-gui itself says what to install. Found in the DevOps review. | `Missing_Tkinter_Hint`, `Getting_Started_Guide`, diagram 3 |
 | A clone with no local master branch? | `git switch master` before `scripts/setup-hooks`: without it the hooks do nothing. Found in the DevOps review. | `Developer_Guide`, diagram 4 |
 | Turn on the merge gate before or after the first check? | Before: the check doesn't need it, but a commit made before it is on isn't refused on master. | `Developer_Guide`, diagram 4 |
 | Does the gate make the developer wait? | Yes. A merge only completes once its checks have passed. | Diagram 1 |
