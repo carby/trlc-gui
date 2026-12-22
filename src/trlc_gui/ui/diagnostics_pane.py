@@ -40,6 +40,7 @@ class DiagnosticsPane:
         (Jump_To_Diagnostic)."""
         self.on_select = on_select or (lambda diagnostic: None)
         self.rows = {}  # row id -> the Diagnostic it shows
+        self.directory = None  # the project's, as show() last got it
         self.frame = ttk.Frame(parent)
         # Headings only: the explanation rows sit under the message, not
         # indented under a tree column.
@@ -85,7 +86,9 @@ class DiagnosticsPane:
 
     def show(self, diagnostics, directory):
         """Replace the rows with diagnostics, files relative to the
-        project's directory."""
+        project's directory. Another directory's start at the first
+        column; a reload stays scrolled as it was, so a long message can
+        be read on."""
         self.tree.delete(*self.tree.get_children())
         self.rows = {}
         self.texts = {column: [] for column in COLUMNS}
@@ -103,6 +106,10 @@ class DiagnosticsPane:
                                  values=("", "", "", "", "", line),
                                  tags=("explanation",))
         self._set_widths()
+        if directory != self.directory:
+            # Tk keeps the old rows' position where the new ones are as wide.
+            self.tree.xview_moveto(0)
+        self.directory = directory
         self._focus_first_row()
 
     def place(self):

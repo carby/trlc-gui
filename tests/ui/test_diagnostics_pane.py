@@ -316,6 +316,28 @@ def test_the_longest_text_can_be_scrolled_to(tk_root, pane, longest):
         assert x + shown <= pane.tree.winfo_width(), factor
 
 
+@pytest.mark.parametrize("directory, stays", [("/other", False),
+                                              ("/p", True)])
+def test_only_a_reload_stays_scrolled_sideways(tk_root, pane, directory,
+                                               stays):
+    # lobster-trace: TRLC_GUI.Show_Diagnostics
+    # Another project's list starts at its first column, though its
+    # messages are as long; a reload keeps the user's place in one.
+    def show(directory):
+        pane.show([Diagnostic(f"{directory}/a.trlc", 1, DiagnosticKind.ERROR,
+                              "a long message " * 30)], Path(directory))
+        tk_root.update()
+
+    tk_root.geometry("300x200")
+    show("/p")
+    pane.tree.xview_moveto(0.5)
+    tk_root.update()
+    left = pane.tree.xview()[0]
+    assert left > 0
+    show(directory)
+    assert pane.tree.xview()[0] == (left if stays else 0)
+
+
 def test_the_message_column_fills_the_list_when_everything_fits(tk_root,
                                                                 pane):
     # lobster-trace: TRLC_GUI.Show_Diagnostics
