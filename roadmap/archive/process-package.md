@@ -1,10 +1,11 @@
 +++
 id = "process-package"
 title = "Give process.trlc its own package"
-bucket = "now"
-rank = 5
 filed = 2026-12-21
 gate = "requirements/process.trlc declares its own package, trlc reports no issues, the process requirements' trace tags use the new name, scripts/traceability.py finds pending requirements in both packages, and scripts/check passes"
+closed = 2026-12-22
+outcome = "shipped"
+shipped_as = "branch process-package"
 
 [refs]
 files = ["requirements/process.trlc", "scripts/traceability.py", "tests/system/test_local_install.py", "tests/test_ci_upstream.py", "tests/test_check_script.py"]
@@ -30,3 +31,5 @@ What changes:
 - scripts/traceability.py finds pending requirements by the text `TRLC_GUI.<Name>`, so it must learn the new package. CLAUDE.md describes both that text and the tags.
 
 Done when scripts/check passes with the new package, its traceability step included.
+
+**2026-12-22: shipped in branch process-package.** requirements/process.trlc declares package TRLC_GUI_Process and imports TRLC_GUI, where the Requirement type, Kind and Priority stay. The record list shows two top-level nodes. The 23 trace tags of the 11 process requirements name the new package; lobster/trlc.yaml keeps its one rule, which goes by the type's package. scripts/traceability.py finds pending requirements in both packages, tested by tests/test_traceability.py, seen to fail with the old pattern. Seen to fail in the traceability step: a tag left on the old package.

@@ -41,7 +41,6 @@ work is done. **Close it in the same branch as the code**, so it moves to
 ```mermaid
 flowchart LR
   subgraph b_now ["Now"]
-    i_process_package["5 · Give process.trlc its own package"]
     i_details_title_space["6 · Increase the space below the details…"]
   end
   subgraph b_later ["Later"]
@@ -54,14 +53,13 @@ flowchart LR
   b_now ~~~ b_later
   i_uv_python_by_default --> i_test_every_python_version
   classDef ready stroke-width: 3px
-  class i_process_package,i_details_title_space ready
+  class i_details_title_space ready
   classDef later stroke-dasharray: 5 5
   class i_python_3_15,i_installable_with_default_python,i_packaging_requirements,i_uv_python_by_default,i_test_every_python_version later
 ```
 
-### Now (2)
+### Now (1)
 
-5. [Give process.trlc its own package](items/process-package.md) — filed 2026-12-21<br>  **Gate:** requirements/process.trlc declares its own package, trlc reports no issues, the process requirements' trace tags use the new name, scripts/traceability.py finds pending requirements in both packages, and scripts/check passes
 6. [Increase the space below the details pane's title](items/details-title-space.md) — filed 2026-12-21<br>  **Gate:** the details pane shows clearly more space between the record's title and the Type line; a UI test checks the title tag's spacing below; scripts/check passes
 
 ### Next (0)
