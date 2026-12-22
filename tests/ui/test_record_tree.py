@@ -12,7 +12,7 @@ from trlc_gui.model.project import (ChecksStatus, Diagnostic, DiagnosticKind,
                                     Project, Record)
 from trlc_gui.ui.record_tree import (NAME_MIN_WIDTH, PROBLEMS_MAX_WIDTH,
                                      TYPE_MAX_WIDTH, RecordTree)
-from trlc_gui.ui.text_size import CELL_PADDING, style_font
+from trlc_gui.ui.text_size import CELL_PADDING, TextSize, style_font
 
 
 def rows(tree, parent=""):
@@ -322,13 +322,13 @@ def test_every_theme_fits_the_columns_within_the_allowance(tk_root, project):
         assert needed <= width(view, "problems"), theme
 
 
-def mapped(tk_root):
+def mapped(tk_root, size="475x400"):
     """A RecordTree on screen and still empty, as the App's is when a load
     ends. A list loaded before it is mapped lays out its columns another
     way, so shown() would not do here."""
     view = RecordTree(tk_root, on_select=lambda fqn: None)
     view.frame.pack(fill="both", expand=True)
-    tk_root.geometry("475x400")
+    tk_root.geometry(size)
     tk_root.update()
     return view
 
@@ -393,3 +393,133 @@ def test_a_list_too_narrow_for_its_columns_crops_the_last(tk_root, project):
     tk_root.geometry("475x400")
     tk_root.update()
     assert gap(view) == expected
+
+
+def zoom(view, size, factor):
+    """Change the text size as App does, and let Tk lay the list out."""
+    size.set(factor)
+    view.rescale(factor)
+    view.frame.update()
+
+
+def listed(*names, type_name="T", kinds=(), stopped=False):
+    """A project of the records names in package P, each with a diagnostic
+    of every one of kinds."""
+    records = {f"P.{name}": Record(f"P.{name}", name, type_name, "P", (),
+                                   "/p/a.trlc", 1, checks_stopped=stopped)
+               for name in names}
+    return Project(Path("/p"), records,
+                   [Diagnostic("/p/a.trlc", 1, kind, "m", record=fqn)
+                    for fqn in records for kind in kinds],
+                   {}, ChecksStatus.COMPLETE, None)
+
+
+# A Problems text well past its cap: "120 errors, 300 warnings, ...".
+MANY = (DiagnosticKind.ERROR,) * 120 + (DiagnosticKind.WARNING,) * 300
+
+
+def fitted(view, column, text, heading, most):
+    """The width column should have, holding text under heading."""
+    rows = style_font(view.tree, "Treeview")
+    heads = style_font(view.tree, "Treeview.Heading")
+    widest = max(rows.measure(text), heads.measure(heading))
+    return min(widest + CELL_PADDING, most)
+
+
+@pytest.mark.parametrize("type_name, kinds, stopped", [
+    ("Flagged", (DiagnosticKind.ERROR,), False),
+    ("Long" * 30, MANY, True)])
+def test_the_columns_hold_their_texts_up_to_the_scaled_caps(tk_root,
+                                                            type_name, kinds,
+                                                            stopped):
+    # lobster-trace: TRLC_GUI.Zoom_Text
+    # lobster-trace: TRLC_GUI.Diagnostic_Counts_In_List
+    size = TextSize(tk_root)
+    view = shown(tk_root, listed("A", type_name=type_name, kinds=kinds,
+                                 stopped=stopped))
+    text = view.tree.set("P.A", "problems")
+    for factor in TextSize.STEPS:
+        zoom(view, size, factor)
+        assert width(view, "type") == fitted(
+            view, "type", type_name, "Type",
+            round(TYPE_MAX_WIDTH * factor)), factor
+        assert width(view, "problems") == fitted(
+            view, "problems", text, "Problems",
+            round(PROBLEMS_MAX_WIDTH * factor)), factor
+        assert view.tree.column("#0", "minwidth") == \
+            round(NAME_MIN_WIDTH * factor), factor
+
+
+def test_a_project_shown_while_zoomed_gets_the_scaled_caps(tk_root):
+    # lobster-trace: TRLC_GUI.Zoom_Text
+    size = TextSize(tk_root)
+    view = shown(tk_root, listed("A"))
+    zoom(view, size, 2)
+    view.show(listed("B", type_name="Long" * 30, kinds=MANY, stopped=True))
+    assert width(view, "type") == 2 * TYPE_MAX_WIDTH
+    assert width(view, "problems") == 2 * PROBLEMS_MAX_WIDTH
+    assert view.tree.column("#0", "minwidth") == 2 * NAME_MIN_WIDTH
+
+
+def test_back_at_the_default_size_the_columns_are_as_before(tk_root,
+                                                            project):
+    # lobster-trace: TRLC_GUI.Zoom_Text
+    size = TextSize(tk_root)
+    view = mapped(tk_root, "1000x400")
+    expected = border(view)
+    view.show(ProjectLoader().load(project("check_results")))
+    tk_root.update()
+    before = [width(view, name) for name in ("#0", "type", "problems")]
+    for factor in (1.5, 3, 0.8, 1):
+        zoom(view, size, factor)
+    assert [width(view, name)
+            for name in ("#0", "type", "problems")] == before
+    assert gap(view) == expected
+
+
+def many(tk_root):
+    """A TextSize and a list of 40 records in a window too short for
+    them."""
+    size = TextSize(tk_root)
+    tk_root.geometry("400x250")
+    view = shown(tk_root, listed(*[f"R{number:02}" for number in range(40)]))
+    return size, view
+
+
+def test_a_selected_row_in_view_stays_in_view(tk_root):
+    # lobster-trace: TRLC_GUI.Zoom_Text
+    size, view = many(tk_root)
+    assert view.place() is None  # nothing selected
+    row = [fqn for fqn in view.tree.get_children(
+        view.tree.get_children()[0]) if view.tree.bbox(fqn)][-1]
+    view.tree.selection_set(row)
+    place = view.place()
+    zoom(view, size, 3)
+    assert not view.tree.bbox(row)  # larger rows pushed it out
+    view.restore(place)
+    tk_root.update()
+    assert view.tree.bbox(row)
+
+
+def test_a_selected_row_out_of_view_is_not_pulled_back(tk_root):
+    # lobster-trace: TRLC_GUI.Zoom_Text
+    size, view = many(tk_root)
+    view.tree.selection_set("P.R00")
+    view.tree.yview_moveto(1)
+    tk_root.update()
+    place = view.place()
+    zoom(view, size, 3)
+    view.restore(place)
+    tk_root.update()
+    assert not view.tree.bbox("P.R00")
+
+
+def test_restoring_a_row_no_longer_listed_does_nothing(tk_root):
+    # lobster-trace: TRLC_GUI.Zoom_Text
+    size, view = many(tk_root)
+    view.tree.selection_set("P.R00")
+    place = view.place()
+    assert place == "P.R00"
+    view.show(listed("Other"))
+    zoom(view, size, 2)
+    view.restore(place)

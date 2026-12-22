@@ -1294,7 +1294,8 @@ classDiagram
   and the status bar have nothing of the kind, so they have none of them.
   - `RecordTree` fits its columns again, to the texts it noted in
     `show()`, without rebuilding the rows.
-  - `DiagnosticsPane` does the same with every column but the message.
+  - `DiagnosticsPane` does the same with every column but the message, and
+    gives its italic font, for the explanations, its new size.
   - Both lists scroll the selected row back into view if it was in view:
     Tk keeps the first row in place, so larger rows push it out.
   - `DetailsPane` gives its copies of the default font, for bold, italics
