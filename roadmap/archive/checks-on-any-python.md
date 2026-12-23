@@ -1,10 +1,12 @@
 +++
 id = "checks-on-any-python"
 title = "Run the checks on any supported Python version"
-bucket = "now"
-rank = 1
 filed = 2026-12-23
 gate = "scripts/check runs on a Python given to it, 3.11 to 3.14, says which in its platform line, and fails if the tests ran on another; with none given it runs on the distribution's, as before; it has passed once on each of 3.11, 3.12, 3.13 and 3.14"
+closed = 2026-12-23
+outcome = "shipped"
+shipped_as = "branch checks-on-any-python"
+reason = "as-planned"
 
 [refs]
 files = ["scripts/check", "tests/test_check_script.py", "tests/test_project.py", "tests/system/test_local_install.py", "tests/conftest.py", "tests/ui/test_app.py"]
@@ -26,3 +28,5 @@ Instead, an option of `scripts/check` names the Python to test, a version or a p
 What it doesn't do: the merge gate still runs on one version, the default. Every version on every change is `test-every-python-version`, in a hosted CI. What a user installs doesn't change; that is `uv-python-by-default`.
 
 Done when the gate is met, and what failed on a version is fixed or has an item of its own.
+
+**2026-12-23: shipped in branch checks-on-any-python, as planned.** `scripts/check --python` takes a version that uv has downloaded, or an interpreter's path. On 2026-12-23 it passed on 3.11.18, 3.12.16, 3.13.18 and 3.14.11, uv's builds with Tk 9.0.5, and by default on Debian 13's 3.13.5. The three tests that failed on those builds are fixed. A free-threaded build is refused.
