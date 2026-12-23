@@ -7,7 +7,7 @@ filed = 2026-12-23
 gate = "scripts/check runs on a Python given to it, 3.11 to 3.14, says which in its platform line, and fails if the tests ran on another; with none given it runs on the distribution's, as before; it has passed once on each of 3.11, 3.12, 3.13 and 3.14"
 
 [refs]
-files = ["scripts/check", "tests/test_check_script.py", "tests/test_project.py", "tests/system/test_local_install.py"]
+files = ["scripts/check", "tests/test_check_script.py", "tests/test_project.py", "tests/system/test_local_install.py", "tests/conftest.py", "tests/ui/test_app.py"]
 +++
 
 Split from `uv-python-by-default` on 2026-12-23: its first step, useful by itself.

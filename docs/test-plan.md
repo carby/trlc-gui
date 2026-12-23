@@ -479,8 +479,9 @@ doesn't stop reading.
   resolution strategy, the user's git configuration and the like; the
   user's uv configuration file and index are trusted), installs into a
   temporary tool directory on the distribution's Python: the tool's
-  version and base prefix are those `/usr/bin/python3` reports, and its
-  Tcl/Tk library is not one from uv's store of Pythons. Its receipt names
+  version, base prefix and Tcl library are those `/usr/bin/python3`
+  reports. When `scripts/check --python` names another Python, the test
+  installs on that one instead. Its receipt names
   only the clone, with no constraints, trlc is within `pyproject.toml`'s
   range, and `trlc-gui --help` runs by name. A change pulled into the
   clone, twice, is installed each time by `uv tool upgrade --reinstall
@@ -580,10 +581,10 @@ Inspection (I), Analysis (A) and Demonstration (D, a manual check).
 | `Read_Only` | T, A | Non-functional, static (no write-mode `open`) |
 | `Use_TRLC_API`, `Tkinter_GUI` | A | Static (import rules) |
 | `Minimal_Dependencies` | T, A | System (`tests/system/test_install.py`): the wheel's `Requires-Dist` is only `trlc` |
-| `Python_Project`, `Python_With_Tk` | I, T | Review of `pyproject.toml` and `.python-version`. `tests/test_project.py` repeats what a machine can check: `requires-python` is `>=3.11` and the running version within 3.11 to 3.14, `uv.lock` and the `uv_build` backend, `.python-version` naming `/usr/bin/python3` with `python-preference = "only-system"`, and the tests running on that Python. `tests/ui/test_fonts.py` checks that its Tk has Xft, `tests/test_check_script.py` that `scripts/check` refuses a machine without a usable one, the system tests that the wheel asks for `>=3.11` and the install uses the distribution's Python |
+| `Python_Project`, `Python_With_Tk` | I, T | Review of `pyproject.toml` and `.python-version`. `tests/test_project.py` repeats what a machine can check: `requires-python` is `>=3.11` and the running version within 3.11 to 3.14, `uv.lock` and the `uv_build` backend, `.python-version` naming `/usr/bin/python3` with `python-preference = "only-system"`, and the tests running on that Python, or on the one `scripts/check --python` names. `tests/ui/test_fonts.py` checks that its Tk has Xft, `tests/test_check_script.py` that `scripts/check` refuses a machine without a usable one, the system tests that the wheel asks for `>=3.11` and the install uses the distribution's Python, or the one named |
 | `Supported_Platforms` | T, I | All automated tests run on Linux and under WSL |
 | `Command_Line_Launch` | T | System (installability: as a uv tool and into a virtual environment) |
-| `Local_Build_And_Install` | T | System (section 4.5, install from a clone): `uv build` of a clone gives a wheel and an sdist with every module; `uv tool install --python /usr/bin/python3 <clone>` (no `uv.lock` constraints, so it needs the network) gives a `trlc-gui` that runs by name, on the distribution's Python and its Tcl/Tk, with trlc within `pyproject.toml`'s range; after each of two `git pull`s, `uv tool upgrade --reinstall trlc-gui` installs the change, on the same Python; `uv tool uninstall trlc-gui` removes it |
+| `Local_Build_And_Install` | T | System (section 4.5, install from a clone): `uv build` of a clone gives a wheel and an sdist with every module; `uv tool install --python /usr/bin/python3 <clone>` (no `uv.lock` constraints, so it needs the network) gives a `trlc-gui` that runs by name, on the distribution's Python and its Tcl/Tk (or those of the Python `scripts/check --python` names), with trlc within `pyproject.toml`'s range; after each of two `git pull`s, `uv tool upgrade --reinstall trlc-gui` installs the change, on the same Python; `uv tool uninstall trlc-gui` removes it |
 | `Continuous_Integration` | I, D | Review of the git hooks; a merge that breaks each check in turn is seen to fail the CI run |
 | `Run_CI_Locally` | I, D, T | Review that the git hooks only call the command; run by hand, the command runs every automated test, UI and system tests included (under Xvfb), and gives the same result as the CI run of the same commit. `tests/test_check_script.py` runs the committed script with stand-ins for its tools: what it needs from the machine, its platform line and the variables it unsets |
 | `Test_Every_Master_Commit` | I, D | Review of the git hooks; a merge that brings two commits onto master is seen to give each of them, and the merge commit, a full test run, with the result in each commit's git note; a merge that could have been a fast-forward is seen to give its merge commit the merged commit's note, with a `taken from:` line |
@@ -716,7 +717,8 @@ happens in each clone, as a merge gate (`Merge_Gate`):
   Python is `/usr/bin/python3`, or the one `--python` names, by version or
   path; `tests/test_check_script.py` runs it on stand-in machines that
   lack them. It first unsets what would put the tests on another Python or
-  on other code: `UV_PYTHON`, `UV_NO_CONFIG`, `UV_NO_SYNC`, `UV_PROJECT`,
+  on other code: `UV_PYTHON`, `UV_PYTHON_PREFERENCE`,
+  `UV_PROJECT_ENVIRONMENT`, `UV_NO_CONFIG`, `UV_NO_SYNC`, `UV_PROJECT`,
   `UV_WORKING_DIR`, `PYTHONHOME` and `PYTHONPATH`; and `UV_NO_DEV`,
   `UV_NO_DEFAULT_GROUPS` and `UV_NO_GROUP`, which would leave pytest out.
   On exit 2 the gate records nothing and stops the merge, so `git commit`

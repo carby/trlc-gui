@@ -87,8 +87,8 @@ flowchart TB
   would let uv take one of its own builds, whose Tk has Xft only in the
   newest, or a self-built one from the PATH. `python-preference = "only-system"` only
   keeps uv's own builds out should the path go; `UV_PYTHON` overrides
-  both, so scripts/check unsets it. Its own option, `--python`, is the one
-  way to run the checks on another Python.
+  both, so scripts/check unsets it. The script's own option, `--python`, is
+  the one way to run the checks on another Python.
 - **Tests aren't shipped.** `tests/` sits next to `src/`, outside the
   wheel. The model tests run without a display. The UI tests need one:
   run by hand without a display they are skipped, but the CI run gives
@@ -285,7 +285,7 @@ flowchart LR
 | `Minimal_Dependencies` | Only `trlc` is declared. `PyVCG` and `cvc5` come with it |
 | `Command_Line_Launch` | `[project.scripts]` and `[build-system]` in `pyproject.toml`; `uv tool install` |
 | `Tkinter_GUI` | `tkinter` from the standard library, imported only by `cli` and `ui`. A widget ttk has comes from ttk, and no module imports another standard library UI, such as `curses` or `turtle`. The import-rule test checks all three |
-| `Python_With_Tk` | `.python-version` and `python-preference = "only-system"`. Tests check both, and that the tests run on `/usr/bin/python3`'s installation, with a Tk built with Xft |
+| `Python_With_Tk` | `.python-version` and `python-preference = "only-system"`. Tests check both, and that the tests run on `/usr/bin/python3`'s installation, unless `scripts/check --python` names another, with a Tk built with Xft |
 | `Use_TRLC_API` | Only `trlc_gui.model.loader` imports `trlc` |
 | `Requirements_Traceability` | The requirements' two packages, and the one rule in `lobster/trlc.yaml` that takes in both |
 
