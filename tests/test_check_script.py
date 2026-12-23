@@ -25,8 +25,9 @@ DISTRIBUTION_PYTHON = "/usr/bin/python3"
 ORDINARY = ("dirname", "grep", "sed", "uname")
 STUBBED = ("uv", "xvfb-run", "roadmap", "npx", "fc-match")
 
-STEERING = ("UV_PYTHON", "UV_PYTHON_PREFERENCE", "UV_PROJECT_ENVIRONMENT",
-            "UV_NO_CONFIG", "UV_NO_SYNC", "UV_PROJECT", "UV_WORKING_DIR",
+STEERING = ("UV_PYTHON", "UV_PYTHON_PREFERENCE", "UV_MANAGED_PYTHON",
+            "UV_NO_MANAGED_PYTHON", "UV_PROJECT_ENVIRONMENT", "UV_NO_CONFIG",
+            "UV_NO_SYNC", "UV_PROJECT", "UV_WORKING_DIR",
             "UV_NO_DEV", "UV_NO_DEFAULT_GROUPS", "UV_NO_GROUP",
             "PYTHONHOME", "PYTHONPATH")
 # What the stubs log: those, and what the script tells the tests.

@@ -718,6 +718,7 @@ happens in each clone, as a merge gate (`Merge_Gate`):
   path; `tests/test_check_script.py` runs it on stand-in machines that
   lack them. It first unsets what would put the tests on another Python or
   on other code: `UV_PYTHON`, `UV_PYTHON_PREFERENCE`,
+  `UV_MANAGED_PYTHON`, `UV_NO_MANAGED_PYTHON`,
   `UV_PROJECT_ENVIRONMENT`, `UV_NO_CONFIG`, `UV_NO_SYNC`, `UV_PROJECT`,
   `UV_WORKING_DIR`, `PYTHONHOME` and `PYTHONPATH`; and `UV_NO_DEV`,
   `UV_NO_DEFAULT_GROUPS` and `UV_NO_GROUP`, which would leave pytest out.

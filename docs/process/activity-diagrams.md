@@ -308,8 +308,9 @@ flowchart TD
   version follows the distribution, so the platform line gives it, and the
   note in diagram 1 shows which version each commit was tested on.
   scripts/check first unsets what would steer uv or Python elsewhere:
-  `UV_PYTHON`, `UV_PYTHON_PREFERENCE`, `UV_PROJECT_ENVIRONMENT`,
-  `UV_NO_CONFIG`, `UV_NO_SYNC`, `UV_PROJECT`, `UV_WORKING_DIR`,
+  `UV_PYTHON`, `UV_PYTHON_PREFERENCE`, `UV_MANAGED_PYTHON`,
+  `UV_NO_MANAGED_PYTHON`, `UV_PROJECT_ENVIRONMENT`, `UV_NO_CONFIG`,
+  `UV_NO_SYNC`, `UV_PROJECT`, `UV_WORKING_DIR`,
   `UV_NO_DEV`, `UV_NO_DEFAULT_GROUPS`, `UV_NO_GROUP`, `PYTHONHOME` and
   `PYTHONPATH`. With one of them the tests could run on another Python or
   other code than the note says, or fail and blame the commit.

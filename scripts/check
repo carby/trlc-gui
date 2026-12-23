@@ -45,9 +45,9 @@ export TRLC_GUI_CI=1
 # Nothing from the caller's shell may put the tests on another Python than
 # .python-version or --python names or on other code than this checkout's,
 # or leave pytest out of a new environment.
-unset UV_PYTHON UV_PYTHON_PREFERENCE UV_PROJECT_ENVIRONMENT UV_NO_CONFIG \
-    UV_NO_SYNC UV_PROJECT UV_WORKING_DIR UV_NO_DEV UV_NO_DEFAULT_GROUPS \
-    UV_NO_GROUP PYTHONHOME PYTHONPATH
+unset UV_PYTHON UV_PYTHON_PREFERENCE UV_MANAGED_PYTHON UV_NO_MANAGED_PYTHON \
+    UV_PROJECT_ENVIRONMENT UV_NO_CONFIG UV_NO_SYNC UV_PROJECT UV_WORKING_DIR \
+    UV_NO_DEV UV_NO_DEFAULT_GROUPS UV_NO_GROUP PYTHONHOME PYTHONPATH
 
 # The distribution's Python, as .python-version names it (Python_With_Tk),
 # unless --python names another. For a version, --system keeps uv from
