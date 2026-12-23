@@ -6,7 +6,7 @@ trlc_command_line: what the trlc command-line tool reports for a directory.
 reported: the same view of a loaded Project, to compare with it.
 tk_root: a real Tk root window for a UI test, which needs a display.
 wait_for_load(app): run Tk until app's load is in and shown.
-collection_resumed: after the whole run, gc is on and nothing frozen.
+collection_resumed: after the whole run, gc is on and nothing more frozen.
 FakeWatcher: stands in for FileWatcher in UI tests.
 """
 
@@ -56,13 +56,15 @@ def collection_resumed():
     """Once every load thread has ended, CollectorPause must have turned
     the garbage collector back on and unfrozen everything. Checked after
     the whole run, not each test: a Latest_Load_Wins test may leave a
-    superseded load running past its end."""
+    superseded load running past its end. CPython 3.12 starts with frozen
+    objects of its own, so the end is compared with the start."""
+    frozen = gc.get_freeze_count()
     yield
     for thread in threading.enumerate():
         if thread.name.startswith("load-"):
             thread.join(60)
     assert gc.isenabled(), "a load left the garbage collector off"
-    assert gc.get_freeze_count() == 0, "a load left objects frozen"
+    assert gc.get_freeze_count() <= frozen, "a load left objects frozen"
 
 
 @pytest.fixture
