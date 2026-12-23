@@ -22,7 +22,7 @@ Why: implementation details like the Tk package are trlc-gui's concern, not the 
 - Without any font or fontconfig configuration on the machine (Debian 13 with only Xvfb), Tk with Xft crashes at start: `failed to allocate font due to internal system font engine problem`. A desktop has both; a bare WSL distribution may not.
 
 **Decided on 2026-12-23** (decisions.md):
-- The lowest uv is 0.14.0. With an older downloaded Python, trlc-gui works with unsmoothed text, and `Unsmoothed_Text_Hint` is to say how to fix it: upgrade uv, then `uv python install --reinstall`. That command is still to be tried from such an install, and whether trlc-gui itself must be installed again after it.
+- The lowest uv is 0.14.0. With an older downloaded Python, trlc-gui works with unsmoothed text and prints today's `Unsmoothed_Text_Hint`. Nothing more is done for that case.
 - The Python versions are python.org's supported ones; today 3.11 to 3.14, and 3.15 once trlc installs on it.
 
 **To find out in the design:**
