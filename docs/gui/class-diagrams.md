@@ -1090,6 +1090,10 @@ classDiagram
     any later checks were not run" line after the file
     (`Record_Checks_Stopped`). "Any later", since the fatal check may have
     been the record's last.
+  - The full name is a title, bold and 1.3 times the default size. The
+    space below it is one line of the default font (`spacing3` on the
+    `title` tag), as high as the blank line before the fields. It is
+    spacing, not a blank line, so copied text has no extra line.
   - Each resolved `ReferenceValue`, including those inside `MarkupValue`,
     `ListValue` and `TupleValue`, becomes a text range with a link tag.
     `links` lists them in order, as `(tag, full name)`: every link also
@@ -1313,10 +1317,11 @@ classDiagram
     larger rows push it out.
   - `DetailsPane` gives its copies of the default font, for bold, italics
     and the title, their new sizes, and measures the indents (`lmargin2`)
-    again. The text isn't written again, so the current link and a
-    selection stay. `restore()` puts the line that was at the top back
-    there, to within a line, as Tk alone would drift, as far as to the
-    record's start. Then the current link is scrolled into view if it was
+    and the space below the title (`spacing3`) again. The text isn't
+    written again, so the current link and a selection stay. `restore()`
+    puts the line that was at the top back there, to within a line, as Tk
+    alone would drift, as far as to the record's start. Then the current
+    link is scrolled into view if it was
     in view, or if Tab has moved to it since `place()`
     (`Keyboard_Navigation`). If another record is shown since, `restore()`
     does nothing: `place()` notes `links`, a new list for each record.
