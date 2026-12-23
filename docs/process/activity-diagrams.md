@@ -328,8 +328,10 @@ flowchart TD
     exits 2, so a typo can't test the default unnoticed.
   - With the option, the script passes the interpreter's path to uv as
     `UV_PYTHON`, and keeps the environment in `build/`, one per version, so
-    the developer's `.venv` stays on the default. Without it, neither is
-    set: uv follows `.python-version`, as in any clone.
+    the developer's `.venv` stays on the default. It also sets
+    `UV_PYTHON_PREFERENCE` to `managed`: with the project's `only-system`,
+    uv makes the environment again in every step. Without the option, none
+    of them is set: uv follows `.python-version`, as in any clone.
   - With or without it, the script exports the path as `TRLC_GUI_PYTHON`,
     over any stray value, and a test fails if it runs on another Python. A
     test run by hand, without the script, holds the run to
