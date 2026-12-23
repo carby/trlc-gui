@@ -85,7 +85,7 @@ class DetailsPane:
         italic.configure(slant="italic")
         self.fonts = (bold, title, italic)
         self._size_fonts()
-        self.text.tag_configure("title", font=title, spacing3=4)
+        self.text.tag_configure("title", font=title)
         self.text.tag_configure("label", font=bold)
         self.text.tag_configure("null", font=italic)
         self.text.tag_configure("unresolved", foreground=UNRESOLVED)
@@ -180,13 +180,16 @@ class DetailsPane:
             self.text.see(f"{tag}.first")
 
     def _size_fonts(self):
-        """Give the copies of the default font its size, and the title 1.3
-        times it."""
+        """Give the copies of the default font its size, the title 1.3
+        times it, and the space below the title one line of the default
+        font."""
         size = self.font.cget("size")
         bold, title, italic = self.fonts
         bold.configure(size=size)
         title.configure(size=round(size * 1.3))
         italic.configure(size=size)
+        self.text.tag_configure("title",
+                                spacing3=self.font.metrics("linespace"))
 
     def _set_indent(self, spaces):
         """Wrap lines indented by spaces that far in, at the font's size."""

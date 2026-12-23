@@ -362,11 +362,11 @@ events that must change nothing:
     scrolling right reaches, and fills the list when everything fits. A
     selected row in view stays in view; one scrolled away isn't pulled
     back, nor is one no longer selected.
-  - *Details:* fonts and indents follow, with the text, the selection and the
-    current link kept; the line at the top stays there to within a line; a
-    current link in view stays in view, and one out of view isn't pulled
-    back. After another record is shown, the old place is dropped; a link
-    Tab moved to since is shown.
+  - *Details:* fonts, indents and the space below the title follow, with the
+    text, the selection and the current link kept; the line at the top stays
+    there to within a line; a current link in view stays in view, and one out
+    of view isn't pulled back. After another record is shown, the old place is
+    dropped; a link Tab moved to since is shown.
   - *Keys:* each of Ctrl with plus, =, keypad plus, minus, keypad minus, 0
     and the keypad's 0 with Num Lock on and off, as X11 sends it, with the
     focus in each area, leaving the search text alone. A held key, repeated
