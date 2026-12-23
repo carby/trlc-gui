@@ -6,7 +6,7 @@ rank = 6
 filed = 2026-12-22
 gate = "a requirement says that every supported Python version is tested; the hosted CI runs scripts/check on CPython 3.11, 3.12, 3.13 and 3.14 for every change, each result names the version it really ran on, and a failure on any of them stops the merge"
 blocked_on = "the repository being published on GitHub (packaging-requirements), which a hosted CI needs"
-depends_on = ["uv-python-by-default"]
+depends_on = ["checks-on-any-python"]
 
 [refs]
 files = ["requirements/gui.trlc", "requirements/process.trlc", "scripts/check"]
@@ -18,7 +18,7 @@ Why: since `smooth-fonts`, trlc-gui supports four versions, but the checks run o
 
 What it needs:
 - **A requirement** in `requirements/process.trlc`, with its row in the test plan, saying that each supported version is tested. None does today; ask before adding it.
-- **The Python to test as a setting**, from `uv-python-by-default`. Without it every job would silently test the same Python.
+- **The Python to test as a setting**, from `checks-on-any-python`. Without it every job would silently test the same Python.
 - **A job per version** that calls `scripts/check`, the same command as the local gate (`Run_CI_Locally`), with Xvfb and fontconfig, and with the version really used in its result.
 - **A decision on which builds**: uv's own Pythons give every version on one machine image; containers of Debian 12 and 13 and Ubuntu 24.04 and 26.04 give the distributions' 3.11 to 3.14, with their own Tk. They differ in Tk (9.0 against 8.6), so perhaps both.
 - How it fits with the local merge gate, which tests every commit (`Test_Every_Master_Commit`).
