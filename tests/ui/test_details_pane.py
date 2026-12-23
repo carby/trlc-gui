@@ -705,6 +705,8 @@ def margins(pane):
 def check_sized(pane):
     size = pane.font.cget("size")
     assert sizes(pane) == [size, round(size * 1.3), size]
+    assert (int(str(pane.text.tag_cget("title", "spacing3")))
+            == pane.font.metrics("linespace"))
     assert margins(pane) == {spaces: pane.font.measure(" " * spaces)
                              for spaces in margins(pane)}
     assert margins(pane)
@@ -836,3 +838,43 @@ def test_restore_after_another_record_was_shown(zoomable, loaded):
     pane.clear()
     pane.restore(place)
     assert shown(pane) == []
+
+
+def heights(pane, line):
+    """The height of each display line of line, all in view."""
+    result = []
+    index = f"{line}.0"
+    while pane.text.compare(index, "<=", f"{line}.end"):
+        result.append(pane.text.dlineinfo(index)[3])
+        index = pane.text.index(f"{index} + 1 display lines")
+    return result
+
+
+def test_the_title_has_a_blank_lines_space_below(tk_root, pane, loaded):
+    # lobster-trace: TRLC_GUI.Record_Details
+    title_font = tkinter.font.nametofont(
+        pane.text.tag_cget("title", "font"), root=pane.text)
+    line = title_font.metrics("linespace")
+    record = loaded.records["Values.Every"]
+    # By the title's font, so that every line measured is in view with any
+    # font: dlineinfo() gives None for one that isn't.
+    tk_root.geometry(f"{title_font.measure(record.fqn) + 100}x{12 * line}")
+    pane.show(record, loaded.directory)
+    tk_root.update()
+    blank, = heights(pane, 5)  # the blank line before the fields
+    assert heights(pane, 1) == [line + blank]
+
+    # A title that wraps has the space below its last display line only.
+    pane.show(dataclasses.replace(record, fqn=record.fqn * 3),
+              loaded.directory)
+    tk_root.update()
+    *others, last = heights(pane, 1)
+    assert others and set(others) == {line}
+    assert last == line + blank
+
+    # Spacing, not a blank line: copied text has none.
+    pane.text.tag_add("sel", "1.0", "2.end")
+    tk_root.clipboard_clear()
+    pane.text.event_generate("<<Copy>>")
+    assert tk_root.clipboard_get() == (
+        record.fqn * 3 + "\nType: Item")

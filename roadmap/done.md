@@ -14,8 +14,9 @@ append-only. See [`README.md`](README.md).
 
 - **Minimal release: every Must requirement implemented and tested** — 2026-12-16: 26 shipped, 1 declined
 
-### 2026-12 (58)
+### 2026-12 (59)
 
+- **shipped** [Increase the space below the details pane's title](archive/details-title-space.md) — closed 2026-12-23 as `branch details-title-space`
 - **shipped** [Implement and test Clear_Details_On_Group](archive/clear-details-on-group.md) — closed 2026-12-22 as `branch clear-details-on-group`
 - **shipped** [Let master fast-forward to upstream without re-running CI](archive/fast-forward-from-upstream.md) — closed 2026-12-22 as `branch fast-forward-from-upstream`
 - **shipped** [Give process.trlc its own package](archive/process-package.md) — closed 2026-12-22 as `branch process-package`
