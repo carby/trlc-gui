@@ -40,32 +40,36 @@ work is done. **Close it in the same branch as the code**, so it moves to
 
 ```mermaid
 flowchart LR
+  subgraph b_now ["Now"]
+    i_uv_python_by_default["1 · Install on uv's own Python by default…"]
+  end
   subgraph b_later ["Later"]
     i_python_3_15["2 · Implement and test Supports_Python_3_15"]
     i_installable_with_default_python["3 · Installable with uv's default Python"]
     i_packaging_requirements["4 · Write requirements for packaging…"]
-    i_uv_python_by_default["5 · Install on uv's own Python by default…"]
     i_test_every_python_version["6 · Test every supported Python version in…"]
   end
+  b_now ~~~ b_later
   i_uv_python_by_default --> i_test_every_python_version
+  classDef ready stroke-width: 3px
+  class i_uv_python_by_default ready
   classDef later stroke-dasharray: 5 5
-  class i_python_3_15,i_installable_with_default_python,i_packaging_requirements,i_uv_python_by_default,i_test_every_python_version later
+  class i_python_3_15,i_installable_with_default_python,i_packaging_requirements,i_test_every_python_version later
 ```
 
-### Now (0)
+### Now (1)
 
-*Empty.*
+1. [Install on uv's own Python by default, with no system package](items/uv-python-by-default.md) — filed 2026-12-22<br>  **Gate:** scripts/check runs on a Python given to it, 3.11 to 3.14, and fails if the tests ran on another; README.md's normal install needs uv and no sudo, and gives smooth text in fresh containers of every distribution it covers; Python_With_Tk, Python_Project, Local_Build_And_Install and Getting_Started_Guide say so; the wheel still installs with pip into a virtual environment<br>  **Depends on:** [Implement and test Smooth_Fonts](archive/smooth-fonts.md) (shipped)
 
 ### Next (0)
 
 *Empty.*
 
-### Later (5)
+### Later (4)
 
 2. [Implement and test Supports_Python_3_15](items/python-3-15.md) — filed 2026-12-15<br>  **Blocked on:** trlc installing on CPython 3.15: trlc 4.0.0 declares requires-python <3.15 and pins PyVCG[api]==1.0.12, which pins cvc5==1.3.4, which has no cp315 wheels
 3. [Installable with uv's default Python](items/installable-with-default-python.md) — filed 2026-12-15<br>  **Blocked on:** cvc5 wheels for free-threaded CPython: no cvc5 release has one, and trlc pins cvc5 1.3.4 through PyVCG
 4. [Write requirements for packaging, installation, CI deployment and getting started](items/packaging-requirements.md) — filed 2026-12-15<br>  **Blocked on:** the repository being published on GitHub: PyPI is chosen (decisions.md, 2026-12-18), and publishing needs the public repository, a hosted CI to publish from, and a license
-5. [Install on uv's own Python by default, with no system package](items/uv-python-by-default.md) — filed 2026-12-22<br>  **Blocked on:** how old a uv, and how old a downloaded Python, trlc-gui must cope with: only the newest builds smooth text, and the version number doesn't tell which<br>  **Depends on:** [Implement and test Smooth_Fonts](archive/smooth-fonts.md) (shipped)
 6. [Test every supported Python version in a hosted CI](items/test-every-python-version.md) — filed 2026-12-22<br>  **Blocked on:** the repository being published on GitHub (packaging-requirements), which a hosted CI needs<br>  **Depends on:** [Install on uv's own Python by default, with no system package](items/uv-python-by-default.md)
 
 <!-- END INDEX -->

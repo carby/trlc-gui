@@ -20,3 +20,11 @@ Users install it with `uv tool install --python /usr/bin/python3 trlc-gui` and t
 ## 2026-12-22: uv's own Python is to be the normal way to install
 
 The distribution's Python, decided earlier today, ships first because it is built, tested and doesn't depend on a very recent uv. But uv 0.14.0's Python builds turned out to smooth text too, so its reason no longer holds for new builds, and needing python3-tk shows users an implementation detail. The aim is that the normal install needs uv alone (item uv-python-by-default). Installing into a virtual environment and globally, from PyPI, must both keep working.
+
+## 2026-12-23: trlc-gui supports the CPython versions that python.org supports
+
+The supported versions follow python.org's own list (https://devguide.python.org/versions/): a version joins once it is released and the dependencies install on it, and is dropped when it reaches its end of life. On 2026-12-23 the list is 3.11 to 3.15. trlc-gui supports 3.11 to 3.14 (Python_Project); 3.15 waits for trlc (item python-3-15), and 3.11 reaches its end of life in October 2027. uv guarantees them all (its own list is 3.10 to 3.15 on the same day), so it needs no list of its own. Free-threaded builds stay out while trlc's cvc5 has no wheels for them.
+
+## 2026-12-23: Installing on uv's own Python needs uv 0.14.0 or newer
+
+0.14.0 is the oldest uv seen to download Python builds whose Tk smooths text; 0.13.7's don't, though both offer a CPython 3.12.16, so the Python version can't tell them apart. Older versions of uv aren't supported for that install, since uv is easy to upgrade. uv keeps a build it already has, so a user with an older one gets a working trlc-gui with unsmoothed text, and Unsmoothed_Text_Hint is to say how to fix it: upgrade uv, then reinstall the Python with uv python install --reinstall. This holds for uv-python-by-default, once that is built; today's install, on the distribution's Python, still works with the uv that README.md names.
