@@ -8,6 +8,7 @@ trlc-gui is a read-only Tkinter desktop browser for requirements written in [TRL
 
 ```bash
 scripts/check                                        # every check the merge gate runs; needs uv, xvfb-run, fc-match, python3-tk and the pinned roadmap CLI
+scripts/check --python 3.12                          # the same on another Python: a version uv has downloaded, or an interpreter's path
 uv run trlc-gui requirements                         # run the app, here on its own requirements
 uv run --locked pytest tests/model                   # tests that need no display
 xvfb-run -a uv run --locked pytest tests/ui/test_app.py -k <name>   # UI tests: always under Xvfb

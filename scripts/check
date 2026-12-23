@@ -1,7 +1,11 @@
 #!/bin/sh
 # Run every check the CI run performs: the one command (Run_CI_Locally).
 #
-#   scripts/check
+#   scripts/check [--python <python>]
+#
+# The tests run on the distribution's Python, or on the one --python names:
+# the path of an interpreter, if it has a / in it, or else a version of
+# which uv has downloaded a build of its own.
 #
 # Runs each step, even after one fails, prints each step's result, and
 # exits 1 if any step failed (Continuous_Integration). Exits 2, before any
@@ -9,6 +13,26 @@
 # checked, and the git hooks record nothing against it. The git hooks in
 # .githooks/ run this same script on the commit being merged into master.
 # See docs/process/activity-diagrams.md, diagram 2.
+
+# The arguments first, while a relative path still means the caller's.
+usage() {
+    echo "usage: scripts/check [--python <version or path>]" >&2
+    exit 2
+}
+option=""
+case $# in
+    0) ;;
+    2)
+        [ "$1" = --python ] || usage
+        case $2 in
+            "" | -*) usage ;;
+            /*) option=$2 ;;
+            */*) option=$PWD/$2 ;;
+            *) option=$2 ;;
+        esac
+        ;;
+    *) usage ;;
+esac
 
 cd "$(dirname "$0")/.." || exit 2
 
@@ -19,20 +43,34 @@ failed=""
 export TRLC_GUI_CI=1
 
 # Nothing from the caller's shell may put the tests on another Python than
-# .python-version names or on other code than this checkout's, or leave
-# pytest out of a new environment.
-unset UV_PYTHON UV_NO_CONFIG UV_NO_SYNC UV_PROJECT UV_WORKING_DIR \
-    UV_NO_DEV UV_NO_DEFAULT_GROUPS UV_NO_GROUP PYTHONHOME PYTHONPATH
+# .python-version or --python names or on other code than this checkout's,
+# or leave pytest out of a new environment.
+unset UV_PYTHON UV_PYTHON_PREFERENCE UV_PROJECT_ENVIRONMENT UV_NO_CONFIG \
+    UV_NO_SYNC UV_PROJECT UV_WORKING_DIR UV_NO_DEV UV_NO_DEFAULT_GROUPS \
+    UV_NO_GROUP PYTHONHOME PYTHONPATH
 
 # The distribution's Python, as .python-version names it (Python_With_Tk),
-# and its version, empty if it can't be run.
+# unless --python names another. For a version, --system keeps uv from
+# answering with the active environment or .venv, whatever they were made
+# on. PYTHON is empty if uv finds no such build.
 PYTHON=/usr/bin/python3
-python_version=$("$PYTHON" -I -c \
-    'import platform; print(platform.python_version())' 2>/dev/null)
+case $option in
+    "") ;;
+    */*) PYTHON=$option ;;
+    *)
+        PYTHON=$(uv python find --system --managed-python "$option" \
+            2>/dev/null) || PYTHON=""
+        ;;
+esac
+# Its version, with a t for a free-threaded build, empty if it can't be run.
+python_version=$("$PYTHON" -I -c 'import platform, sysconfig
+free = "t" if sysconfig.get_config_var("Py_GIL_DISABLED") else ""
+print(platform.python_version() + free)' 2>/dev/null)
 
 # Which platform this run is on, for Supported_Platforms: the kernel, the
-# distribution, whether it is WSL, and the Python the tests run on. The git
-# hooks copy it into the note.
+# distribution, whether it is WSL, and the Python the tests run on, with its
+# path if --python named it, since two builds can have the same version. The
+# git hooks copy it into the note.
 platform() {
     desc="$(uname -sr)"
     if [ -r /etc/os-release ]; then
@@ -43,6 +81,9 @@ platform() {
     fi
     if [ -n "$python_version" ]; then
         desc="$desc, Python $python_version"
+        if [ -n "$option" ]; then
+            desc="$desc ($PYTHON)"
+        fi
     fi
     echo "$desc"
 }
@@ -90,10 +131,22 @@ command -v xvfb-run >/dev/null 2>&1 ||
     lacks xvfb-run "xvfb-run isn't on the PATH."
 command -v fc-match >/dev/null 2>&1 ||
     lacks fc-match "fc-match, which the font tests need, isn't on the PATH."
-if [ ! -x "$PYTHON" ]; then
+if [ -z "$PYTHON" ]; then
+    # uv found no build. Without uv it couldn't look, and uv is what's
+    # missing.
+    if command -v uv >/dev/null 2>&1; then
+        lacks "python-$option" "uv finds no downloaded Python $option. \
+Download it with: uv python install $option"
+    fi
+elif [ ! -x "$PYTHON" ]; then
     lacks python3 "$PYTHON is absent."
 else
     case $python_version in
+        3.*t)
+            lacks python-with-GIL \
+                "$PYTHON is a free-threaded build, Python $python_version, \
+which trlc's cvc5 dependency has no wheels for."
+            ;;
         3.1[1-4].*)
             "$PYTHON" -I -c 'import tkinter' >/dev/null 2>&1 ||
                 lacks python3-tk "$PYTHON can't import tkinter."
@@ -118,6 +171,18 @@ if [ -n "$missing" ]; then
     echo "For uv, see README.md, \"Before you install\"."
     exit 2
 fi
+
+# With --python, uv is given that interpreter, and an environment of its own
+# for each version, so the developer's .venv stays on the default. The
+# preference is needed too: with the project's only-system, uv would make the
+# environment of one of its own builds again in every step.
+if [ -n "$option" ]; then
+    export UV_PYTHON="$PYTHON"
+    export UV_PROJECT_ENVIRONMENT="build/venv-$python_version"
+    export UV_PYTHON_PREFERENCE=managed
+fi
+# The Python a test checks that it runs on.
+export TRLC_GUI_PYTHON="$PYTHON"
 
 roadmap_check() {
     if [ -z "$pin" ]; then

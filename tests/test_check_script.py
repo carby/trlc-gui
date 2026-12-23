@@ -25,9 +25,13 @@ DISTRIBUTION_PYTHON = "/usr/bin/python3"
 ORDINARY = ("dirname", "grep", "sed", "uname")
 STUBBED = ("uv", "xvfb-run", "roadmap", "npx", "fc-match")
 
-STEERING = ("UV_PYTHON", "UV_NO_CONFIG", "UV_NO_SYNC", "UV_PROJECT",
-            "UV_WORKING_DIR", "UV_NO_DEV", "UV_NO_DEFAULT_GROUPS",
-            "UV_NO_GROUP", "PYTHONHOME", "PYTHONPATH")
+STEERING = ("UV_PYTHON", "UV_PYTHON_PREFERENCE", "UV_PROJECT_ENVIRONMENT",
+            "UV_NO_CONFIG", "UV_NO_SYNC", "UV_PROJECT", "UV_WORKING_DIR",
+            "UV_NO_DEV", "UV_NO_DEFAULT_GROUPS", "UV_NO_GROUP",
+            "PYTHONHOME", "PYTHONPATH")
+# What the stubs log: those, and what the script tells the tests.
+LOGGED = STEERING + ("TRLC_GUI_PYTHON",)
+FIND = "uv python find --system --managed-python "
 
 
 def committed(path):
@@ -41,10 +45,24 @@ def executable(path, text):
     path.chmod(0o755)
 
 
-def run_check(where, version="3.13.5", tkinter=True, without=(), env=()):
-    """Run the script on a stand-in machine. version None leaves it without
-    /usr/bin/python3, and without names tools it lacks. Returns the finished
-    process and the stubs' log, a line per call."""
+def stub_python(path, version, tkinter=True):
+    """An interpreter that answers the two things the script asks of it,
+    only with -I."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    executable(path, f"""[ "$1" = -I ] || exit 9
+case "$3" in
+    "import tkinter") exit {0 if tkinter else 1} ;;
+    *) echo {version} ;;
+esac
+""")
+
+
+def run_check(where, version="3.13.5", tkinter=True, without=(), env=(),
+              args=(), cwd=None, found=None):
+    """Run the script, with args, from cwd on a stand-in machine. version
+    None leaves it without /usr/bin/python3, and without names tools it
+    lacks. found is what uv python find answers, None for no such build.
+    Returns the finished process and the stubs' log, a line per call."""
     log = where / "log"
     log.write_text("")
     for name in ("scripts", "roadmap", "bin"):
@@ -63,20 +81,18 @@ def run_check(where, version="3.13.5", tkinter=True, without=(), env=()):
     for name in STUBBED:
         if name in without:
             continue
-        seen = "".join(f' {var}="${{{var}-unset}}"' for var in STEERING)
+        seen = "".join(f' {var}="${{{var}-unset}}"' for var in LOGGED)
         answer = f'echo "roadmap {pin}"\n' if name == "roadmap" else ""
+        if name == "uv":
+            find = f"echo '{found}'" if found else "exit 2"
+            answer = f'[ "$1 $2" != "python find" ] || {find}\n'
         executable(where / "bin" / name,
                    f"echo {name} \"$@\"{seen} >> '{log}'\n{answer}")
     if version is not None:
-        # Answers the two things the script asks of it, only with -I.
-        executable(python, f"""[ "$1" = -I ] || exit 9
-case "$3" in
-    "import tkinter") exit {0 if tkinter else 1} ;;
-    *) echo {version} ;;
-esac
-""")
+        stub_python(python, version, tkinter)
     done = subprocess.run(
-        ["/bin/sh", str(where / "scripts" / "check")], cwd=where,
+        ["/bin/sh", str(where / "scripts" / "check"), *args],
+        cwd=cwd or where,
         capture_output=True, text=True, timeout=30,
         env={"PATH": str(where / "bin"), **dict(env)})
     return done, log.read_text().splitlines()
@@ -88,10 +104,22 @@ def platform_line(done):
     return line
 
 
+def step_calls(calls):
+    """The stubs' calls made by the steps."""
+    return [call for call in calls
+            if call.startswith(("uv ", "xvfb-run "))
+            and not call.startswith(FIND)]
+
+
 def steps_run(done, calls):
-    """What the script ran beyond asking for the roadmap CLI's version."""
-    return ("==>" in done.stdout
-            or any(call.startswith(("uv ", "xvfb-run ")) for call in calls))
+    """Whether the script ran anything of the steps: asking for the roadmap
+    CLI's version, or uv for a Python, is not."""
+    return "==>" in done.stdout or bool(step_calls(calls))
+
+
+def got(call, var, value):
+    """Whether a logged call had var set to value, "unset" for not at all."""
+    return f" {var}={value} " in f"{call} "
 
 
 @pytest.mark.parametrize("machine, missing, reason", [
@@ -103,8 +131,18 @@ def steps_run(done, calls):
     ({"without": ("uv",)}, "uv", "uv isn't on the PATH"),
     ({"without": ("xvfb-run",)}, "xvfb-run", "xvfb-run isn't on the PATH"),
     ({"without": ("roadmap", "npx")}, "roadmap-", "The roadmap CLI "),
+    ({"args": ("--python", "3.12")}, "python-3.12",
+     "Download it with: uv python install 3.12"),
+    ({"args": ("--python", "3.12"), "without": ("uv",)}, "uv",
+     "uv isn't on the PATH"),
+    ({"args": ("--python", "/nowhere/python3")}, "python3",
+     "/nowhere/python3 is absent"),
+    ({"version": "3.14.0t"}, "python-with-GIL",
+     "is a free-threaded build, Python 3.14.0t"),
 ], ids=["no-python", "python-3.10", "python-3.15", "no-tkinter",
-        "no-fc-match", "no-uv", "no-xvfb-run", "no-roadmap"])
+        "no-fc-match", "no-uv", "no-xvfb-run", "no-roadmap",
+        "version-not-downloaded", "version-without-uv", "path-absent",
+        "free-threaded"])
 def test_a_missing_tool_exits_2_before_any_step(
         tmp_path, machine, missing, reason):
     # lobster-trace: TRLC_GUI_Process.Run_CI_Locally
@@ -135,17 +173,75 @@ def test_the_platform_line_ends_with_the_python_version(tmp_path, version):
     assert done.stderr == ""
 
 
-def test_the_steps_run_without_what_steers_uv_or_python(tmp_path):
+@pytest.mark.parametrize("env", [{}, {var: "1" for var in LOGGED}],
+                         ids=["no-stray", "stray"])
+def test_the_steps_run_without_what_steers_uv_or_python(tmp_path, env):
     # lobster-trace: TRLC_GUI_Process.Run_CI_Locally
     # lobster-trace: TRLC_GUI.Python_With_Tk
-    done, calls = run_check(
-        tmp_path, env={var: "1" for var in STEERING})
+    # Without --python, the steps get nothing that names a Python, and the
+    # tests are told of the distribution's, over any stray value.
+    done, calls = run_check(tmp_path, env=env)
     assert done.returncode == 0, done.stdout + done.stderr
-    uv = [call for call in calls if call.startswith("uv ")]
-    assert uv and steps_run(done, calls)
-    for call in uv:
+    assert any(call.startswith("uv ") for call in calls)
+    assert not any(call.startswith(FIND) for call in calls)
+    for call in step_calls(calls):
         for var in STEERING:
-            assert f" {var}=unset" in call
+            assert got(call, var, "unset"), call
+        assert got(call, "TRLC_GUI_PYTHON", tmp_path / "python3"), call
+
+
+@pytest.mark.parametrize("env", [{}, {var: "1" for var in LOGGED}],
+                         ids=["no-stray", "stray"])
+@pytest.mark.parametrize("named", ["version", "absolute", "relative"])
+def test_the_steps_run_on_the_python_the_option_names(tmp_path, named, env):
+    # lobster-trace: TRLC_GUI_Process.Run_CI_Locally
+    # lobster-trace: TRLC_GUI.Python_Project
+    # Run from another directory, which a relative path is relative to.
+    elsewhere = tmp_path / "elsewhere"
+    python = elsewhere / "other" / "bin" / "python3"
+    stub_python(python, "3.12.7")
+    option = {"version": "3.12", "absolute": str(python),
+              "relative": "other/bin/python3"}[named]
+    done, calls = run_check(
+        tmp_path, args=("--python", option), cwd=elsewhere, env=env,
+        found=python if named == "version" else None)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert done.stderr == ""
+    assert platform_line(done).endswith(f", Python 3.12.7 ({python})")
+
+    finds = [call for call in calls if call.startswith("uv python ")]
+    if named == "version":
+        find, = finds
+        assert find.startswith(f"{FIND}3.12 ")
+        for var in STEERING:
+            assert got(find, var, "unset"), find
+    else:
+        assert not finds
+
+    steps = step_calls(calls)
+    assert any(call.startswith("uv ") for call in steps)
+    assert any(call.startswith("xvfb-run ") for call in steps)
+    given = {"UV_PYTHON": python,
+             "UV_PYTHON_PREFERENCE": "managed",
+             "UV_PROJECT_ENVIRONMENT": "build/venv-3.12.7",
+             "TRLC_GUI_PYTHON": python}
+    for call in steps:
+        for var in LOGGED:
+            assert got(call, var, given.get(var, "unset")), call
+
+
+@pytest.mark.parametrize("args", [
+    ("--pyton", "3.12"), ("3.12",), ("--python",), ("--python", ""),
+    ("--python", "--help"), ("--python=3.12",),
+    ("--python", "3.12", "3.13"),
+], ids=["unknown", "no-option", "no-value", "empty-value", "dash-value",
+        "joined", "extra"])
+def test_a_usage_error_exits_2_and_runs_nothing(tmp_path, args):
+    # lobster-trace: TRLC_GUI_Process.Run_CI_Locally
+    done, calls = run_check(tmp_path, args=args)
+    assert done.returncode == 2
+    assert done.stderr.startswith("usage: scripts/check ")
+    assert done.stdout == "" and calls == []
 
 
 def test_the_script_asks_the_python_uv_uses():

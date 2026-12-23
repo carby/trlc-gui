@@ -8,6 +8,9 @@ distribution's own Python, with its Tkinter and Tcl/Tk; after a `git pull`,
 `uv tool upgrade --reinstall trlc-gui` installs the new code, each time, on
 the same Python; `uv tool uninstall trlc-gui` removes it.
 
+When scripts/check --python names another Python, the install is on that
+one instead (conftest.expected_python).
+
 Unlike test_install.py, the install isn't held to uv.lock: it resolves
 from the package index within pyproject.toml's ranges, as an install
 from PyPI will, so this test needs the network unless uv's cache has the
@@ -33,6 +36,7 @@ import zipfile
 from pathlib import Path
 
 import pytest
+from conftest import expected_python
 from packaging.requirements import Requirement
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -54,10 +58,10 @@ STEERING = (
     "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT",
 )
 
-DISTRIBUTION_PYTHON = "/usr/bin/python3"
+PYTHON = expected_python()
 
-# The README's commands.
-INSTALL = ["tool", "install", "--python", DISTRIBUTION_PYTHON]
+# The README's commands, where PYTHON is the distribution's, as by default.
+INSTALL = ["tool", "install", "--python", PYTHON]
 UPGRADE = ["tool", "upgrade", "--reinstall"]
 
 # Run with -I, so nothing in the environment or the current directory can
@@ -70,10 +74,11 @@ PROBE = ("import importlib.metadata as m, json, sys, tkinter, trlc_gui\n"
          " 'trlc': m.version('trlc'),"
          " 'pulled': getattr(trlc_gui, 'PULLED', 0)}))\n")
 
-# The same two facts from the distribution's Python itself.
-ASK = ("import json, sys\n"
+# The same three facts from that Python itself.
+ASK = ("import json, sys, tkinter\n"
        "print(json.dumps({'version': sys.version_info[:2],"
-       " 'base': sys.base_prefix}))\n")
+       " 'base': sys.base_prefix,"
+       " 'tcl': tkinter.Tcl().eval('info library')}))\n")
 
 QUICK, SLOW = 60, 600  # seconds: git and probes; builds and installs
 
@@ -134,12 +139,9 @@ def flow(tmp_path_factory):
 
     uv_step(*INSTALL, str(clone))
     seen["installed"] = probe()
-    seen["distribution"] = json.loads(
-        step(DISTRIBUTION_PYTHON, "-I", "-c", ASK).stdout)
+    seen["expected"] = json.loads(step(PYTHON, "-I", "-c", ASK).stdout)
     seen["receipt"] = tomllib.loads(
         (where / "tools" / "trlc-gui" / "uv-receipt.toml").read_text())
-    seen["python_dir"] = Path(
-        uv_step("python", "dir", timeout=QUICK).stdout.strip()).resolve()
     seen["help"] = subprocess.run(
         ["trlc-gui", "--help"], cwd=where, capture_output=True, text=True,
         env={"PATH": os.pathsep.join([str(where / "bin"), "/usr/bin",
@@ -166,14 +168,13 @@ def flow(tmp_path_factory):
     return seen
 
 
-def on_the_distributions_python(installed, flow):
-    """The tool runs on the distribution's Python, and its Tcl/Tk is not
-    one that came with a Python of uv's."""
-    distribution = flow["distribution"]
-    assert installed["version"] == distribution["version"]
-    assert installed["base"] == distribution["base"]
-    assert not Path(installed["tcl"]).resolve().is_relative_to(
-        flow["python_dir"])
+def on_the_expected_python(installed, flow):
+    """The tool runs on the Python it was installed with, and on that
+    Python's Tcl/Tk: by default the distribution's."""
+    expected = flow["expected"]
+    assert installed["version"] == expected["version"]
+    assert installed["base"] == expected["base"]
+    assert installed["tcl"] == expected["tcl"]
 
 
 def test_the_clone_is_of_the_commit_under_test(flow):
@@ -219,7 +220,7 @@ def test_the_install_uses_the_distributions_python_and_its_tk(flow):
     # lobster-trace: TRLC_GUI_Process.Local_Build_And_Install
     # lobster-trace: TRLC_GUI.Python_With_Tk
     installed = flow["installed"]
-    on_the_distributions_python(installed, flow)
+    on_the_expected_python(installed, flow)
     assert installed["tk"] >= 8.6
 
 
@@ -249,11 +250,11 @@ def test_the_installed_command_runs_by_name(flow):
 def test_uv_tool_upgrade_reinstall_installs_each_pulled_change(flow):
     # lobster-trace: TRLC_GUI_Process.Local_Build_And_Install
     # lobster-trace: TRLC_GUI_Process.Getting_Started_Guide
-    # The README's update command, on the distribution's Python still.
+    # The README's update command, on the same Python still.
     assert flow["installed"]["pulled"] == 0
     assert [upgraded["pulled"] for upgraded in flow["upgraded"]] == [1, 2]
     for upgraded in flow["upgraded"]:
-        on_the_distributions_python(upgraded, flow)
+        on_the_expected_python(upgraded, flow)
 
 
 def test_uv_tool_uninstall_removes_the_command(flow):

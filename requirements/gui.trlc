@@ -308,7 +308,7 @@ section "Constraints" {
     description = "The application shall be a Python project that runs on CPython 3.11 to 3.14, with its dependencies managed with uv."
     kind        = Kind.Constraint
     priority    = Priority.Must
-    rationale   = "Python_With_Tk runs trlc-gui on the Linux distribution's own Python, whose version follows the distribution: 3.11 on Debian 12, 3.12 on Ubuntu 24.04, 3.13 on Debian 13. This requirement named 3.11 alone while trlc-gui ran on a Python that uv downloads. 3.14 is the newest version trlc 4.0.0 installs on; Supports_Python_3_15 covers the next. Free-threaded builds are left out: trlc's cvc5 dependency has no wheels for them. The checks run on one version, the Python of the machine they run on, until a hosted CI can run them on each."
+    rationale   = "Python_With_Tk runs trlc-gui on the Linux distribution's own Python, whose version follows the distribution: 3.11 on Debian 12, 3.12 on Ubuntu 24.04, 3.13 on Debian 13. This requirement named 3.11 alone while trlc-gui ran on a Python that uv downloads. 3.14 is the newest version trlc 4.0.0 installs on; Supports_Python_3_15 covers the next. Free-threaded builds are left out: trlc's cvc5 dependency has no wheels for them. The checks run on one version at a time: by default the Python of the machine they run on, or another that the developer names, until a hosted CI can run them on each."
   }
 
   Requirement Minimal_Dependencies {

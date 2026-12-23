@@ -257,6 +257,9 @@ To work on trlc-gui, in a fresh clone:
    missing, which it names. A fresh clone of master passes, so a failure
    there is worth reporting.
 
+   `scripts/check --python 3.12` runs them on another Python: a version that
+   `uv python install` has downloaded, or the path of an interpreter.
+
 5. **Work on a branch, and merge it** from a checkout of master that has
    no uncommitted changes:
 

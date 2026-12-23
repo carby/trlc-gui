@@ -12,6 +12,8 @@ import sys
 import tomllib
 from pathlib import Path
 
+from conftest import expected_python
+
 ROOT = Path(__file__).resolve().parent.parent
 DISTRIBUTION_PYTHON = "/usr/bin/python3"
 
@@ -42,17 +44,19 @@ def test_uv_makes_the_environment_on_the_distributions_python():
     assert pyproject()["tool"]["uv"]["python-preference"] == "only-system"
 
 
-def test_tests_run_on_the_distributions_python():
+def test_tests_run_on_the_expected_python():
     # lobster-trace: TRLC_GUI.Python_With_Tk
+    # lobster-trace: TRLC_GUI.Python_Project
     # The settings above only matter if uv applies them: the interpreter
     # running the tests (uv run, as the CI run does) must be a virtual
-    # environment of the distribution's Python, or that Python itself.
+    # environment of the distribution's Python, or that Python itself. With
+    # scripts/check --python, the same holds of the Python it names.
     ask = "import json, sys; print(json.dumps([sys.base_prefix, sys.version]))"
     prefix, version = json.loads(subprocess.run(
-        [DISTRIBUTION_PYTHON, "-I", "-c", ask],
+        [expected_python(), "-I", "-c", ask],
         check=True, capture_output=True, text=True,
     ).stdout)
-    # The prefix is what tells the distribution's Python from another
-    # build of the same version.
+    # The prefix is what tells that Python from another build of the same
+    # version.
     assert sys.base_prefix == prefix
     assert sys.version == version
