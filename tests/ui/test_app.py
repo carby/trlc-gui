@@ -2335,6 +2335,8 @@ ZOOM_KEYS = [
     ({"keycode": 90, "state": CONTROL | NUM_LOCK}, "KP_0", 1),
     ({"keycode": 90, "state": CONTROL}, "KP_Insert", 1),
 ]
+# Tk 9 names these keys by their characters, where Tk 8.6 has words.
+TK9_KEYSYMS = {"plus": "+", "equal": "=", "minus": "-"}
 
 
 @pytest.mark.parametrize("area", AREAS)
@@ -2353,7 +2355,9 @@ def test_every_zoom_key_zooms_wherever_the_focus_is(app, project, area):
         arrived.clear()
         widget.event_generate("<KeyPress>", **event)
         settle(app.root)
-        assert arrived == [(keysym, event["state"])]
+        assert arrived in (
+            [(keysym, event["state"])],
+            [(TK9_KEYSYMS.get(keysym, keysym), event["state"])])
         assert app.text_size.factor == factor, keysym
         assert app.search.text() == "level", keysym
         assert app.root.focus_get() is widget
