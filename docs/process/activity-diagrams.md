@@ -272,7 +272,7 @@ own working tree.
 ```mermaid
 flowchart TD
     start((" ")):::initial --> plat("unset what steers uv or Python<br/>elsewhere; print the platform: kernel,<br/>distribution, WSL or not,<br/>and the Python version")
-    plat --> env{"does this machine have uv, xvfb-run,<br/>fc-match, the pinned roadmap CLI, and a<br/>/usr/bin/python3 of 3.11 to 3.14<br/>with Tkinter?"}
+    plat --> env{"does this machine have uv, xvfb-run,<br/>fc-match, the pinned roadmap CLI, and the<br/>Python to test, of 3.11 to 3.14,<br/>with Tkinter?"}
     env -->|"[no]"| exit2("exit 2: nothing checked")
     exit2 --> d2(((" "))):::final
     env -->|"[yes]"| s1("trlc on requirements/")
@@ -304,14 +304,30 @@ flowchart TD
   `/usr/bin/python3` without Tkinter counts as a missing tool,
   python3-tk, and so does one of a version `Python_Project` leaves out.
 - **The tests run on the machine's own Python** (`Python_With_Tk`), the one
-  `.python-version` names. Its version follows the distribution, so the
-  platform line gives it, and the note in diagram 1 shows which version
+  `.python-version` names, unless the option below names another. Its
+  version follows the distribution, so the platform line gives it, and the note in diagram 1 shows which version
   each commit was tested on. scripts/check first unsets what would steer
   uv or Python elsewhere: `UV_PYTHON`, `UV_NO_CONFIG`, `UV_NO_SYNC`,
   `UV_PROJECT`, `UV_WORKING_DIR`, `UV_NO_DEV`, `UV_NO_DEFAULT_GROUPS`,
   `UV_NO_GROUP`, `PYTHONHOME` and `PYTHONPATH`. With one of them the tests
   could run on another Python or other code than the note says, or fail and
   blame the commit.
+- **`scripts/check --python <python>` runs the checks on another Python**
+  (`Python_Project`). A path names an interpreter, such as a hosted
+  runner's; a version, such as `3.12`, names a build of uv's own that is
+  already downloaded, as `uv python find --managed-python` gives it.
+  - It is an option, not an environment variable, so nothing left in a
+    shell can change it. The hooks never give it: the merge gate always
+    tests on the default.
+  - The script exports the interpreter's path as `TRLC_GUI_PYTHON`, the
+    default's too, and a test fails if it runs on another. A test run by
+    hand, without the script, holds the run to `.python-version`.
+  - It passes the path to uv as `UV_PYTHON`, and keeps the environment in
+    `build/`, one per version, so the developer's `.venv` stays on the
+    default.
+  - The interpreter must meet the same demands as the default, or the
+    script exits 2. A Tk without Xft isn't one of them: the font tests
+    fail on it, as on uv's builds from before 0.14.0.
 - **No test is skipped for lack of a display, and none shares the
   developer's.** pytest always runs under `xvfb-run`, so the UI and system
   tests run too and the suite is the full one (`Test_Every_Master_Commit`).
@@ -606,6 +622,7 @@ flowchart TD
 | Install from the clone, or from a wheel built first? | From the clone: one command, and `uv tool install` builds the wheel with the same backend. `uv build` is its own branch, for packaging. | `Local_Build_And_Install`, diagram 3 |
 | Which Python does the install command name? | The distribution's, `/usr/bin/python3`, since 2026-12-22: its Tk has Xft, and of uv's builds only the newest. Before, 3.11 with `--managed-python`. The aim is uv's own again (roadmap item `uv-python-by-default`). | `Local_Build_And_Install`, `Python_With_Tk`, diagram 3 |
 | Which Python do the checks run on? | The same `/usr/bin/python3`, whatever its version, until a hosted CI can run them on each. `.python-version` holds the path, so a clone's environment follows it with no option. | `Python_Project`, `Python_With_Tk`, diagram 2 |
+| Name another Python to test with an option, or an environment variable? | An option, `--python`. A variable left set in a shell would put the merge gate's run on another Python than the gate promises, which is why the script unsets `UV_PYTHON`. | Diagram 2 |
 | An install error the README doesn't list? | Reported, with uv's output, rather than guessed at. Each one found becomes a known problem in the README. | `Getting_Started_Guide`, diagram 3 |
 | Install with the dependencies in `uv.lock`, or from the index? | From the index, within `pyproject.toml`'s ranges, as an install from PyPI will; the lock holds the project's own environment. Found in the DevOps review: the diagram first claimed the user ran what the tests ran. | `Local_Build_And_Install`, diagram 3 |
 | How does a user get newer code into an installed trlc-gui? | `git pull --ff-only`, then `uv tool upgrade --reinstall trlc-gui`. A plain `git pull` is refused in a clone with the merge gate on (diagram 5). Running the install again keeps the old code with uv 0.11 while the version stays 0.1.0, found in the DevOps review; plain `uv tool upgrade` picks up only the first pull, found while writing the README. | `Local_Build_And_Install`, diagram 3 |

@@ -87,7 +87,8 @@ flowchart TB
   would let uv take one of its own builds, whose Tk has Xft only in the
   newest, or a self-built one from the PATH. `python-preference = "only-system"` only
   keeps uv's own builds out should the path go; `UV_PYTHON` overrides
-  both, so scripts/check unsets it.
+  both, so scripts/check unsets it. Its own option, `--python`, is the one
+  way to run the checks on another Python.
 - **Tests aren't shipped.** `tests/` sits next to `src/`, outside the
   wheel. The model tests run without a display. The UI tests need one:
   run by hand without a display they are skipped, but the CI run gives
