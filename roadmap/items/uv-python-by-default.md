@@ -1,12 +1,12 @@
 +++
 id = "uv-python-by-default"
 title = "Install on uv's own Python by default, with no system package"
-bucket = "later"
-rank = 5
+bucket = "now"
+rank = 1
 filed = 2026-12-22
 gate = "scripts/check runs on a Python given to it, 3.11 to 3.14, and fails if the tests ran on another; README.md's normal install needs uv and no sudo, and gives smooth text in fresh containers of every distribution it covers; Python_With_Tk, Python_Project, Local_Build_And_Install and Getting_Started_Guide say so; the wheel still installs with pip into a virtual environment"
-blocked_on = "how old a uv, and how old a downloaded Python, trlc-gui must cope with: only the newest builds smooth text, and the version number doesn't tell which"
 depends_on = ["smooth-fonts"]
+updated = 2026-12-23
 
 [refs]
 files = ["requirements/gui.trlc", "requirements/process.trlc"]
@@ -21,13 +21,16 @@ Why: implementation details like the Tk package are trlc-gui's concern, not the 
 - uv 0.13.7's builds don't: 3.12.16, 3.13.15 and 3.14.10 have Tk 9.0.4 without Xft. **3.12.16 exists both ways**, so a Python version can't tell a good build from a bad one, and uv keeps a build it already has.
 - Without any font or fontconfig configuration on the machine (Debian 13 with only Xvfb), Tk with Xft crashes at start: `failed to allocate font due to internal system font engine problem`. A desktop has both; a bare WSL distribution may not.
 
-**To decide and find out:**
-- The lowest uv version, and what a user with an older uv or an older downloaded Python does: `uv python install --reinstall`, or something trlc-gui's own message can say. `Unsmoothed_Text_Hint` already detects the case.
+**Decided on 2026-12-23** (decisions.md):
+- The lowest uv is 0.14.0. With an older downloaded Python, trlc-gui works with unsmoothed text and prints today's `Unsmoothed_Text_Hint`. Nothing more is done for that case.
+- The Python versions are python.org's supported ones; today 3.11 to 3.14, and 3.15 once trlc installs on it.
+
+**To find out in the design:**
 - The command: it must name a version, such as `--managed-python --python 3.13`, since uv's default can be free-threaded (`installable-with-default-python`).
 - Which Python the merge gate runs on by default, once the version to test is a setting (below).
 - Fonts under WSL without a desktop, and a message for the crash above.
 
-**First step: no hard-coded Python in the checks.** It doesn't wait for the decisions above, nor for GitHub. `/usr/bin/python3` is written into:
+**First step: no hard-coded Python in the checks.** It needs none of the answers above, nor GitHub. `/usr/bin/python3` is written into:
 - `scripts/check`, which also unsets `UV_PYTHON`: a hosted job for another version would test `/usr/bin/python3` all the same, and show green;
 - `tests/test_project.py`, where a test fails on any other Python;
 - `tests/system/test_local_install.py`, which only ever installs on that one;
