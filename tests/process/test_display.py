@@ -3,7 +3,7 @@ hand, and never skipped in the CI run (test plan, section 2)."""
 
 from pathlib import Path
 
-CONFTEST = Path(__file__).with_name("conftest.py").read_text()
+CONFTEST = Path(__file__).resolve().parents[1].joinpath("conftest.py").read_text()
 
 UI_CASE = """
     import tkinter.ttk as ttk

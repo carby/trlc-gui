@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-HOOKS = Path(__file__).resolve().parent.parent / ".githooks"
+HOOKS = Path(__file__).resolve().parents[2] / ".githooks"
 HELPER = HOOKS / "ci-notes"
 GATE = HOOKS / "ci-gate"
 NOON = "2026-12-24T12:00:00+01:00"

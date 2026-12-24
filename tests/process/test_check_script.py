@@ -23,7 +23,7 @@ from pathlib import Path
 import pytest
 from conftest import expected_python
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 
 # What the script may use besides the stubs.
 ORDINARY = ("dirname", "git", "grep", "mkdir", "mktemp", "mv", "rmdir", "sed",

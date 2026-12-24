@@ -68,6 +68,7 @@ Data flows one way: a directory goes to `ProjectLoader`, which runs trlc and ret
 
 ## Writing tests
 
+- Tests of anything but the application, such as `scripts/`, `.githooks/`, `README.md` and `pyproject.toml`, go in `tests/process/`. The rest of `tests/` tests `src/`.
 - `tests/projects/` holds small TRLC projects. The `project("name")` fixture copies one and fails the test if anything in the copy changes.
 - UI tests use the `tk_root` fixture and a real `BackgroundLoader` around a scripted `ProjectLoader`, plus `FakeWatcher`. Wait with `wait_for_load(app)` rather than sleeping: time-dependent code takes its clock and sleep as parameters.
 - Don't assume font widths in UI tests. If text must fit, set the font size in pixels.

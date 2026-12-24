@@ -16,7 +16,7 @@ What is wrong: the merge gate runs the full test suite on every commit a merge b
 
 Why it matters: a run takes a minute or two for each commit. Of the 265 commits on master that weren't merges on 2026-12-24, 124 changed only `docs`, `lobster`, `requirements`, `roadmap` and `CLAUDE.md`. The checks that do read those, `trlc`, `roadmap check` and `scripts/traceability.py`, took 4 seconds together, so they always run.
 
-Checked on 2026-12-24: all 745 tests passed in a clone without those paths, except that `roadmap/roadmap.toml` was kept, since `tests/test_check_script.py` reads it. `README.md` is read by tests too, so it isn't skippable.
+Checked on 2026-12-24: all 745 tests passed in a clone without those paths, except that `roadmap/roadmap.toml` was kept, since `tests/process/test_check_script.py` reads it. `README.md` is read by tests too, so it isn't skippable.
 
 The design, in `docs/process/activity-diagrams.md`, diagrams 1 and 2, looks for a passed run with the same key, made of git's hashes of the top-level entries. It has to carry over to GitHub Actions, where the repository moves next: the section under diagram 1 says how. What to build there belongs to that move, not to this item.
 
