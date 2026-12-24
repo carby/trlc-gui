@@ -108,7 +108,7 @@ flowchart LR
         install([Install trlc-gui from a clone])
         build([Build the wheel and sdist])
         uvpy([Install on uv's own Python])
-        system([Install on the distribution's Python])
+        own([Install on a Python of the user's own])
         update([Update or uninstall trlc-gui])
         fix([Fix a known installation problem])
         setup([Set up a clone for development])
@@ -123,7 +123,7 @@ flowchart LR
 
     install -. "«include»" .-> build
     install -. "«include»" .-> uvpy
-    system -. "«extend»" .-> install
+    own -. "«extend»" .-> install
     fix -. "«extend»" .-> install
     setup -. "«include»" .-> hooks
     setup -. "«include»" .-> local
@@ -142,9 +142,9 @@ flowchart LR
   text, so the user needs no system package for either (`Python_With_Tk`);
   uv tool install ignores the project's own choice of Python. The README
   gives the command as it is run (`Getting_Started_Guide`).
-- **Install on the distribution's Python** extends it, for a user who
-  prefers `/usr/bin/python3`: with the distribution's Tkinter package, and
-  where its version is in range (`Python_With_Tk`).
+- **Install on a Python of the user's own** extends it, for a user who
+  prefers that, such as `/usr/bin/python3`: of a version in range, and with
+  Tkinter (`Python_With_Tk`).
 - **Build the wheel and sdist** is one `uv build`, the same distributions
   PyPI will later get (`Local_Build_And_Install`).
 - **Update or uninstall trlc-gui**: after `git pull --ff-only`, `uv tool
@@ -154,7 +154,7 @@ flowchart LR
   start after it, goes wrong in a known way: a free-threaded default
   Python that trlc's cvc5 dependency has no wheels for fails the install;
   missing fonts, a `trlc-gui` not on the PATH, no display, or a missing
-  Tkinter package on the distribution's Python fails the first start; an
+  Tkinter on a Python of the user's own fails the first start; an
   older Python of uv's draws jagged text; and a distribution upgrade breaks
   a tool installed on its Python. The README gives what the user sees and
   the command that fixes it (`Getting_Started_Guide`), and trlc-gui itself
@@ -186,7 +186,7 @@ flowchart LR
 | Install trlc-gui from a clone | `Local_Build_And_Install`, `Getting_Started_Guide`, `Command_Line_Launch` |
 | Build the wheel and sdist | `Local_Build_And_Install` |
 | Install on uv's own Python | `Local_Build_And_Install`, `Python_With_Tk` |
-| Install on the distribution's Python | `Local_Build_And_Install`, `Python_With_Tk` |
+| Install on a Python of the user's own | `Local_Build_And_Install`, `Python_With_Tk` |
 | Update or uninstall trlc-gui | `Local_Build_And_Install`, `Getting_Started_Guide` |
 | Fix a known installation problem | `Getting_Started_Guide`, `Missing_Fonts_Hint`, `Missing_Tkinter_Hint` |
 | Set up a clone for development | `Developer_Guide` |
