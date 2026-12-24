@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-HELPER = Path(__file__).resolve().parent.parent / ".githooks" / "ci-upstream"
+HELPER = Path(__file__).resolve().parents[2] / ".githooks" / "ci-upstream"
 TRACKING = "refs/remotes/origin/master"
 
 

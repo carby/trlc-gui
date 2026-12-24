@@ -181,7 +181,7 @@ trlc-gui/
 │   └── process/             diagrams of the build and check process
 ├── roadmap/                 one Markdown file per roadmap item
 ├── lobster/                 LOBSTER configuration for the traceability report
-├── scripts/                 check (the CI run), merge, setup-hooks, traceability.py
+├── scripts/                 check (the CI run), unread-paths, merge, setup-hooks, traceability.py
 ├── .githooks/               the merge gate's git hooks
 ├── src/
 │   └── trlc_gui/
@@ -208,10 +208,13 @@ trlc-gui/
     ├── projects/            test data: one small TRLC project per situation
     ├── model/               discovery, loader and unreadable files
     ├── ui/                  needs a display
+    ├── system/              installs the application as a user does
+    ├── process/             what isn't the application: scripts/, .githooks/,
+    │                        README.md, pyproject.toml and conftest.py
+    ├── test_cli.py
     ├── test_imports.py      the import rules above
     ├── test_dependencies.py
     ├── test_platform.py
-    ├── test_project.py
     └── test_read_only.py
 ```
 

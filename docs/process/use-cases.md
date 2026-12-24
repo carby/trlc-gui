@@ -40,6 +40,7 @@ flowchart LR
         tests([Run the full test suite])
         cov([Measure the code coverage])
         trace([Build the traceability report])
+        takeover([Take over an earlier test result])
         results([Review a commit's results])
     end
 
@@ -57,6 +58,7 @@ flowchart LR
     suite -. "«include»" .-> tests
     suite -. "«include»" .-> cov
     suite -. "«include»" .-> trace
+    takeover -. "«extend»" .-> each
 ```
 
 - **Run the check suite** is the one command. *Run checks locally* and
@@ -75,6 +77,11 @@ flowchart LR
 - **Pass the merge gate** runs *Check one commit* for every commit the merge
   brings onto master, and for the merge result. The merge only completes if
   all of them passed (`Merge_Gate`, `Test_Every_Master_Commit`).
+- **Take over an earlier test result** extends *Check one commit* when the
+  tests already passed on a commit that differs only in paths no test reads,
+  such as `docs`. It replaces *Run the full test suite* and
+  *Measure the code coverage*; the other checks still run
+  (`Skip_Unaffected_Tests`). It never applies to *Run checks locally*.
 - **Review a commit's results** is how the developer sees which commit
   passed or failed, for example before closing a roadmap item on a green
   run. Each result is recorded against its commit as a git note, so
@@ -175,6 +182,7 @@ flowchart LR
 | Update master from the remote | `Update_From_Remote`, `Merge_Gate` |
 | Pass the merge gate | `Merge_Gate`, `Continuous_Integration`, `Test_Every_Master_Commit` |
 | Check one commit | `Test_Every_Master_Commit` |
+| Take over an earlier test result | `Skip_Unaffected_Tests`, `Test_Every_Master_Commit` |
 | Run the check suite | `Continuous_Integration`, `Run_CI_Locally` |
 | Check the requirements | `Continuous_Integration` |
 | Check the roadmap | `Continuous_Integration` |

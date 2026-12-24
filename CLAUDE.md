@@ -17,7 +17,7 @@ uv run --locked python scripts/traceability.py       # requirement-to-test repor
 roadmap check                                        # validate the roadmap
 ```
 
-- `scripts/check` exits 1 if a step failed, and 2 if a tool is missing and nothing was checked. There is no linter.
+- `scripts/check` exits 1 if a step failed, and 2 if a tool is missing and nothing was checked, or if the gate's `--gate` couldn't move files. There is no linter.
 - UI and system tests are silently **skipped** without a display when run by hand; under `TRLC_GUI_CI=1`, which `scripts/check` sets, they fail instead. Use Xvfb even on a desktop, where real clicks and typing steal the focus from test windows.
 - Branch coverage of `trlc_gui` must be at least 98%. `tests/ui/test_responsiveness.py` runs separately, without coverage, since tracing breaks its timing.
 
@@ -29,6 +29,7 @@ The main branch is `master`. Local git hooks, turned on once per clone with `scr
 - Merge with `scripts/merge <branch>`, from a clean checkout of master. It rebases a branch that is behind, then merges with `--no-ff`.
 - Update master from the remote's with `git pull --ff-only`: no run and no merge commit. Merges are refused while master can be updated this way. If the update is refused, see "For developers" in `README.md`.
 - The gate runs master's `scripts/check` on **every commit** the merge brings in, so each commit must pass on its own, not just the last. Results are git notes: `git log --notes=ci`.
+- The gate skips the tests of a commit if they passed before with the same content, for example when only `docs/` changed. `scripts/unread-paths` lists the top-level paths that no test may read; a test that reads one passes by hand and fails in the gate. `CI_FULL=1 scripts/merge <branch>` runs everything.
 
 ## Working on a roadmap item
 
@@ -67,6 +68,7 @@ Data flows one way: a directory goes to `ProjectLoader`, which runs trlc and ret
 
 ## Writing tests
 
+- Tests of anything but the application, such as `scripts/`, `.githooks/`, `README.md` and `pyproject.toml`, go in `tests/process/`. The rest of `tests/` tests `src/`.
 - `tests/projects/` holds small TRLC projects. The `project("name")` fixture copies one and fails the test if anything in the copy changes.
 - UI tests use the `tk_root` fixture and a real `BackgroundLoader` around a scripted `ProjectLoader`, plus `FakeWatcher`. Wait with `wait_for_load(app)` rather than sleeping: time-dependent code takes its clock and sleep as parameters.
 - Don't assume font widths in UI tests. If text must fit, set the font size in pixels.

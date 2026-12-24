@@ -14,8 +14,10 @@ append-only. See [`README.md`](README.md).
 
 - **Minimal release: every Must requirement implemented and tested** — 2026-12-16: 26 shipped, 1 declined
 
-### 2026-12 (61)
+### 2026-12 (63)
 
+- **shipped** [A check that is killed is recorded as a failure of the commit](archive/ci-gate-killed-check.md) — closed 2026-12-24 as `branch skip-unaffected-tests`
+- **shipped** [Skip the tests in the merge gate when a commit can't affect them](archive/skip-unaffected-tests.md) — closed 2026-12-24 as `branch skip-unaffected-tests`
 - **shipped** [Install on uv's own Python by default, with no system package](archive/uv-python-by-default.md) — closed 2026-12-24 as `branches checks-follow-python-version and uv-python-by-default` — as planned
 - **shipped** [Run the checks on any supported Python version](archive/checks-on-any-python.md) — closed 2026-12-23 as `branch checks-on-any-python` — as planned
 - **shipped** [Increase the space below the details pane's title](archive/details-title-space.md) — closed 2026-12-23 as `branch details-title-space`

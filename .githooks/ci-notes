@@ -1,0 +1,136 @@
+#!/bin/sh
+# Reads the CI notes under refs/notes/ci, for ci-gate. The one place that says
+# which notes count (Test_Every_Master_Commit, Skip_Unaffected_Tests).
+#
+#   ci-notes show COMMIT   print COMMIT's note, if it counts
+#   ci-notes run KEY       print "pass <commit>" or "fail <commit>": the
+#                          newest run of the tests with the tests key KEY
+#
+# It changes nothing. A note counts only for the files it was made for: it has
+# exactly one "result:" line, pass or fail and first, and one "tree:" line,
+# which names the tree of the commit the note is on. A rebase can copy a note
+# onto a changed commit, or join two, when notes.rewriteRef is set.
+#
+# For "run", a note must also tell of a run of its own: one each of the lines
+# "tests key:" (with KEY), "tests:" and "checked:", and no "taken from:" or
+# "tests run on:", which mark a result copied from another commit. The latest
+# "checked:" time decides, and on a tie a failure does.
+#
+# The exit status is:
+#
+#   0  the note or the run is printed.
+#   1  there is none that counts.
+#   2  bad arguments, or a command failed. Nothing is printed.
+#
+# The gate skips tests only on "pass", so a command that fails must never end
+# in one.
+#
+# The ci- prefix keeps scripts/setup-hooks from installing it as a hook.
+# See docs/process/activity-diagrams.md, diagram 1.
+
+# lines PATTERN: how many lines of $note match it.
+lines() {
+    printf '%s\n' "$note" | grep -c "$@"
+}
+
+# read_note COMMIT: set $note to COMMIT's note. Returns 0 if it counts, 1 if
+# there is none that does, and 2 if git failed.
+read_note() {
+    note=$(git notes --ref=ci show "$1" 2>/dev/null)
+    case $? in
+        0) ;;
+        1) return 1 ;; # no note
+        *) return 2 ;;
+    esac
+    tree=$(git rev-parse -q --verify "$1^{tree}") || return 2
+    case $(printf '%s\n' "$note" | head -n 1) in
+        "result: pass" | "result: fail") ;;
+        *) return 1 ;;
+    esac
+    [ "$(lines '^result:')" = 1 ] &&
+        [ "$(lines '^tree:')" = 1 ] &&
+        [ "$(lines -F -x "tree: $tree")" = 1 ] || return 1
+}
+
+# A tree is searched from the current directory down, so start at the top.
+top=$(git rev-parse --show-toplevel) || exit 2
+cd "$top" || exit 2
+
+[ $# -eq 2 ] && [ -n "$2" ] || exit 2
+case $1 in
+    show)
+        commit=$(git rev-parse -q --verify "$2^{commit}") || exit 2
+        read_note "$commit" || exit
+        printf '%s\n' "$note"
+        exit 0
+        ;;
+    run) key=$2 ;;
+    *) exit 2 ;;
+esac
+
+# Before the first note there is no ref to search.
+git rev-parse -q --verify refs/notes/ci >/dev/null
+case $? in
+    0) ;;
+    1) exit 1 ;;
+    *) exit 2 ;;
+esac
+# This only narrows down the notes to read: the whole lines are compared below.
+# A note without a result of the tests, as a skipped commit's, needn't be read.
+found=$(git grep --no-color -l -F --all-match -e "tests key: $key" \
+    -e "tests: " refs/notes/ci --)
+case $? in
+    0) ;;
+    1) exit 1 ;;
+    *) exit 2 ;;
+esac
+
+best=""
+best_time=""
+best_result=""
+set -f
+for path in $found; do
+    # A note is named by its commit's id, which git may split with slashes.
+    commit=$(printf '%s\n' "${path#refs/notes/ci:}" | tr -d /)
+    case $commit in
+        *[!0-9a-f]*) continue ;;
+    esac
+    # A commit that is gone counts for nothing. cat-file tells that apart
+    # from a failure.
+    kind=$(echo "$commit" | git cat-file --batch-check='%(objecttype)') ||
+        exit 2
+    [ "$kind" = commit ] || continue
+    read_note "$commit"
+    case $? in
+        0) ;;
+        1) continue ;;
+        *) exit 2 ;;
+    esac
+    [ "$(lines '^tests key:')" = 1 ] &&
+        [ "$(lines -F -x "tests key: $key")" = 1 ] &&
+        [ "$(lines '^tests:')" = 1 ] &&
+        [ "$(lines '^checked:')" = 1 ] &&
+        [ "$(lines -e '^taken from:' -e '^tests run on:')" = 0 ] || continue
+    result=$(printf '%s\n' "$note" | sed -n 's/^tests: //p')
+    case $result in
+        pass | fail) ;;
+        *) continue ;;
+    esac
+    # Compared as times: as text, another offset from UTC would mislead. Only
+    # the form the gate writes, since date takes all sorts of words.
+    checked=$(printf '%s\n' "$note" | sed -n 's/^checked: //p')
+    case $checked in
+        [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9][+-][0-9][0-9]:[0-9][0-9]) ;;
+        *) continue ;;
+    esac
+    time=$(date -d "$checked" +%s) || exit 2
+    if [ -z "$best" ] || [ "$time" -gt "$best_time" ] ||
+        { [ "$time" -eq "$best_time" ] && [ "$result" = fail ]; }; then
+        best=$commit
+        best_time=$time
+        best_result=$result
+    fi
+done
+[ -n "$best" ] || exit 1
+echo "$best_result $best"
+exit 0
