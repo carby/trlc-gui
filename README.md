@@ -24,6 +24,7 @@ You need:
 - **git**.
 - **uv 0.14.0 or newer**: check with `uv --version`. To install it, see
   [uv's installation guide](https://docs.astral.sh/uv/getting-started/installation/).
+  Update an older one with `uv self update`, or the way you installed it.
 - **Network access**, to the Python package index (PyPI) and to uv's Python
   downloads.
 
@@ -49,15 +50,14 @@ uv tool install --managed-python --python 3.13 .
 ```
 
 The first command is for smooth text: it downloads uv's Python 3.13, about
-30 MB, or replaces an older build of it that uv has. If you skip it, or it fails because your uv
-is older than 0.14.0, the second command still installs trlc-gui, but its
-text may be jagged.
+30 MB, or replaces an older build of it that uv has. Without it, the text may
+be jagged.
 
 To install on **the system's Python** instead, run this in place of the two
 commands above:
 
 ```bash
-uv tool install --no-managed-python --python python3 .
+uv tool install --no-managed-python --python "$(command -v python3)" .
 ```
 
 It must be Python 3.11 to 3.14, not free-threaded, and have Tkinter.
@@ -146,6 +146,7 @@ trlc doesn't support yet: cvc5 is one of its dependencies. Install on uv's
 Python 3.13:
 
 ```bash
+uv python upgrade 3.13
 uv tool install --managed-python --python 3.13 .
 ```
 

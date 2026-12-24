@@ -92,7 +92,7 @@ def main(argv=None):
 def complain(message):
     """Print message to stderr, or nowhere: with no stderr, print would
     write to stdout, and one that can't be written to, as on a full disk,
-    mustn't keep the window from opening."""
+    mustn't replace the exit status with a stack trace."""
     if sys.stderr is None:
         return
     try:
@@ -116,9 +116,9 @@ def missing_tkinter(error):
         "- If that is your Linux distribution's own Python, in /usr,"
         " install the\n"
         "  distribution's Tkinter package: python3-tk on Debian.\n"
-        "- If it is any other Python, install trlc-gui again on the Python"
-        " that\n"
-        f'  "{INSTALL_SECTION}" in trlc-gui\'s README.md names.')
+        "- If it is any other Python, install trlc-gui again on uv's"
+        " Python,\n"
+        f'  as "{INSTALL_SECTION}" in trlc-gui\'s README.md says.')
 
 
 def no_fonts(error):

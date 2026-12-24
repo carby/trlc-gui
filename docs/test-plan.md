@@ -550,7 +550,8 @@ Run before a release, on a real display:
    offered fits beside the desktop's panel, and the directory dialog's
    text follows the size.
 7. Run trlc-gui on a Tk without Xft, such as uv's CPython 3.13.15 from
-   uv 0.13.7 (not 3.13.5, which on some machines aborts at any text label): open a project,
+   uv 0.13.7 (not 3.13.5, which on some machines aborts at any text
+   label): open a project,
    select a record, follow a link and zoom. All of it works, with jagged
    text, and standard error stays empty (`Smooth_Fonts`). No automated test
    does this, since `scripts/check` refuses such a Tk.

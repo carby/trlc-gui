@@ -473,14 +473,15 @@ flowchart TD
   `uv tool install` runs none of trlc-gui's code, so the install itself
   can't check, and trlc-gui doesn't mention it when it starts.
 - **The system's Python is the alternative**: the `python3` on the PATH,
-  with `--no-managed-python --python python3` in place of the two options. It
-  must have Tkinter, be of a version `Python_Project` names and not be
-  free-threaded. `--no-managed-python` is needed: uv takes `python3` as
-  "any version 3", and without the option it picks a build of its own
-  before the one on the PATH. Tried on 2026-12-24 in `python:3.12` with a
-  3.13 of uv's there too: the install, and `uv tool upgrade --reinstall`
-  after it, stayed on the image's 3.12. The rest of the flow is the same.
-  pip in a virtual environment gives the same install; that way waits for PyPI to be worth describing.
+  with `--no-managed-python --python "$(command -v python3)"` in place of
+  the two options. It must have Tkinter, be of a version `Python_Project`
+  names and not be free-threaded. The full path is needed: uv takes a plain
+  `python3` as "any version 3", and may pick a `python3.14` in a directory
+  that comes earlier on the PATH, as it did on Debian 13 on 2026-12-24.
+  `--no-managed-python` says outright that no Python of uv's is wanted.
+  `uv tool upgrade --reinstall` stays on the same path. The rest of the flow
+  is the same. pip in a virtual environment gives the same install; that way
+  waits for PyPI to be worth describing.
 - **The dependencies come from the package index, not from `uv.lock`.**
   `uv tool install` resolves within the ranges in `pyproject.toml`, as an
   install from PyPI will, so the user may get a newer trlc 4.x than the
@@ -711,7 +712,7 @@ flowchart TD
 | What if the gate is interrupted or killed? | Ctrl-C, TERM or a hang-up stop the merge at once, and the worktree and temporary files are removed. A check killed outright can leave a worktree registered; the next gate prunes it. Found in the first architecture review. | Diagram 1 |
 | Where do the results go? | Git notes under `refs/notes/ci`. | Diagram 1 |
 | Install from the clone, or from a wheel built first? | From the clone: one command, and `uv tool install` builds the wheel with the same backend. `uv build` is its own branch, for packaging. | `Local_Build_And_Install`, diagram 3 |
-| Which Python does the install command name? | uv's own 3.13, with `--managed-python --python 3.13`, since 2026-12-24: from uv 0.14.0 on its Tk has Xft, so users need no system package, on any distribution. For two days before, the distribution's `/usr/bin/python3`; now the system's Python is the alternative, with `--no-managed-python --python python3`. Not 3.14, which uv can answer with a free-threaded build. | `Local_Build_And_Install`, `Python_With_Tk`, diagram 3 |
+| Which Python does the install command name? | uv's own 3.13, with `--managed-python --python 3.13`, since 2026-12-24: from uv 0.14.0 on its Tk has Xft, so users need no system package, on any distribution. For two days before, the distribution's `/usr/bin/python3`; now the system's Python is the alternative, with `--no-managed-python` and the full path of `python3`. Not 3.14, which uv can answer with a free-threaded build. | `Local_Build_And_Install`, `Python_With_Tk`, diagram 3 |
 | What if the installed Python's Tk can't smooth text? | trlc-gui runs with jagged text and says nothing. The README has the user bring uv's Python up to date before the install, and lists the cure as a known problem. Until 2026-12-24 each start printed a message. | `Smooth_Fonts`, `Getting_Started_Guide`, diagram 3 |
 | Which Python do the checks run on? | The one users get: uv's 3.13, which `.python-version` names, unless `scripts/check --python` names another, such as `/usr/bin/python3` for the alternative install. A hosted CI is to run them on each. | `Python_Project`, `Python_With_Tk`, diagram 2 |
 | Where does the default Python to test come from? | From `.python-version`, in the commit under test. The script used to have the path in it too. The gate runs master's script on the branch's commits, so with the default in the script, no branch could change the project's Python and pass. | `Merge_Gate`, `Python_With_Tk`, diagram 2 |

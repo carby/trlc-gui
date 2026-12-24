@@ -513,8 +513,9 @@ def assert_names_this_python_and_what_to_install(message):
     assert ("your Linux distribution's own Python, in /usr, install the"
             " distribution's Tkinter package: python3-tk on Debian."
             in message)
-    assert ("any other Python, install trlc-gui again on the Python that"
-            ' "Install, update and uninstall" in trlc-gui\'s README.md names.'
+    assert ("any other Python, install trlc-gui again on uv's Python,"
+            ' as "Install, update and uninstall" in trlc-gui\'s README.md'
+            ' says.'
             in message)
     assert "/usr/bin/python3" not in message
 

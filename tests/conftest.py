@@ -36,7 +36,7 @@ PROJECTS = Path(__file__).resolve().parent / "projects"
 README_PREPARE = "uv python upgrade 3.13"
 README_INSTALL = "uv tool install --managed-python --python 3.13 ."
 README_INSTALL_SYSTEM = (
-    "uv tool install --no-managed-python --python python3 .")
+    'uv tool install --no-managed-python --python "$(command -v python3)" .')
 README_UPGRADE = "uv tool upgrade --reinstall trlc-gui"
 README_UNINSTALL = "uv tool uninstall trlc-gui"
 
