@@ -27,6 +27,8 @@
 #   - The merge only goes ahead if the merge result and every brought-in
 #     commit passed. ci-note-merge then records the merge commit's note, and
 #     the reference-transaction hook lets master move to it.
+#     Only exit status 1 of the check command is a failure. Any other but 0
+#     says nothing about the commit, and stops the merge without a note.
 #
 # Each check runs scripts/check in a clean worktree of exactly that commit.
 # Run through scripts/run-hook-from-master, as scripts/setup-hooks sets up,
@@ -164,9 +166,9 @@ step_result() {
 }
 
 # check COMMIT: run scripts/check in a clean worktree of exactly COMMIT,
-# showing its output. Sets $result to pass or fail, and $skipped to words for
-# the result line if the tests weren't run, and writes the note for COMMIT to
-# $work/note.
+# showing its output. Sets $result to pass, fail or unchecked, $status to the
+# exit status and $skipped to words for the result line if the tests weren't
+# run, and writes the note for COMMIT to $work/note.
 check() {
     git -C "$top" worktree add --quiet --detach "$work/tree" "$1" || return 1
     if [ -n "$CI_FROM_MASTER" ]; then
@@ -213,21 +215,33 @@ check() {
         failed="no scripts/check"
     fi
     git -C "$top" worktree remove --force "$work/tree"
-    case $(cat "$work/status") in
+    # Status 2 is a machine that can't run the checks, and one above that a
+    # check that was stopped, such as 137 when memory runs out.
+    status=$(cat "$work/status")
+    case $status in
         0) result=pass ;;
-        2) result=unchecked ;; # this machine can't run the checks
-        *) result=fail ;;
+        1) result=fail ;;
+        *) result=unchecked ;;
     esac
     # What the note says of the tests: a result only if the tests and the
     # coverage both ran, or else the commit they were run on, if they were
     # taken over. Later runs are skipped by the first kind of line only.
     tests_line=""
+    checked_at=$(date -Iseconds)
     case "$(step_result tests), $(step_result coverage)" in
         "pass, pass") tests_line="tests: pass" ;;
         "pass, fail" | "fail, pass" | "fail, fail") tests_line="tests: fail" ;;
         "taken over, "*)
             if [ -n "$ran_on" ]; then
                 tests_line="tests run on: $ran_on"
+                # The run found can be this commit's own, from a note made
+                # with an older master's check command. The new note replaces
+                # that one, so it keeps the record of the run.
+                if [ "$ran_on" = "$checked_commit" ]; then
+                    earlier=$("$notes" show "$ran_on") || return 1
+                    tests_line="tests: pass"
+                    checked_at=$(printf '%s\n' "$earlier" | sed -n 's/^checked: //p')
+                fi
                 skipped=", tests not run: taken over from $(git -C "$top" rev-parse --short "$ran_on")"
             fi
             ;;
@@ -241,21 +255,31 @@ check() {
         [ -n "$tests_line" ] && echo "$tests_line"
         sed -n 's/^check: platform: /platform: /p' "$work/log"
         [ -n "$CI_FROM_MASTER" ] && echo "check command: master's, at $master"
-        echo "checked: $(date -Iseconds)"
+        echo "checked: $checked_at"
     } > "$work/note"
 }
 
-# unchecked COMMIT: stop, without a note, if the check couldn't run here. The
-# fault is this machine's, not the commit's, so nothing is recorded and the
-# merge can be tried again once the machine is fixed.
+# unchecked COMMIT: stop, without a note, if the check couldn't run here or
+# was stopped. The fault isn't the commit's, so nothing is recorded, an earlier
+# note stays as it is, and the merge can be tried again.
 unchecked() {
     [ "$result" = unchecked ] || return 0
     cat >&2 <<MSG
-The CI run couldn't check $(git -C "$top" rev-parse --short "$1") on this machine (see above), so
-the merge was stopped and nothing was recorded. Fix the machine, then run
-git commit to run the gate again, or git merge --abort.
+The CI run couldn't check $(git -C "$top" rev-parse --short "$1") (exit status $status, see above):
+this machine lacks something the checks need, or the check was stopped. So
+the merge was stopped and nothing was recorded. Put right what is wrong, then
+run git commit to run the gate again, or git merge --abort.
 MSG
     exit 1
+}
+
+# by_master NOTE: succeed if the text NOTE says that the current master's check
+# command made it.
+by_master() {
+    by=$(printf '%s\n' "$1" |
+        sed -n "s/^check command: master's, at //p" | head -n 1)
+    [ -n "$by" ] &&
+        [ "$(git -C "$top" rev-parse -q --verify "$by^{commit}")" = "$(git -C "$top" rev-parse refs/heads/master)" ]
 }
 
 # current_note COMMIT: succeed, with the note in $note, if COMMIT's CI note
@@ -267,10 +291,7 @@ MSG
 current_note() {
     [ -z "$full" ] || return 1
     note=$("$notes" show "$1") || return 1
-    cn_by=$(printf '%s\n' "$note" |
-        sed -n "s/^check command: master's, at //p" | head -n 1)
-    [ -n "$cn_by" ] &&
-        [ "$(git -C "$top" rev-parse -q --verify "$cn_by^{commit}")" = "$(git -C "$top" rev-parse refs/heads/master)" ]
+    by_master "$note"
 }
 
 failed_commits=""
@@ -299,6 +320,9 @@ These commits failed their CI run:$failed_commits
 so the merge was stopped. A commit can't change, so rewrite the branch
 without them, for example with git rebase -i, and merge again, or run:
 git merge --abort
+If a failure wasn't the commit's fault, such as a test that fails now and
+then, run everything again while the merge is still in progress:
+CI_FULL=1 git commit
 MSG
     exit 1
 fi
@@ -316,9 +340,7 @@ ff_note() {
     [ "$2" = "$(git -C "$top" rev-parse "$1^{tree}")" ] || return 1
     ff_text=$("$notes" show "$1") || return 1
     [ "$(printf '%s\n' "$ff_text" | head -n 1)" = "result: pass" ] || return 1
-    ff_by=$(printf '%s\n' "$ff_text" | sed -n "s/^check command: master's, at //p" | head -n 1)
-    [ -n "$ff_by" ] &&
-        [ "$(git -C "$top" rev-parse -q --verify "$ff_by^{commit}")" = "$(git -C "$top" rev-parse refs/heads/master)" ]
+    by_master "$ff_text"
 }
 
 # Only a merge with one head can have been a fast-forward. The head is
@@ -340,6 +362,7 @@ else
     echo "CI run of the merge result: $result$skipped"
     if [ "$result" != pass ]; then
         echo "The CI run of the merge result failed, so the merge was stopped. Fix the branch and merge again, or run: git merge --abort" >&2
+        echo "If the failure wasn't the commit's fault, run everything again with: CI_FULL=1 git commit" >&2
         exit 1
     fi
 fi

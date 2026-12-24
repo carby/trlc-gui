@@ -31,7 +31,11 @@ if [ "$1" = --tests-key ]; then
 fi
 echo "check: platform: a stand-in"
 status=0
-said() { cat "$1" 2>/dev/null || echo pass; }
+# STUB_BROKEN is a machine whose tests fail, whatever the commit.
+said() {
+    if [ -n "$STUB_BROKEN" ]; then echo fail; return; fi
+    cat "$1" 2>/dev/null || echo pass
+}
 if [ -f key ] && [ "$2 $3" = "--tests-passed-for $(cat key)" ] &&
     [ ! -f no-skip ]; then
     echo "check: tests: taken over"
@@ -48,7 +52,7 @@ if [ -f broken ]; then
     echo "check: requirements: fail"
     status=1
 fi
-[ -f unchecked ] && status=2
+[ -f exit-status ] && status=$(cat exit-status)
 exit $status
 """
 
@@ -584,10 +588,85 @@ def test_tests_that_ran_after_all_are_recorded_as_run(gate):
     assert gate.recorded(made[1]) == ["tests: pass"]
 
 
-def test_a_check_that_cannot_run_still_records_nothing(gate):
+@pytest.mark.parametrize("status", ["2", "130", "137"])
+def test_a_check_that_cannot_run_or_is_killed_records_nothing(gate, status):
     # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
     # lobster-trace: TRLC_GUI_Process.Test_Every_Master_Commit
-    made, = gate.branch({"key": "k1", "unchecked": "yes"})
+    made, = gate.branch({"key": "k1", "exit-status": status})
+    gate.start()
+    done = gate.run()
+    assert done.returncode == 1
+    assert f"(exit status {status}, see above)" in done.stderr
+    assert gate.repo.git("notes", "--ref=ci", "list") == ""
+
+
+def test_a_killed_check_leaves_an_earlier_note_as_it_was(gate):
+    # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
+    made, = gate.branch({"key": "k1", "exit-status": "137"})
+    # From an older master, so the commit is checked again.
+    earlier = run_note(gate.repo, made, tests="fail")
+    gate.repo.annotate(made, *earlier)
     gate.start()
     assert gate.run().returncode == 1
-    assert gate.repo.git("notes", "--ref=ci", "list") == ""
+    assert gate.calls == ["--tests-key", "--gate"]
+    assert gate.repo.note(made) == earlier
+
+
+def test_a_commit_that_finds_its_own_run_keeps_the_record(gate):
+    # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
+    made, = gate.branch({"key": "k1"})
+    # No check command of this master's, so the commit is checked again.
+    gate.repo.annotate(made, *run_note(gate.repo, made))
+    gate.start()
+    done = gate.run()
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert gate.calls == ["--tests-key", "--gate --tests-passed-for k1"]
+    assert gate.recorded(made) == ["tests: pass"]
+    assert f"checked: {NOON}" in gate.repo.note(made)
+
+
+def test_a_failure_that_was_not_the_commits_fault_can_be_run_again(gate):
+    # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
+    # lobster-trace: TRLC_GUI_Process.Merge_Gate
+    made, = gate.branch({"key": "k1"})
+    gate.start()
+    done = gate.run(STUB_BROKEN="1")
+    assert done.returncode == 1
+    assert "CI_FULL=1 git commit" in done.stderr
+    assert gate.repo.note(made)[0] == "result: fail"
+    # As the developer does it, with the merge still in progress.
+    hook = gate.repo.where / ".git" / "hooks" / "prepare-commit-msg"
+    hook.parent.mkdir(exist_ok=True)
+    hook.write_text(f"#!/bin/sh\nexec '{GATE}'\n")
+    hook.chmod(0o755)
+    subprocess.run(
+        ["git", "commit", "--quiet", "--no-edit"], cwd=gate.repo.where,
+        check=True, capture_output=True, timeout=60, env=environment(
+            CI_FULL="1", CI_FROM_MASTER=str(gate.master_files),
+            STUB_LOG=str(gate.log), TMPDIR=str(gate.tmp)))
+    assert gate.repo.note(made)[0] == "result: pass"
+    assert gate.repo.git("rev-parse", "HEAD^2") == made
+
+
+def test_the_merge_result_runs_if_the_heads_note_does_not_count(
+        gate, tmp_path):
+    # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
+    # lobster-trace: TRLC_GUI_Process.Merge_Gate
+    made, = gate.branch({"key": "k1"})
+    master = gate.repo.git("rev-parse", "--short", "master")
+    gate.repo.annotate(
+        made, "result: pass", "tree: " + "0" * 40,
+        f"check command: master's, at {master}")
+    # The gate would replace such a note, so its writing is swallowed here.
+    stubs = tmp_path / "stubs"
+    stubs.mkdir()
+    (stubs / "git").write_text(
+        "#!/bin/sh\n"
+        '[ "$3 $5" = "notes add" ] && exit 0\n'
+        f'exec "{shutil.which("git")}" "$@"\n')
+    (stubs / "git").chmod(0o755)
+    gate.start()
+    done = gate.run(PATH=f"{stubs}{os.pathsep}{os.environ['PATH']}")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "CI run of the merge result" in done.stdout
+    assert "No CI run of the merge result" not in done.stdout
