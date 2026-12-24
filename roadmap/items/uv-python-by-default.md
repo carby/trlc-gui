@@ -6,13 +6,13 @@ rank = 2
 filed = 2026-12-22
 gate = "README.md's normal install needs uv and, on a machine that has git and fonts as a desktop does, no sudo, and gives smooth text in a fresh container; the install on the user's own Python works in the official images python:3.11 to python:3.14; Python_With_Tk, Python_Project, Local_Build_And_Install and Getting_Started_Guide say so; the wheel still installs with pip into a virtual environment"
 depends_on = ["smooth-fonts", "checks-on-any-python"]
-updated = 2026-12-23
+updated = 2026-12-24
 
 [refs]
 files = ["requirements/gui.trlc", "requirements/process.trlc"]
 +++
 
-Make uv's own Python the normal way to install trlc-gui, so that a user runs one command and never hears of python3-tk, Xft or `/usr/bin/python3`. The distribution's Python stays supported, for pip in a virtual environment and for those who prefer it.
+Make uv's own Python the normal way to install trlc-gui, so that a user runs one command and never hears of python3-tk, Xft or `/usr/bin/python3`. A Python of the user's own, such as the distribution's, stays supported, for pip in a virtual environment and for those who prefer it.
 
 Why: implementation details like the Tk package are trlc-gui's concern, not the user's. `smooth-fonts` moved to the distribution's Python because no uv build could smooth text. On 2026-12-22, while that was being tested, the builds uv 0.14.0 downloads turned out to have Xft. It would also cover distributions whose own Python is out of range, such as Ubuntu 22.04 (3.10) and Fedora 45 (3.15); not tried.
 
