@@ -40,9 +40,9 @@ work is done. **Close it in the same branch as the code**, so it moves to
 
 *No open item depends on another or on a milestone, so there is no chart.*
 
-### Now (0)
+### Now (1)
 
-*Empty.*
+1. [Skip the tests in the merge gate when a commit can't affect them](items/skip-unaffected-tests.md) — filed 2026-12-24<br>  **Gate:** tests tagged `# lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests` pass in CI, and a docs-only commit is seen to merge without a test run
 
 ### Next (0)
 

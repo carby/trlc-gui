@@ -9,7 +9,7 @@ import TRLC_GUI
 section "Development process" {
 
   TRLC_GUI.Requirement Continuous_Integration {
-    description = "Every commit that lands on the master branch shall be checked automatically, without the developer starting it, by a CI run that runs the TRLC checks on the requirements, the roadmap check and the automated tests, and the run shall fail if any of them fails."
+    description = "Every commit that lands on the master branch shall be checked automatically, without the developer starting it, by a CI run that runs the TRLC checks on the requirements, the roadmap check and the automated tests, except tests that Skip_Unaffected_Tests lets it skip, and the run shall fail if any of them fails."
     kind        = TRLC_GUI.Kind.Constraint
     priority    = TRLC_GUI.Priority.Must
     rationale   = "A requirement is only done when its test passes on the committed code, not only in someone's working tree. Checking automatically makes that visible, so a roadmap item can be closed on a green run. Where the run happens is left open: for now it is on the developer's own computer, and a hosted service can take it over later."
@@ -26,12 +26,12 @@ section "Development process" {
   }
 
   TRLC_GUI.Requirement Test_Every_Master_Commit {
-    description = "Every commit that lands on the master branch, whether committed directly or merged, shall have the full automated test suite run on that exact commit, and the result shall be recorded against the commit. A merge commit whose tree is the same as that of the one commit it merges, because the commit at the tip of master was an ancestor of that commit, may instead take over the result recorded for that commit. A commit that master gets from the remote's master, as Update_From_Remote allows, need not be run or recorded again in the clone that gets it."
+    description = "Every commit that lands on the master branch, whether committed directly or merged, shall have the full automated test suite run on that exact commit, and the result shall be recorded against the commit. A commit that Skip_Unaffected_Tests describes shall instead take over its parent's test result, and its record shall name the commit whose tests were run. A merge commit whose tree is the same as that of the one commit it merges, because the commit at the tip of master was an ancestor of that commit, may instead take over the result recorded for that commit. A commit that master gets from the remote's master, as Update_From_Remote allows, need not be run or recorded again in the clone that gets it."
     kind        = TRLC_GUI.Kind.Constraint
     priority    = TRLC_GUI.Priority.Must
-    rationale   = "Checking only the newest commit, as hosted CI often does for a push of several commits, lets a broken commit hide behind its fix. Testing every commit keeps every point in master's history working, which git bisect and reverting a single commit rely on. A merge commit with the same tree as a commit already tested holds exactly the code that run tested, so running the suite on it again would only repeat that run."
+    rationale   = "Checking only the newest commit, as hosted CI often does for a push of several commits, lets a broken commit hide behind its fix. Testing every commit keeps every point in master's history working, which git bisect and reverting a single commit rely on. A merge commit with the same tree as a commit already tested holds exactly the code that run tested, so running the suite on it again would only repeat that run. The same goes for a commit that changes nothing the tests read, and naming the commit that was run keeps the record honest about it."
     derived_from = [Continuous_Integration]
-    verified_without_test = "Inspection and demonstration: the git hooks are reviewed, and a merge bringing two commits onto master is seen to give each of them, and the merge commit, a test run recorded in its git note; a merge that could have been a fast-forward, of a commit with a passing run recorded, is seen to give the merge commit that run's result."
+    verified_without_test = "Inspection and demonstration: the git hooks are reviewed, and a merge bringing two commits that change src onto master is seen to give each of them, and the merge commit, a test run recorded in its git note; a merge that could have been a fast-forward, of a commit with a passing run recorded, is seen to give the merge commit that run's result."
   }
 
   TRLC_GUI.Requirement Merge_Gate {
@@ -41,6 +41,14 @@ section "Development process" {
     rationale   = "A check that runs after a commit lands can only report a broken master, not prevent it. Checking before the merge keeps every commit on master working, and refusing direct commits leaves the merge as the only way in for new changes. When the merge could have been a fast-forward, the merged result has exactly the tree of the commit merged, so a run of it would repeat a run that already passed and only make the merge slower. Only a run recorded by the CI run counts, not a run by hand, because only that run is known to have checked a clean tree of exactly that commit."
     derived_from = [Continuous_Integration, Test_Every_Master_Commit]
     verified_without_test = "Inspection and demonstration: the git hooks are reviewed, a direct commit on master is seen to be refused, a merge with one failing commit is seen not to complete, and a merge that could have been a fast-forward, of a commit with a passing CI run recorded, is seen to complete without a new run."
+  }
+
+  TRLC_GUI.Requirement Skip_Unaffected_Tests {
+    description = "The merge gate shall not run the automated tests and the coverage check on a commit that differs from its first parent only in paths that can't affect them, if the parent has a passing result for them, recorded on the same platform and with the same check command: the commit shall take over that result. The paths that can't affect them are CLAUDE.md and the top-level folders docs, lobster, requirements and roadmap, except the file roadmap/roadmap.toml; a change to any other path, a new one included, shall count as affecting them. Every other check shall still run on the commit."
+    kind        = TRLC_GUI.Kind.Constraint
+    priority    = TRLC_GUI.Priority.Should
+    rationale   = "A merge runs the full suite on every commit it brings in, which takes a minute or two for each, and a change to a document can't break a test that reads no document. Of the 265 commits on master that weren't merges on 2026-12-24, 124 changed only the paths named here. Only the tests and the coverage they measure are worth skipping: the other checks take a few seconds together, and they are the ones that read these folders. Whole top-level folders are the simplest rule that gives most of the gain; working out which tests a change in src affects is left out, since a mistake there would let a broken commit through. The list names what is safe to skip, not what must run, so a folder nobody thought of costs time rather than a missed failure. README.md isn't on it, because tests read it, nor is roadmap/roadmap.toml, for the same reason. A check run by hand has no earlier result to rely on, so scripts/check still runs everything."
+    derived_from = [Merge_Gate, Test_Every_Master_Commit]
   }
 
   TRLC_GUI.Requirement Rebase_Before_Merge {
