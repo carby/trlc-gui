@@ -56,16 +56,20 @@ def executable(path, text):
     path.chmod(0o755)
 
 
-def stub_python(path, version, tkinter=True, font_system="xft"):
-    """An interpreter that answers the three things the script asks of it,
-    only with -I. font_system None is a Tk that fails when asked for it."""
+def stub_python(path, version, tkinter=True, font_system="xft",
+                build="('main', 'Aug 10 2026 12:06:59')"):
+    """An interpreter that answers the four things the script asks of it,
+    only with -I. font_system None is a Tk that fails when asked for it, and
+    build None a Python that can't say when it was built."""
     path.parent.mkdir(parents=True, exist_ok=True)
     probe = (f"echo fontsystem={font_system}" if font_system
              else "echo '_tkinter.TclError: no font' >&2; exit 1")
+    built = f'echo "{build}"' if build else "exit 1"
     executable(path, f"""[ "$1" = -I ] || exit 9
 case "$3" in
     "import tkinter") exit {0 if tkinter else 1} ;;
     *fontsystem*) echo 'Fontconfig warning: noise' >&2; {probe} ;;
+    *python_build*) {built} ;;
     *) echo {version} ;;
 esac
 """)
@@ -86,7 +90,7 @@ def git_environment(ceiling):
 def run_check(where, version="3.13.5", tkinter=True, font_system="xft",
               pinned=OWN, without=(), env=(), args=(), cwd=None, found=None,
               refused=None, checkout=None, uv_version=UV_VERSION,
-              in_steps=()):
+              in_steps=(), **python_says):
     """Run the script, with args, from cwd on a stand-in machine.
 
     Its own interpreter is where/python3, which version None leaves out, and
@@ -96,6 +100,7 @@ def run_check(where, version="3.13.5", tkinter=True, font_system="xft",
     checkout is a repository that holds the script and what goes with it,
     to run instead of files written to where. in_steps pairs the start of a
     uv command line with shell commands for the stub to run then.
+    python_says goes to stub_python().
     Returns the finished process and the stubs' log, a line per call."""
     where.mkdir(exist_ok=True)
     log = where / "log"
@@ -144,14 +149,15 @@ def run_check(where, version="3.13.5", tkinter=True, font_system="xft",
             answer = '[ "$1" != -a ] || shift\nexec "$@"\n'
         executable(where / "bin" / name, note + answer)
     if version is not None:
-        stub_python(python, version, tkinter, font_system)
+        stub_python(python, version, tkinter, font_system, **python_says)
     else:
         python.unlink(missing_ok=True)
 
     def interruptible():
         # A shell can't trap a signal that was ignored when it started, as
         # they are in a background job.
-        for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP,
+                       signal.SIGQUIT, signal.SIGPIPE):
             signal.signal(number, signal.SIG_DFL)
 
     isolated = {name: value
@@ -681,6 +687,12 @@ def change(checkout, what):
     elif what == "claude-md-a-folder":
         (where / "CLAUDE.md").unlink()
         checkout.write("CLAUDE.md/a.md", "a\n")
+    elif what == "docs-removed":
+        shutil.rmtree(where / "docs")
+    elif what == "claude-md-removed":
+        (where / "CLAUDE.md").unlink()
+    elif what == "docs-into-requirements":
+        (where / "docs").rename(where / "requirements/docs")
     elif what == "list":
         checkout.write("scripts/unread-paths", "docs/\n")
     else:
@@ -691,7 +703,8 @@ def change(checkout, what):
 @pytest.mark.parametrize("what", [
     "README.md", "roadmap/roadmap.toml", "src/a.py", "tests/test_a.py",
     "new/a", "new-file", ".python-version", "move-from-src-to-docs",
-    "docs-a-symlink", "claude-md-a-folder", "list",
+    "docs-a-symlink", "claude-md-a-folder", "list", "docs-removed",
+    "claude-md-removed", "docs-into-requirements",
 ])
 def test_the_key_changes_for_what_can_affect_the_tests(checkout, what):
     # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
@@ -704,10 +717,18 @@ def test_the_key_changes_for_what_can_affect_the_tests(checkout, what):
     {"version": "3.13.6"},
     {"uv_version": "uv 0.14.1 (x86_64-unknown-linux-gnu)"},
     {"uv_version": "uv 0.14.0 (aarch64-unknown-linux-gnu)"},
-], ids=["python", "uv", "processor"])
+    {"build": "('main', 'Sep  1 2026 08:00:00')"},
+], ids=["python", "uv", "processor", "python-rebuilt"])
 def test_the_key_changes_with_the_platform(checkout, machine):
     # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
     assert checkout.key() != checkout.key(**machine)
+
+
+def test_when_the_python_was_built_is_not_in_the_platform_line(tmp_path):
+    # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
+    done, _ = run_check(tmp_path, build="built-then")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "built-then" not in done.stdout
 
 
 def test_the_key_is_of_the_python_the_option_names(checkout):
@@ -750,6 +771,8 @@ def break_key(checkout, how):
     elif how == "empty-listing":
         checkout.git("rm", "-r", "--quiet", "--cached", ".")
         checkout.git("commit", "--quiet", "--message", "nothing")
+    elif how == "no-python-build":
+        return {"build": None}
     elif how == "no-roadmap-toml":
         (checkout.where / "roadmap/roadmap.toml").unlink()
     else:
@@ -758,7 +781,8 @@ def break_key(checkout, how):
 
 
 @pytest.mark.parametrize("how", [
-    "no-repository", "empty-listing", "no-roadmap-toml", "no-python"])
+    "no-repository", "empty-listing", "no-roadmap-toml", "no-python",
+    "no-python-build"])
 def test_a_key_that_cant_be_made_exits_2_and_prints_none(checkout, how):
     # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
     machine = break_key(checkout, how)
@@ -937,7 +961,7 @@ def test_a_failing_run_by_hand_names_nothing_moved(checkout):
     assert "moved aside" not in done.stdout
 
 
-@pytest.mark.parametrize("name", ["INT", "TERM", "HUP"])
+@pytest.mark.parametrize("name", ["INT", "TERM", "HUP", "QUIT", "PIPE"])
 def test_an_interrupted_run_puts_the_paths_back(checkout, name):
     # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
     # The stub's parent is the script: xvfb-run's stub execs it.
@@ -974,23 +998,54 @@ def test_a_move_that_fails_exits_2_with_nothing_left_aside(checkout, fails):
     ("docs", "docs/a.md"), ("CLAUDE.md", "CLAUDE.md"),
     ("roadmap/items", "roadmap/items/a.md"),
 ])
-def test_putting_back_never_overwrites_and_exits_2(checkout, path, kept):
+def test_a_test_that_writes_where_a_path_was_fails_the_commit(
+        checkout, path, kept):
     # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
-    # A test writes where a moved path was.
+    # A test writes where a moved path was: nothing is moved onto it.
     before = checkout.files()
     made = f"{path}/new" if path != "CLAUDE.md" else path
-    done, _ = checkout.run("--gate", in_steps=[(
+    done, calls = checkout.run("--gate", in_steps=[(
         PYTEST, f"mkdir -p \"$(dirname '{made}')\"; echo new > '{made}'")])
-    assert done.returncode == 2, done.stdout + done.stderr
-    assert "nothing was moved onto it" in done.stderr
+    assert done.returncode == 1, done.stdout + done.stderr
+    lines = done.stdout.splitlines()
+    assert f"check: a test made {path}, where" in done.stdout
+    assert "the commit has to change" in done.stdout
+    # Both results, so that the CI note records the failed tests.
+    assert "check: tests: fail" in lines
+    assert "check: coverage: pass" in lines
+    assert lines[-1] == "check: FAILED: tests"
+    assert not any(call.startswith(f"uv {TRACEABILITY}") for call in calls)
     assert (checkout.where / made).read_text() == "new\n"
     aside, = (checkout.where / "build").iterdir()
-    assert str(aside) in done.stderr
+    assert f"is left in {aside}" in done.stdout
     assert (aside / kept).read_text() == before[kept]
     # Everything else is back.
     for name, text in before.items():
         if name != kept and not name.startswith(f"{path}/"):
             assert (checkout.where / name).read_text() == text, name
+
+
+def test_an_interrupted_run_that_cant_put_back_exits_2(checkout):
+    # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
+    # Not the signal's 130, which the gate would record as a failure.
+    done, _ = checkout.run(
+        "--gate", in_steps=[(PYTEST, "mkdir docs\nkill -TERM $PPID")])
+    assert done.returncode == 2, done.stdout + done.stderr
+    aside, = (checkout.where / "build").iterdir()
+    assert (aside / "docs/a.md").is_file()
+
+
+def test_a_path_that_cant_be_put_back_for_another_reason_exits_2(checkout):
+    # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
+    # The folder it was in is gone.
+    done, calls = checkout.run(
+        "--gate", in_steps=[(PYTEST, "mv roadmap elsewhere")])
+    assert done.returncode == 2, done.stdout + done.stderr
+    assert "a test made" not in done.stdout
+    assert "check: tests: " not in done.stdout
+    aside, = (checkout.where / "build").iterdir()
+    assert (aside / "roadmap/README.md").is_file()
+    assert (checkout.where / "docs/a.md").is_file()
 
 
 @pytest.mark.parametrize("without", [(), ("uv",)], ids=["uv", "no-uv"])

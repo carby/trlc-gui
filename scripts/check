@@ -16,14 +16,20 @@
 # lists may be moved aside while the tests run. With --tests-passed-for, the
 # tests and the coverage are skipped, if <key> is the tests key: they passed
 # for it before. A run by hand gives none of these and runs everything.
+# --gate isn't for a developer's own checkout: it moves their files, and a
+# run that is killed, or a test that writes where one was, leaves some of
+# them under build/.
 #
 # Runs each step, even after one fails, prints each step's result, and
-# exits 1 if any step failed (Continuous_Integration). Exits 2, before any
-# step, if this machine lacks what the steps need: then the commit wasn't
-# checked, and the git hooks record nothing against it. Exits 2 too if, with
-# --gate, a path can't be moved aside or put back. The git hooks in
-# .githooks/ run this same script on the commit being merged into master.
-# See docs/process/activity-diagrams.md, diagram 2.
+# exits 1 if any step failed (Continuous_Integration). With --gate, a test
+# that writes where a listed path was moved from fails the tests step, and no
+# step after the coverage runs. Exits 2 if the commit wasn't judged, and the
+# git hooks then record nothing against it: before any step, if this machine
+# lacks what the steps need, or, with --gate, after some steps have run, if
+# a path can't be moved aside or put back for another reason, or if a run
+# that is stopped can't put one back. The git hooks in .githooks/ run this
+# same script on the commit being merged into master. See
+# docs/process/activity-diagrams.md, diagram 2.
 
 # The arguments first, while a relative path still means the caller's.
 usage() {
@@ -185,9 +191,11 @@ unread() {
 }
 
 # Prints the tests key: a hash of git's own hashes of the top-level files and
-# folders of HEAD, but for those the list names, of roadmap/roadmap.toml,
-# which a test reads, of this script, which in the merge gate is master's,
-# and of the platform line. A listed name that isn't the folder or plain
+# folders of HEAD, but of one the list names only its kind and name, so that
+# removing it still gives another key, of roadmap/roadmap.toml, which a test
+# reads, of this script, which in the merge gate is master's, of the platform
+# line, and of when the Python was built, since a rebuilt one of the same
+# version may behave otherwise. A listed name that isn't the folder or plain
 # file it should be, such as a symlink, stays in. Fails, with the reason on
 # stderr and nothing on stdout, if any part can't be had: a key of less than
 # everything could match a run that says nothing about this commit.
@@ -196,6 +204,11 @@ tests_key() {
         echo "check: no tests key: the Python to test can't be run" >&2
         return 1
     fi
+    python_build=$("$PYTHON" -I -c 'import platform
+print(platform.python_build())' 2>/dev/null) && [ -n "$python_build" ] || {
+        echo "check: no tests key: the Python to test doesn't say its build" >&2
+        return 1
+    }
     entries=$(git ls-tree --full-tree HEAD) || return 1
     if [ -z "$entries" ]; then
         echo "check: no tests key: git lists nothing in HEAD" >&2
@@ -204,17 +217,19 @@ tests_key() {
     kept=$(printf '%s\n' "$entries" |
         while IFS='	' read -r meta entry; do
             case $meta in
-                "040000 tree "*) unread "$entry/" && continue ;;
-                "100644 blob "* | "100755 blob "*)
-                    unread "$entry" && continue
-                    ;;
+                "040000 tree "*) spelled=$entry/ ;;
+                "100644 blob "* | "100755 blob "*) spelled=$entry ;;
+                *) spelled="" ;;
             esac
+            if unread "$spelled"; then
+                meta=${meta% *} # without the hash
+            fi
             printf '%s\t%s\n' "$meta" "$entry"
         done)
     toml_hash=$(git hash-object --no-filters roadmap/roadmap.toml) || return 1
     self_hash=$(git hash-object --no-filters "$self") || return 1
-    printf '%s\nroadmap.toml %s\ncheck %s\nplatform %s\n' \
-        "$kept" "$toml_hash" "$self_hash" "$platform_line" |
+    printf '%s\nroadmap.toml %s\ncheck %s\nplatform %s\npython %s\n' \
+        "$kept" "$toml_hash" "$self_hash" "$platform_line" "$python_build" |
         git hash-object --stdin
 }
 
@@ -421,43 +436,52 @@ move_aside() {
         fi
     done <"$unread_list"
 }
-# move_back FROM TO
+# move_back FROM TO: only a test can have made TO since it was moved.
 move_back() {
     if [ -e "$2" ] || [ -h "$2" ]; then
-        echo "check: $2 exists again, so nothing was moved onto it" >&2
-        return 1
+        echo "check: a test made $2, where a path had been moved aside from.
+No test may write there, so the commit has to change."
+        blocked=yes
+    else
+        mv "$1" "$2" || broken=yes
     fi
-    mv "$1" "$2"
 }
 # Puts back whatever is in the folder, so it is right however far the move
-# got. Fails if anything has to stay there.
+# got. Returns 1 if something stays there because a test made a path where it
+# was, and 2 if it stays for another reason.
 restore() {
     [ -n "$aside" ] || return 0
-    restored=0
+    blocked=""
+    broken=""
     for entry in "$aside"/* "$aside"/.[!.]* "$aside"/..?*; do
         [ -e "$entry" ] || [ -h "$entry" ] || continue
         if [ "$entry" = "$aside/roadmap" ] && [ -d "$entry" ]; then
             for inner in "$entry"/* "$entry"/.[!.]* "$entry"/..?*; do
                 [ -e "$inner" ] || [ -h "$inner" ] || continue
-                move_back "$inner" "roadmap/${inner##*/}" || restored=1
+                move_back "$inner" "roadmap/${inner##*/}"
             done
-            rmdir "$entry" || restored=1
+            # Not empty if something had to stay.
+            rmdir "$entry" 2>/dev/null || true
         else
-            move_back "$entry" "${entry##*/}" || restored=1
+            move_back "$entry" "${entry##*/}"
         fi
     done
-    rmdir "$aside" || restored=1
-    if [ $restored -ne 0 ]; then
-        echo "check: what couldn't be put back is in $PWD/$aside" >&2
+    left=0
+    if ! rmdir "$aside" 2>/dev/null; then
+        echo "check: what couldn't be put back is left in $PWD/$aside"
+        left=2
+        if [ -n "$blocked" ] && [ -z "$broken" ]; then
+            left=1
+        fi
     fi
     aside=""
-    return $restored
+    return $left
 }
-# However the script ends while paths are aside. A second signal, or a
-# closed pipe, mustn't stop the restoring.
+# However the script ends while paths are aside, but for KILL. A second
+# signal, or a closed pipe, mustn't stop the restoring.
 on_exit() {
     status=$?
-    trap '' INT TERM HUP PIPE
+    trap '' INT TERM HUP QUIT PIPE
     restore || status=2
     exit "$status"
 }
@@ -474,11 +498,13 @@ on_exit() {
 # runs always run; either failing fails the step. pytest is given tests/, not
 # the whole checkout, where it would collect a test file in docs/.
 TIMING_TEST=tests/ui/test_responsiveness.py
+# Set if a test made a path where one had been moved aside from.
+unrestored=""
 tests() {
     if [ -n "$gate" ]; then
         trap on_exit EXIT
         # In sh, a trapped signal would otherwise run the trap and carry on.
-        trap 'exit 130' INT TERM HUP
+        trap 'exit 130' INT TERM HUP QUIT PIPE
         if ! move_aside; then
             echo "check: can't move aside what $unread_list lists" >&2
             exit 2
@@ -488,9 +514,17 @@ tests() {
     xvfb-run -a uv run --locked coverage run -m pytest tests \
         --ignore="$TIMING_TEST" || ok=1
     xvfb-run -a uv run --locked pytest "$TIMING_TEST" || ok=1
-    restore || exit 2
+    restore
+    case $? in
+        0) ;;
+        1)
+            unrestored=yes
+            ok=1
+            ;;
+        *) exit 2 ;;
+    esac
     # Such a test passes by hand, where nothing is moved, so say what was.
-    if [ $ok -ne 0 ] && [ -n "$moved" ]; then
+    if [ $ok -ne 0 ] && [ -z "$unrestored" ] && [ -n "$moved" ]; then
         echo "These paths were moved aside while the tests ran, since
 $unread_list says that no test needs them:$moved
 A test that does passes when run by hand, and fails here."
@@ -531,7 +565,11 @@ else
 fi
 # Every requirement traced to a test, or justified, or pending on the
 # roadmap; the report goes to build/lobster/ (Requirements_Traceability).
-step traceability uv run --locked python scripts/traceability.py
+# It reads listed paths, so not where a test's stand in their place. The
+# coverage has run, so the CI note still records that the tests failed.
+if [ -z "$unrestored" ]; then
+    step traceability uv run --locked python scripts/traceability.py
+fi
 
 taken=""
 if [ -n "$skip" ]; then
