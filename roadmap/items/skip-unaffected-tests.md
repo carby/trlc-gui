@@ -4,7 +4,7 @@ title = "Skip the tests in the merge gate when a commit can't affect them"
 bucket = "now"
 rank = 1
 filed = 2026-12-24
-gate = "tests tagged `# lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests` pass in CI, and a docs-only commit is seen to merge without a test run"
+gate = "tests tagged `# lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests` pass in CI, and in a throwaway clone a docs-only commit is seen to merge without a test run"
 
 [refs]
 files = ["requirements/process.trlc", "scripts/check", ".githooks/ci-gate", "docs/test-plan.md", "docs/process/activity-diagrams.md", "docs/process/use-cases.md"]
@@ -18,10 +18,8 @@ Why it matters: a run takes a minute or two for each commit. Of the 265 commits 
 
 Checked on 2026-12-24: all 745 tests passed in a clone without those paths, except that `roadmap/roadmap.toml` was kept, since `tests/test_check_script.py` reads it. `README.md` is read by tests too, so it isn't skippable.
 
-For the design to settle:
-- `ci-gate` trusts a note only if it names the current master as the source of the check command. The first commit of a branch has master's tip as its parent, whose note names an older master, so compare the check command itself, not the commit it came from.
-- How `scripts/check` is told to leave out the tests and coverage, while a run by hand still runs everything.
-- What the note says: which commit's tests were run, also through a chain of skipped commits, and that commit's platform.
-- A parent with no note, as after `git pull --ff-only`, gives nothing to take over, so the tests run.
+The design, in `docs/process/activity-diagrams.md`, diagrams 1 and 2, looks for a passed run with the same key, made of git's hashes of the top-level entries. It has to carry over to GitHub Actions, where the repository moves next: the section under diagram 1 says how. What to build there belongs to that move, not to this item.
+
+The merge that lands this is checked by the old gate, and the first commit after it runs in full, so the demonstration needs a throwaway clone whose master already has the new gate.
 
 Done when the gate does this, the diagrams in `docs/process/` show it, and the verification in the test plan, section 5, has been carried out.
