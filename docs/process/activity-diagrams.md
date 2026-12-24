@@ -111,13 +111,13 @@ flowchart TD
         unaffected -->|"[yes]"| suite2("run the check command in the<br/>worktree, telling it that the tests<br/>passed for that key [diagram 2]")
         suite --> m3{" "}
         suite2 --> m3
-        m3 --> ran{"could it run here?<br/>(not exit 2)"}
+        m3 --> ran{"did it run to its end?<br/>(exit 0 or 1)"}
         ran -->|"[yes]"| note("record the result as a note on the commit:<br/>pass or fail, the failed steps, its tree,<br/>its tests key, the platform,<br/>whose check command, the date, and, if the<br/>tests were skipped, the commit they were run on")
         note --> rm("remove the worktree")
     end
     noted -->|"[no]"| wt
     rm --> m1
-    ran -->|"[no]"| unchecked("refuse without a note: fix the machine,<br/>then git commit runs the gate again")
+    ran -->|"[no]"| unchecked("refuse without a note: the machine lacks<br/>something, or the check was stopped;<br/>git commit runs the gate again")
     unchecked --> exit1c("exit 1")
     exit1c --> end4(((" "))):::final
 
@@ -127,7 +127,7 @@ flowchart TD
     anyfail -->|"[yes]"| fail
     anyfail -->|"[no]"| ff{"could it have been a fast-forward?<br/>(one head, master its ancestor,<br/>the same tree as the head, the head's<br/>note says pass, by master's check command)"}
     ff -->|"[yes]"| take("take over the head's note,<br/>with a taken from: line;<br/>no run of the merge result")
-    ff -->|"[no]"| wt2("check it as <i>Check one commit</i> does;<br/>exit 2 refuses without a note")
+    ff -->|"[no]"| wt2("check it as <i>Check one commit</i> does;<br/>refused without a note if it<br/>didn't run to its end")
     take --> m2{" "}
     wt2 --> m2
     m2 --> all{"the merge result passed?"}
@@ -200,6 +200,8 @@ flowchart TD
   replaced. A commit with a failed note can't be fixed, since commits don't
   change: the branch has to be rewritten without it before the merge can
   pass. If the failure wasn't the commit's fault, `CI_FULL=1` runs it again.
+  Only exit status 1 is a failure: a check that was killed, or that this
+  machine can't run, leaves no note, and any earlier one as it was.
 - **A commit whose tests would only repeat a passed run skips them**
   (`Skip_Unaffected_Tests`). The other checks still run on it. The check
   command gives each commit a *tests key*, a hash of all that its tests
@@ -215,12 +217,14 @@ flowchart TD
   key and such a line, it takes the one with the latest `checked:` date, and
   skips only if that is a pass. So a failure found later, for example by a
   forced run, isn't outweighed by an older pass. The skipped commit's note
-  has `tests run on: <commit>` instead. If no such note is found, or
+  has `tests run on: <commit>` instead. A commit checked again that finds its
+  own run keeps that run's line and time. If no such note is found, or
   something fails, the tests run. If the hooks don't run from master, the
   gate counts nothing as recorded, so they run then too.
 - **`CI_FULL=1 scripts/merge <branch>` runs everything**, whatever the notes
   say, and records it. It works with the `git commit` that retries a merge
-  too, and is also the way to run a commit with a failed note again. It is a
+  too, and is also the way to run a commit with a failed note again: while
+  the merge is still in progress, as `CI_FULL=1 git commit`. It is a
   variable because it can't skip anything. Left set in a shell, though, it
   would run a failing commit again at every retry until it happens to pass,
   so the gate prints that it is on. The gate
@@ -301,7 +305,11 @@ flowchart TD
   - a remote-tracking branch can be moved by hand, and master then
     fast-forwards to it.
 
-  One failure isn't recorded: that of a merge result with a run of its own,
+  A note holds one key. If a commit is checked again on another platform, an
+  earlier failure there, under the old key, is no longer on record, and an
+  older pass with that key counts again. The newest run is told by the clock. If it was ahead when a pass was
+  noted, a failure found after it was put right looks older. And one failure
+  isn't recorded: that of a merge result with a run of its own,
   since the commit it would be noted on is never made. A retry can then find
   an older pass with the same tests key and skip the tests. A merge with
   `scripts/merge` normally takes over the head's note and has no such run.
@@ -389,10 +397,12 @@ flowchart TD
     ls-tree --full-tree HEAD`, without the paths that `scripts/unread-paths`
     lists: the folders `docs`, `lobster`, `requirements` and `roadmap`, and
     the file `CLAUDE.md`. A listed name that isn't the folder or plain file
-    it should be, such as a symlink, stays in;
+    it should be, such as a symlink, stays in. Of a path left out, its name
+    and kind stay, so that removing it gives another key;
   - `roadmap/roadmap.toml`, which a test reads;
   - the check command itself, which in the merge gate is master's;
-  - the platform line.
+  - the platform line, and which build of Python the tests run on, since
+    two builds can have the same version.
 
   A file moved out of `src`, a new folder, another Python, or a change to
   the check command or the list therefore all give another key. An empty
@@ -408,7 +418,9 @@ flowchart TD
   gives `--gate`, which says that the worktree is the gate's own. The script
   then moves the listed paths aside while the tests run, to a folder under
   `build/`, all but `roadmap/roadmap.toml`, and puts them back for the
-  traceability step. If moving them fails, it exits 2. A test that reads one,
+  traceability step. If moving them fails, it exits 2. If a
+  test made something where a listed path was, the commit fails, and what was
+  moved stays under `build/`. A test that reads one,
   checks that it exists or starts a program that does fails in the commit
   that adds it, and so does a list with a path that a test needs. A branch
   that takes `docs` off the list gets keys that include `docs`. Only a read

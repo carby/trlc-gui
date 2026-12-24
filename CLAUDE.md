@@ -17,7 +17,7 @@ uv run --locked python scripts/traceability.py       # requirement-to-test repor
 roadmap check                                        # validate the roadmap
 ```
 
-- `scripts/check` exits 1 if a step failed, and 2 if a tool is missing and nothing was checked. There is no linter.
+- `scripts/check` exits 1 if a step failed, and 2 if a tool is missing and nothing was checked, or if the gate's `--gate` couldn't move files. There is no linter.
 - UI and system tests are silently **skipped** without a display when run by hand; under `TRLC_GUI_CI=1`, which `scripts/check` sets, they fail instead. Use Xvfb even on a desktop, where real clicks and typing steal the focus from test windows.
 - Branch coverage of `trlc_gui` must be at least 98%. `tests/ui/test_responsiveness.py` runs separately, without coverage, since tracing breaks its timing.
 
