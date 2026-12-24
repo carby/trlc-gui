@@ -3,9 +3,9 @@
 #
 #   scripts/check [--python <python>]
 #
-# The tests run on the distribution's Python, or on the one --python names:
-# the path of an interpreter, if it has a / in it, or else a version of
-# which uv has downloaded a build of its own.
+# The tests run on the Python that .python-version names, or on the one
+# --python names instead. Either is the path of an interpreter, if it has a
+# / in it, or else a version of which uv has downloaded a build of its own.
 #
 # Runs each step, even after one fails, prints each step's result, and
 # exits 1 if any step failed (Continuous_Integration). Exits 2, before any
@@ -49,16 +49,41 @@ unset UV_PYTHON UV_PYTHON_PREFERENCE UV_MANAGED_PYTHON UV_NO_MANAGED_PYTHON \
     UV_PROJECT_ENVIRONMENT UV_NO_CONFIG UV_NO_SYNC UV_PROJECT UV_WORKING_DIR \
     UV_NO_DEV UV_NO_DEFAULT_GROUPS UV_NO_GROUP PYTHONHOME PYTHONPATH
 
-# The distribution's Python, as .python-version names it (Python_With_Tk),
-# unless --python names another. For a version, --system keeps uv from
-# answering with the active environment or .venv, whatever they were made
-# on. PYTHON is empty if uv finds no such build.
-PYTHON=/usr/bin/python3
-case $option in
+# A uv that the project's required-version refuses, or one broken in another
+# way, fails every step, and with a path to test nothing else asks it
+# anything before them. So it is asked something harmless here.
+uv_broken=""
+uv_error=""
+if command -v uv >/dev/null 2>&1; then
+    uv_error=$(uv python dir 2>&1 >/dev/null) || uv_broken=yes
+fi
+
+# The Python to test: the one --python names, or else the one
+# .python-version does (Python_With_Tk). The file must hold one line and
+# nothing else, though uv would accept comments and more versions.
+request=$option
+if [ -z "$request" ] && [ -r .python-version ]; then
+    rest=""
+    {
+        IFS= read -r request
+        if IFS= read -r rest || [ -n "$rest" ]; then
+            request=""
+        fi
+    } <.python-version
+    case $request in
+        -* | *[[:space:]]* | *"#"*) request="" ;;
+    esac
+fi
+# For a version, --system keeps uv from answering with the active
+# environment or .venv, whatever they were made on. PYTHON is empty if
+# nothing is named, or uv finds no such build.
+PYTHON=""
+case $request in
     "") ;;
-    */*) PYTHON=$option ;;
+    /*) PYTHON=$request ;;
+    */*) PYTHON=$PWD/$request ;;
     *)
-        PYTHON=$(uv python find --system --managed-python "$option" \
+        PYTHON=$(uv python find --system --managed-python "$request" \
             2>/dev/null) || PYTHON=""
         ;;
 esac
@@ -126,17 +151,63 @@ lacks() {
     why="$why$2
 "
 }
+# Asks Tk which font system it was built with: only xft smooths text. Tk
+# answers only with a display, and one built without the command that asks
+# can't say. Opening a window and measuring its font are left to fail.
+xft_probe='import tkinter, tkinter.font
+root = tkinter.Tk()
+tkinter.font.nametofont("TkDefaultFont").measure("x")
+try:
+    name = root.tk.call("::tk::pkgconfig", "get", "fontsystem")
+except tkinter.TclError:
+    name = "unknown"
+print("fontsystem=" + str(name))'
+check_xft() {
+    answer=$(xvfb-run -a "$PYTHON" -I -c "$xft_probe" 2>&1)
+    font_system=$(printf '%s\n' "$answer" | sed -n 's/^fontsystem=//p')
+    case $font_system in
+        xft) ;;
+        "")
+            lacks working-Tk "Asking $PYTHON's Tk whether it has Xft failed:
+$answer"
+            ;;
+        *)
+            advice=""
+            case $request in
+                */*) ;;
+                *)
+                    advice="
+For one of uv's builds, update uv to 0.14.0 or newer, then replace the
+build with: uv python upgrade ${python_version%.*}"
+                    ;;
+            esac
+            lacks Tk-with-Xft "$PYTHON's Tk isn't built with Xft, which smooth \
+text needs: asked for its font system, it answers $font_system.$advice"
+            ;;
+    esac
+}
+
 command -v uv >/dev/null 2>&1 || lacks uv "uv isn't on the PATH."
 command -v xvfb-run >/dev/null 2>&1 ||
     lacks xvfb-run "xvfb-run isn't on the PATH."
 command -v fc-match >/dev/null 2>&1 ||
     lacks fc-match "fc-match, which the font tests need, isn't on the PATH."
-if [ -z "$PYTHON" ]; then
+if [ -n "$uv_broken" ]; then
+    # Only uv is reported: what it would say of the Python isn't known.
+    lacks uv "uv can't run in this project:
+$uv_error"
+elif [ -z "$request" ]; then
+    lacks .python-version ".python-version must hold one line, a version or \
+the path of an interpreter, with no space, # or leading -."
+elif [ -z "$PYTHON" ]; then
     # uv found no build. Without uv it couldn't look, and uv is what's
     # missing.
     if command -v uv >/dev/null 2>&1; then
-        lacks "python-$option" "uv finds no downloaded Python $option. \
-Download it with: uv python install $option"
+        find_error=$(uv python find --system --managed-python "$request" \
+            2>&1 >/dev/null)
+        lacks "python-$request" "uv finds no downloaded Python $request. \
+Download it with: uv python install $request
+$find_error"
     fi
 elif [ ! -x "$PYTHON" ]; then
     lacks python3 "$PYTHON is absent."
@@ -148,8 +219,11 @@ else
 which trlc's cvc5 dependency has no wheels for."
             ;;
         3.1[1-4].*)
-            "$PYTHON" -I -c 'import tkinter' >/dev/null 2>&1 ||
+            if ! "$PYTHON" -I -c 'import tkinter' >/dev/null 2>&1; then
                 lacks python3-tk "$PYTHON can't import tkinter."
+            elif command -v xvfb-run >/dev/null 2>&1; then
+                check_xft
+            fi
             ;;
         *)
             lacks python-3.11-to-3.14 \
@@ -165,8 +239,13 @@ if [ -n "$missing" ]; then
     echo "check: environment: missing:$missing"
     printf '%s' "$why"
     echo "This machine can't run the checks, so nothing was checked."
+    # The distribution's Python and its Tkinter are packages too.
+    case $PYTHON in
+        /usr/bin/*) packages="python3, python3-tk, fontconfig and xvfb" ;;
+        *) packages="fontconfig and xvfb" ;;
+    esac
     echo "Install what is missing. On Debian and Ubuntu these are the packages"
-    echo "python3, python3-tk, fontconfig and xvfb. For the roadmap CLI:"
+    echo "$packages. For the roadmap CLI:"
     echo "npm install -g simple-agentic-roadmap-skill@$pin, or npx with network."
     echo "For uv, see README.md, \"Before you install\"."
     exit 2

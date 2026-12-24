@@ -307,10 +307,11 @@ flowchart TD
   and the same version with it and without (seen with 3.12.16 and 3.13.18),
   so an old one left on a machine would fail the font tests of any commit.
   - The script asks Tk itself, under `xvfb-run`, since Tk 8.6 only answers
-    with a display. It says that Xft is missing only when Tk names another
-    font system. If the question fails, for lack of a display or of any
-    font, it prints that error instead, and without `xvfb-run` it doesn't
-    ask: advice to replace a good Python would mislead.
+    with a display. Any answer but `xft` counts as no Xft, and so does no
+    answer from a Tk built without the command that asks. If the question
+    fails, for lack of a display or of any font, it prints that error
+    instead, and without `xvfb-run` it doesn't ask: advice to replace a
+    good Python would mislead.
   - A uv that the project's `required-version` refuses, once there is one,
     is a missing tool too. The script finds out with a harmless uv command
     in the project, `uv python dir`, since with a path to test nothing else

@@ -19,7 +19,6 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-DISTRIBUTION_PYTHON = "/usr/bin/python3"
 
 # What the script may use besides the stubs.
 ORDINARY = ("dirname", "grep", "sed", "uname")
@@ -33,6 +32,10 @@ STEERING = ("UV_PYTHON", "UV_PYTHON_PREFERENCE", "UV_MANAGED_PYTHON",
 # What the stubs log: those, and what the script tells the tests.
 LOGGED = STEERING + ("TRLC_GUI_PYTHON",)
 FIND = "uv python find --system --managed-python "
+# The calls of uv and xvfb-run that only look at the machine.
+LOOKS = (FIND, "uv python dir ", "xvfb-run probe ")
+# A .python-version naming the machine's own stand-in interpreter.
+OWN = "{python}\n"
 
 
 def committed(path):
@@ -46,33 +49,39 @@ def executable(path, text):
     path.chmod(0o755)
 
 
-def stub_python(path, version, tkinter=True):
-    """An interpreter that answers the two things the script asks of it,
-    only with -I."""
+def stub_python(path, version, tkinter=True, font_system="xft"):
+    """An interpreter that answers the three things the script asks of it,
+    only with -I. font_system None is a Tk that fails when asked for it."""
     path.parent.mkdir(parents=True, exist_ok=True)
+    probe = (f"echo fontsystem={font_system}" if font_system
+             else "echo '_tkinter.TclError: no font' >&2; exit 1")
     executable(path, f"""[ "$1" = -I ] || exit 9
 case "$3" in
     "import tkinter") exit {0 if tkinter else 1} ;;
+    *fontsystem*) echo 'Fontconfig warning: noise' >&2; {probe} ;;
     *) echo {version} ;;
 esac
 """)
 
 
-def run_check(where, version="3.13.5", tkinter=True, without=(), env=(),
-              args=(), cwd=None, found=None):
-    """Run the script, with args, from cwd on a stand-in machine. version
-    None leaves it without /usr/bin/python3, and without names tools it
-    lacks. found is what uv python find answers, None for no such build.
+def run_check(where, version="3.13.5", tkinter=True, font_system="xft",
+              pinned=OWN, without=(), env=(), args=(), cwd=None, found=None,
+              refused=None):
+    """Run the script, with args, from cwd on a stand-in machine.
+
+    Its own interpreter is where/python3, which version None leaves out, and
+    pinned is its .python-version, None for no such file. without names
+    tools it lacks. found is what uv python find answers, None for no such
+    build, and refused is the error of a uv that can't run in the project.
     Returns the finished process and the stubs' log, a line per call."""
     log = where / "log"
     log.write_text("")
     for name in ("scripts", "roadmap", "bin"):
         (where / name).mkdir()
     python = where / "python3"
-    script = committed("scripts/check")
-    assert DISTRIBUTION_PYTHON in script
-    (where / "scripts" / "check").write_text(
-        script.replace(DISTRIBUTION_PYTHON, str(python)))
+    (where / "scripts" / "check").write_text(committed("scripts/check"))
+    if pinned is not None:
+        (where / ".python-version").write_text(pinned.format(python=python))
     toml = committed("roadmap/roadmap.toml")
     (where / "roadmap" / "roadmap.toml").write_text(toml)
     pin = re.search(r'^version *= *"(.*)"', toml, re.MULTILINE)[1]
@@ -83,14 +92,25 @@ def run_check(where, version="3.13.5", tkinter=True, without=(), env=(),
         if name in without:
             continue
         seen = "".join(f' {var}="${{{var}-unset}}"' for var in LOGGED)
+        note = f"echo {name} \"$@\"{seen} >> '{log}'\n"
         answer = f'echo "roadmap {pin}"\n' if name == "roadmap" else ""
         if name == "uv":
-            find = f"echo '{found}'" if found else "exit 2"
+            find = (f"echo '{found}'" if found else
+                    "{ echo 'error: No interpreter found' >&2; exit 2; }")
             answer = f'[ "$1 $2" != "python find" ] || {find}\n'
-        executable(where / "bin" / name,
-                   f"echo {name} \"$@\"{seen} >> '{log}'\n{answer}")
+            if refused:
+                answer += (f'[ "$1 $2" != "python dir" ] || '
+                           f"{{ echo '{refused}' >&2; exit 2; }}\n")
+        if name == "xvfb-run":
+            # It runs its command. The probe's program is many lines long,
+            # so only its interpreter is noted.
+            note = (f'if [ "$3 $4" = "-I -c" ]; then\n'
+                    f"    echo xvfb-run probe \"$2\" >> '{log}'\n"
+                    f"else\n    {note}fi\n")
+            answer = '[ "$1" != -a ] || shift\nexec "$@"\n'
+        executable(where / "bin" / name, note + answer)
     if version is not None:
-        stub_python(python, version, tkinter)
+        stub_python(python, version, tkinter, font_system)
     done = subprocess.run(
         ["/bin/sh", str(where / "scripts" / "check"), *args],
         cwd=cwd or where,
@@ -109,18 +129,30 @@ def step_calls(calls):
     """The stubs' calls made by the steps."""
     return [call for call in calls
             if call.startswith(("uv ", "xvfb-run "))
-            and not call.startswith(FIND)]
+            and not call.startswith(LOOKS)]
 
 
 def steps_run(done, calls):
     """Whether the script ran anything of the steps: asking for the roadmap
-    CLI's version, or uv for a Python, is not."""
+    CLI's version, or uv and Tk about the Python, is not."""
     return "==>" in done.stdout or bool(step_calls(calls))
 
 
 def got(call, var, value):
     """Whether a logged call had var set to value, "unset" for not at all."""
     return f" {var}={value} " in f"{call} "
+
+
+def only_missing(done, calls):
+    """What a run that checked nothing lists as missing: exactly one thing,
+    before any step."""
+    assert done.returncode == 2, done.stdout + done.stderr
+    listed, = re.findall(r"^check: environment: missing: (.*)$",
+                         done.stdout, re.MULTILINE)
+    assert " " not in listed
+    assert not steps_run(done, calls)
+    assert done.stderr == ""
+    return listed
 
 
 @pytest.mark.parametrize("machine, missing, reason", [
@@ -149,15 +181,20 @@ def test_a_missing_tool_exits_2_before_any_step(
     # lobster-trace: TRLC_GUI_Process.Run_CI_Locally
     # lobster-trace: TRLC_GUI.Python_With_Tk
     done, calls = run_check(tmp_path, **machine)
-    assert done.returncode == 2, done.stdout + done.stderr
     # Nothing else is missing; the roadmap CLI's name ends in its version.
-    listed, = re.findall(r"^check: environment: missing: (.*)$",
-                         done.stdout, re.MULTILINE)
-    assert listed.startswith(missing) and " " not in listed
+    assert only_missing(done, calls).startswith(missing)
     assert reason in done.stdout
+    assert "fontconfig and xvfb. For the roadmap CLI:" in done.stdout
+    # Not the distribution's Python, so not its packages.
+    assert "python3, python3-tk," not in done.stdout
+
+
+def test_the_distributions_python_is_named_with_its_packages(tmp_path):
+    # lobster-trace: TRLC_GUI_Process.Run_CI_Locally
+    done, calls = run_check(
+        tmp_path, args=("--python", "/usr/bin/python3-nowhere"))
+    assert only_missing(done, calls) == "python3"
     assert "python3, python3-tk, fontconfig and xvfb" in done.stdout
-    assert not steps_run(done, calls)
-    assert done.stderr == ""
 
 
 @pytest.mark.parametrize("version", ["3.11.2", "3.14.0", None])
@@ -180,7 +217,7 @@ def test_the_steps_run_without_what_steers_uv_or_python(tmp_path, env):
     # lobster-trace: TRLC_GUI_Process.Run_CI_Locally
     # lobster-trace: TRLC_GUI.Python_With_Tk
     # Without --python, the steps get nothing that names a Python, and the
-    # tests are told of the distribution's, over any stray value.
+    # tests are told of the one .python-version names, over any stray value.
     done, calls = run_check(tmp_path, env=env)
     assert done.returncode == 0, done.stdout + done.stderr
     assert any(call.startswith("uv ") for call in calls)
@@ -210,7 +247,7 @@ def test_the_steps_run_on_the_python_the_option_names(tmp_path, named, env):
     assert done.stderr == ""
     assert platform_line(done).endswith(f", Python 3.12.7 ({python})")
 
-    finds = [call for call in calls if call.startswith("uv python ")]
+    finds = [call for call in calls if call.startswith("uv python find ")]
     if named == "version":
         find, = finds
         assert find.startswith(f"{FIND}3.12 ")
@@ -245,8 +282,139 @@ def test_a_usage_error_exits_2_and_runs_nothing(tmp_path, args):
     assert done.stdout == "" and calls == []
 
 
-def test_the_script_asks_the_python_uv_uses():
+@pytest.mark.parametrize("pinned", ["3.12\n", "3.12"],
+                         ids=["newline", "no-newline"])
+def test_the_default_can_be_a_version(tmp_path, pinned):
+    # lobster-trace: TRLC_GUI_Process.Run_CI_Locally
     # lobster-trace: TRLC_GUI.Python_With_Tk
-    path = re.search(r"^PYTHON=(.*)$", committed("scripts/check"),
-                     re.MULTILINE)[1]
-    assert path == (ROOT / ".python-version").read_text().strip()
+    python = tmp_path / "uvs" / "python3"
+    stub_python(python, "3.12.7")
+    done, calls = run_check(tmp_path, pinned=pinned, found=python)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert done.stderr == ""
+    assert platform_line(done).endswith(", Python 3.12.7")
+    find, = [call for call in calls if call.startswith("uv python find ")]
+    assert find.startswith(f"{FIND}3.12 ")
+    assert f"xvfb-run probe {python}" in calls
+    # uv reads .python-version itself, so the steps aren't given a Python.
+    for call in step_calls(calls):
+        for var in STEERING:
+            assert got(call, var, "unset"), call
+        assert got(call, "TRLC_GUI_PYTHON", python), call
+
+
+def test_the_default_can_be_a_relative_path(tmp_path):
+    # lobster-trace: TRLC_GUI.Python_With_Tk
+    # Relative to the checkout, wherever the script is run from.
+    (tmp_path / "elsewhere").mkdir()
+    done, calls = run_check(tmp_path, pinned="./python3\n",
+                            cwd=tmp_path / "elsewhere")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert platform_line(done).endswith(", Python 3.13.5")
+    assert not any(call.startswith(FIND) for call in calls)
+
+
+@pytest.mark.parametrize("pinned", [
+    None, "", "\n", "3.13\n3.12\n", "3.13\n3.12", "3.13\n\n", "# 3.13\n",
+    "3.13#\n", "3.13 3.12\n", " 3.13\n", "3.13\r\n", "-3.13\n",
+], ids=["absent", "empty", "empty-line", "two-lines", "two-unended",
+        "blank-line", "comment", "hash", "two-words", "indented", "crlf",
+        "dash"])
+def test_a_python_version_file_not_of_one_line_exits_2(tmp_path, pinned):
+    # lobster-trace: TRLC_GUI_Process.Run_CI_Locally
+    # lobster-trace: TRLC_GUI.Python_With_Tk
+    # uv would find a build, if it were asked.
+    python = tmp_path / "uvs" / "python3"
+    stub_python(python, "3.13.5")
+    done, calls = run_check(tmp_path, pinned=pinned, found=python)
+    assert only_missing(done, calls) == ".python-version"
+    assert ".python-version must hold one line" in done.stdout
+
+
+@pytest.mark.parametrize("pinned", [None, "# 3.13\n3.12\n"],
+                         ids=["absent", "not-one-line"])
+def test_the_option_leaves_python_version_unread(tmp_path, pinned):
+    # lobster-trace: TRLC_GUI_Process.Run_CI_Locally
+    done, _ = run_check(tmp_path, pinned=pinned,
+                        args=("--python", str(tmp_path / "python3")))
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert done.stderr == ""
+
+
+@pytest.mark.parametrize("pinned, args", [
+    (OWN, ()), ("3.13\n", ()), (OWN, ("--python", "3.13")),
+    (OWN, ("--python", "/nowhere/python3")),
+], ids=["path", "version", "option-version", "option-path"])
+def test_a_uv_that_cant_run_here_is_all_that_is_reported(
+        tmp_path, pinned, args):
+    # lobster-trace: TRLC_GUI_Process.Run_CI_Locally
+    # The Python has faults of its own, which aren't reported with it.
+    error = "error: Required uv version >=9 does not match"
+    done, calls = run_check(tmp_path, pinned=pinned, args=args,
+                            tkinter=False, refused=error)
+    assert only_missing(done, calls) == "uv"
+    assert error in done.stdout
+
+
+@pytest.mark.parametrize("args", [(), ("--python", "3.13")],
+                         ids=["default", "option"])
+def test_a_version_uv_doesnt_find_is_reported_with_uvs_error(tmp_path, args):
+    # lobster-trace: TRLC_GUI_Process.Run_CI_Locally
+    done, calls = run_check(tmp_path, pinned="3.13\n", args=args)
+    assert only_missing(done, calls) == "python-3.13"
+    assert "Download it with: uv python install 3.13" in done.stdout
+    assert "error: No interpreter found" in done.stdout
+
+
+def test_a_tk_with_xft_passes_whatever_else_it_prints(tmp_path):
+    # lobster-trace: TRLC_GUI_Process.Run_CI_Locally
+    # lobster-trace: TRLC_GUI.Python_With_Tk
+    done, calls = run_check(tmp_path)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert f"xvfb-run probe {tmp_path / 'python3'}" in calls
+    assert done.stderr == ""
+
+
+@pytest.mark.parametrize("font_system", ["x11", "unknown"])
+@pytest.mark.parametrize("named", ["version", "path"])
+def test_a_tk_without_xft_exits_2_before_any_step(
+        tmp_path, named, font_system):
+    # lobster-trace: TRLC_GUI_Process.Run_CI_Locally
+    # lobster-trace: TRLC_GUI.Python_With_Tk
+    python = tmp_path / "uvs" / "python3"
+    stub_python(python, "3.12.7", font_system=font_system)
+    option = {"version": "3.12", "path": str(python)}[named]
+    done, calls = run_check(
+        tmp_path, args=("--python", option),
+        found=python if named == "version" else None)
+    assert only_missing(done, calls) == "Tk-with-Xft"
+    assert f"it answers {font_system}." in done.stdout
+    # A newer build of the same version is advised only for uv's builds.
+    advised = "uv python upgrade 3.12" in done.stdout
+    assert advised == ("0.14.0 or newer" in done.stdout)
+    assert advised == (named == "version")
+
+
+def test_a_default_version_without_xft_is_advised_an_upgrade(tmp_path):
+    # lobster-trace: TRLC_GUI_Process.Run_CI_Locally
+    python = tmp_path / "uvs" / "python3"
+    stub_python(python, "3.13.5", font_system="x11")
+    done, calls = run_check(tmp_path, pinned="3.13\n", found=python)
+    assert only_missing(done, calls) == "Tk-with-Xft"
+    assert "uv python upgrade 3.13" in done.stdout
+
+
+def test_a_tk_that_fails_when_asked_is_shown_its_error(tmp_path):
+    # lobster-trace: TRLC_GUI_Process.Run_CI_Locally
+    # Not as a Tk without Xft, which another Python would cure.
+    done, calls = run_check(tmp_path, font_system=None, pinned=OWN)
+    assert only_missing(done, calls) == "working-Tk"
+    assert "_tkinter.TclError: no font" in done.stdout
+    assert "upgrade" not in done.stdout
+
+
+def test_tk_isnt_asked_without_xvfb_run(tmp_path):
+    # lobster-trace: TRLC_GUI_Process.Run_CI_Locally
+    done, calls = run_check(tmp_path, font_system="x11",
+                            without=("xvfb-run",))
+    assert only_missing(done, calls) == "xvfb-run"
