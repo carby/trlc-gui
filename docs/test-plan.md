@@ -708,7 +708,9 @@ happens in each clone, as a merge gate (`Merge_Gate`):
   sets `branch.master.mergeOptions --no-ff` and points `core.hooksPath` at
   wrappers that run the hooks as committed on master. The gate also runs
   master's `scripts/check` on each commit, so a branch can't change how its
-  own merge is checked. Run `scripts/setup-hooks` again after a hook is
+  own merge is checked, except for the Python: that is the one the commit's
+  `.python-version` names, and `tests/test_project.py` holds the file to the
+  project's choice. Run `scripts/setup-hooks` again after a hook is
   added.
 - `scripts/check` is the one command (`Run_CI_Locally`). Run it by hand from
   anywhere in the repository. It exits 2, before any step, if the machine

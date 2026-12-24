@@ -306,13 +306,22 @@ flowchart TD
   counts as a missing tool. Xft is asked for because uv has builds of one
   and the same version with it and without (seen with 3.12.16 and 3.13.18),
   so an old one left on a machine would fail the font tests of any commit.
-  Only a Tk with a display can tell, so the script asks it under
-  `xvfb-run`.
+  - The script asks Tk itself, under `xvfb-run`, since Tk 8.6 only answers
+    with a display. It says that Xft is missing only when Tk names another
+    font system. If the question fails, for lack of a display or of any
+    font, it prints that error instead, and without `xvfb-run` it doesn't
+    ask: advice to replace a good Python would mislead.
+  - A uv that the project's `required-version` refuses, once there is one,
+    is a missing tool too. The script finds out with a harmless uv command
+    in the project, `uv python dir`, since with a path to test nothing else
+    asks uv before the steps, and every step would fail.
 - **The tests run on the Python that `.python-version` names**
   (`Python_With_Tk`), unless the option below names another. The script
   reads the file of the commit it checks, and takes it as it takes the
   option: a path is an interpreter, and anything else a version of one of
-  uv's own builds. So the merge gate, which runs master's script on a
+  uv's own builds. The file must hold one line and nothing else, no comment
+  or second version, which uv would accept; otherwise the script says so
+  and exits 2. So the merge gate, which runs master's script on a
   branch's commits, follows a branch that changes the file. The platform
   line gives the version, and the note in diagram 1 shows which one each
   commit was tested on.
@@ -346,7 +355,11 @@ flowchart TD
   - With or without it, the script exports the path as `TRLC_GUI_PYTHON`,
     over any stray value, and a test fails if it runs on another Python. A
     test run by hand, without the script, holds the run to
-    `.python-version`.
+    `.python-version`: the tests turn a version there into a path with the
+    same `uv python find` as the script.
+  - `UV_PYTHON` is set in the steps only with the option. The install test
+    goes by that: without it, it runs the README's install command as
+    given, and with it, the same command on the interpreter named.
   - The platform line gives the path too with the option, since two builds
     can have the same version.
   - The interpreter must meet the same demands as the default, and not be
