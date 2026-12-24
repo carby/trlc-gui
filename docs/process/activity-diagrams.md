@@ -272,7 +272,7 @@ own working tree.
 ```mermaid
 flowchart TD
     start((" ")):::initial --> plat("unset what steers uv or Python<br/>elsewhere; print the platform: kernel,<br/>distribution, WSL or not,<br/>and the Python version")
-    plat --> env{"does this machine have uv, xvfb-run,<br/>fc-match, the pinned roadmap CLI, and the<br/>Python to test, of 3.11 to 3.14,<br/>with Tkinter?"}
+    plat --> env{"does this machine have uv, xvfb-run,<br/>fc-match, the pinned roadmap CLI, and the<br/>Python to test, of 3.11 to 3.14,<br/>with a Tk that smooths text?"}
     env -->|"[no]"| exit2("exit 2: nothing checked")
     exit2 --> d2(((" "))):::final
     env -->|"[yes]"| s1("trlc on requirements/")
@@ -300,13 +300,34 @@ flowchart TD
   the gate stops the merge without writing a note, so a retry after fixing
   the machine checks the commit afresh. A fail note written by mistake can
   be removed with `git notes --ref=ci remove <commit>`. The font tests
-  need fontconfig's `fc-match`, so it is one of the tools. A
-  `/usr/bin/python3` without Tkinter counts as a missing tool,
-  python3-tk, and so does one of a version `Python_Project` leaves out.
-- **The tests run on the machine's own Python** (`Python_With_Tk`), the one
-  `.python-version` names, unless the option below names another. Its
-  version follows the distribution, so the platform line gives it, and the
-  note in diagram 1 shows which version each commit was tested on.
+  need fontconfig's `fc-match`, so it is one of the tools. So is the
+  Python to test: one that is absent, of a version `Python_Project` leaves
+  out, free-threaded, without Tkinter, or whose Tk is built without Xft
+  counts as a missing tool. Xft is asked for because uv has builds of one
+  and the same version with it and without (seen with 3.12.16 and 3.13.18),
+  so an old one left on a machine would fail the font tests of any commit.
+  - The script asks Tk itself, under `xvfb-run`, since Tk 8.6 only answers
+    with a display. Any answer but `xft` counts as no Xft, and so does no
+    answer from a Tk built without the command that asks. If the question
+    fails, for lack of a display or of any font, it prints that error
+    instead, and without `xvfb-run` it doesn't ask: advice to replace a
+    good Python would mislead.
+  - A uv that the project's `required-version` refuses, once there is one,
+    is a missing tool too. The script finds out with a harmless uv command
+    in the project, `uv python dir`, since with a path to test nothing else
+    asks uv before the steps, and every step would fail. It finds a broken
+    uv.toml too.
+- **The tests run on the Python that `.python-version` names**
+  (`Python_With_Tk`), unless the option below names another. The script
+  reads the file of the commit it checks, and takes it as it takes the
+  option: a path is an interpreter, and anything else a version of one of
+  uv's own builds. The file must hold one line and nothing else, no comment
+  or second version, which uv would accept; otherwise the script says so
+  and exits 2. So the merge gate, which runs master's script on a
+  branch's commits, follows a branch that changes the file. The platform
+  line gives the version, and the note in diagram 1 shows which one each
+  commit was tested on.
+- **Nothing in the shell steers the run.**
   scripts/check first unsets what would steer uv or Python elsewhere:
   `UV_PYTHON`, `UV_PYTHON_PREFERENCE`, `UV_MANAGED_PYTHON`,
   `UV_NO_MANAGED_PYTHON`, `UV_PROJECT_ENVIRONMENT`, `UV_NO_CONFIG`,
@@ -336,14 +357,21 @@ flowchart TD
   - With or without it, the script exports the path as `TRLC_GUI_PYTHON`,
     over any stray value, and a test fails if it runs on another Python. A
     test run by hand, without the script, holds the run to
-    `.python-version`.
+    `.python-version`: the tests turn a version there into a path with the
+    same `uv python find` as the script.
+  - `UV_PYTHON` is set in the steps only with the option. The install test
+    goes by that: without it, it runs the README's install command as
+    given, and with it, the same command on the interpreter named.
   - The platform line gives the path too with the option, since two builds
     can have the same version.
   - The interpreter must meet the same demands as the default, and not be
     free-threaded, or the script exits 2. For a version that isn't
-    downloaded, it says to run `uv python install`. A Tk without Xft isn't
-    one of the demands: the font tests fail on it, as on uv's builds from
-    before 0.14.0.
+    downloaded, it says to run `uv python install`, and gives uv's own
+    error, since the cause can be another. For one of uv's builds without
+    Xft, from before 0.14.0, it says to update uv and run `uv python
+    upgrade`, which replaces the build even when the version stays the
+    same, and to name the version without a patch number, which would find
+    the old build again.
 - **No test is skipped for lack of a display, and none shares the
   developer's.** pytest always runs under `xvfb-run`, so the UI and system
   tests run too and the suite is the full one (`Test_Every_Master_Commit`).
@@ -638,6 +666,7 @@ flowchart TD
 | Install from the clone, or from a wheel built first? | From the clone: one command, and `uv tool install` builds the wheel with the same backend. `uv build` is its own branch, for packaging. | `Local_Build_And_Install`, diagram 3 |
 | Which Python does the install command name? | The distribution's, `/usr/bin/python3`, since 2026-12-22: its Tk has Xft, and of uv's builds only the newest. Before, 3.11 with `--managed-python`. The aim is uv's own again (roadmap item `uv-python-by-default`). | `Local_Build_And_Install`, `Python_With_Tk`, diagram 3 |
 | Which Python do the checks run on? | The same `/usr/bin/python3`, whatever its version, unless `scripts/check --python` names another. A hosted CI is to run them on each. `.python-version` holds the path, so a clone's environment follows it with no option. | `Python_Project`, `Python_With_Tk`, diagram 2 |
+| Where does the default Python to test come from? | From `.python-version`, in the commit under test. The script used to have the path in it too. The gate runs master's script on the branch's commits, so with the default in the script, no branch could change the project's Python and pass. | `Merge_Gate`, `Python_With_Tk`, diagram 2 |
 | Name another Python to test with an option, or an environment variable? | An option, `--python`. A variable left set in a shell would put the merge gate's run on another Python than the gate promises, which is why the script unsets `UV_PYTHON`. | Diagram 2 |
 | An install error the README doesn't list? | Reported, with uv's output, rather than guessed at. Each one found becomes a known problem in the README. | `Getting_Started_Guide`, diagram 3 |
 | Install with the dependencies in `uv.lock`, or from the index? | From the index, within `pyproject.toml`'s ranges, as an install from PyPI will; the lock holds the project's own environment. Found in the DevOps review: the diagram first claimed the user ran what the tests ran. | `Local_Build_And_Install`, diagram 3 |

@@ -49,8 +49,8 @@ def test_tests_run_on_the_expected_python():
     # lobster-trace: TRLC_GUI.Python_Project
     # The settings above only matter if uv applies them: the interpreter
     # running the tests (uv run, as the CI run does) must be a virtual
-    # environment of the distribution's Python, or that Python itself. With
-    # scripts/check --python, the same holds of the Python it names.
+    # environment of the Python .python-version names, or that Python itself.
+    # With scripts/check --python, the same holds of the Python it names.
     ask = "import json, sys; print(json.dumps([sys.base_prefix, sys.version]))"
     prefix, version = json.loads(subprocess.run(
         [expected_python(), "-I", "-c", ask],
@@ -60,3 +60,32 @@ def test_tests_run_on_the_expected_python():
     # version.
     assert sys.base_prefix == prefix
     assert sys.version == version
+
+
+def test_the_expected_python_is_the_one_scripts_check_names(
+        tmp_path, monkeypatch):
+    # lobster-trace: TRLC_GUI_Process.Run_CI_Locally
+    # Over .python-version, which isn't even read.
+    monkeypatch.setenv("TRLC_GUI_PYTHON", "/named/python3")
+    assert expected_python(tmp_path) == "/named/python3"
+
+
+def test_the_expected_python_of_a_path_is_that_path(tmp_path, monkeypatch):
+    # lobster-trace: TRLC_GUI.Python_With_Tk
+    monkeypatch.delenv("TRLC_GUI_PYTHON", raising=False)
+    (tmp_path / ".python-version").write_text("/some/python3\n")
+    assert expected_python(tmp_path) == "/some/python3"
+
+
+def test_the_expected_python_of_a_version_is_uvs_build(tmp_path, monkeypatch):
+    # lobster-trace: TRLC_GUI.Python_With_Tk
+    # A stand-in uv that answers only the question scripts/check asks.
+    monkeypatch.delenv("TRLC_GUI_PYTHON", raising=False)
+    (tmp_path / ".python-version").write_text("3.12\n")
+    uv = tmp_path / "uv"
+    uv.write_text('#!/bin/sh\n'
+                  '[ "$*" = "python find --system --managed-python 3.12" ] '
+                  '&& echo /uvs/python3\n')
+    uv.chmod(0o755)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    assert expected_python(tmp_path) == "/uvs/python3"

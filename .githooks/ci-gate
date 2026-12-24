@@ -27,8 +27,9 @@
 # Each check runs scripts/check in a clean worktree of exactly that commit.
 # Run through scripts/run-hook-from-master, as scripts/setup-hooks sets up,
 # the check command is master's, as this gate is, so a branch can't change
-# how its own merge is checked. A non-zero exit stops the merge and leaves it
-# in progress.
+# how its own merge is checked, except for the Python: that is the one its
+# .python-version names. A non-zero exit stops the merge and leaves it in
+# progress.
 #
 # See docs/process/activity-diagrams.md, diagram 1.
 

@@ -27,18 +27,23 @@ import pytest
 # pytester lets a test run other tests, to check the fixtures themselves.
 pytest_plugins = ["pytester"]
 
+ROOT = Path(__file__).resolve().parent.parent
 PROJECTS = Path(__file__).resolve().parent / "projects"
 
 
-def expected_python():
+def expected_python(root=ROOT):
     """The Python the run should be on: the one scripts/check names in
-    TRLC_GUI_PYTHON, or else the one .python-version names, as for a test
-    run by hand, or by a scripts/check from before it set the variable."""
+    TRLC_GUI_PYTHON, or else the one root's .python-version names, as for a
+    test run by hand. A version there is found as scripts/check finds it."""
     named = os.environ.get("TRLC_GUI_PYTHON")
     if named:
         return named
-    root = Path(__file__).resolve().parent.parent
-    return (root / ".python-version").read_text().strip()
+    pinned = (root / ".python-version").read_text().strip()
+    if "/" in pinned:
+        return str(root / pinned)
+    return subprocess.run(
+        ["uv", "python", "find", "--system", "--managed-python", pinned],
+        cwd=root, check=True, capture_output=True, text=True).stdout.strip()
 
 
 def snapshot(directory):
