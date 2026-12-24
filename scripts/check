@@ -2,36 +2,80 @@
 # Run every check the CI run performs: the one command (Run_CI_Locally).
 #
 #   scripts/check [--python <python>]
+#   scripts/check [--python <python>] --tests-key
+#   scripts/check [--python <python>] --gate [--tests-passed-for <key>]
 #
 # The tests run on the Python that .python-version names, or on the one
 # --python names instead. Either is the path of an interpreter, if it has a
 # / in it, or else a version of which uv has downloaded a build of its own.
 #
+# The other options are for a CI run (Skip_Unaffected_Tests). --tests-key
+# prints the tests key, a hash of all that the tests of this commit depend
+# on, and runs nothing; it exits 2 if it can't make one. --gate says that
+# the checkout is the CI run's own, so the paths that scripts/unread-paths
+# lists may be moved aside while the tests run. With --tests-passed-for, the
+# tests and the coverage are skipped, if <key> is the tests key: they passed
+# for it before. A run by hand gives none of these and runs everything.
+#
 # Runs each step, even after one fails, prints each step's result, and
 # exits 1 if any step failed (Continuous_Integration). Exits 2, before any
 # step, if this machine lacks what the steps need: then the commit wasn't
-# checked, and the git hooks record nothing against it. The git hooks in
+# checked, and the git hooks record nothing against it. Exits 2 too if, with
+# --gate, a path can't be moved aside or put back. The git hooks in
 # .githooks/ run this same script on the commit being merged into master.
 # See docs/process/activity-diagrams.md, diagram 2.
 
 # The arguments first, while a relative path still means the caller's.
 usage() {
     echo "usage: scripts/check [--python <version or path>]" >&2
+    echo "           [--tests-key | --gate [--tests-passed-for <key>]]" >&2
     exit 2
 }
 option=""
-case $# in
-    0) ;;
-    2)
-        [ "$1" = --python ] || usage
-        case $2 in
-            "" | -*) usage ;;
-            /*) option=$2 ;;
-            */*) option=$PWD/$2 ;;
-            *) option=$2 ;;
-        esac
-        ;;
-    *) usage ;;
+key_only=""
+gate=""
+passed_key=""
+while [ $# -gt 0 ]; do
+    case $1 in
+        --python)
+            [ -z "$option" ] && [ $# -ge 2 ] || usage
+            case $2 in
+                "" | -*) usage ;;
+                /*) option=$2 ;;
+                */*) option=$PWD/$2 ;;
+                *) option=$2 ;;
+            esac
+            shift 2
+            ;;
+        --tests-key)
+            [ -z "$key_only" ] || usage
+            key_only=yes
+            shift
+            ;;
+        --gate)
+            [ -z "$gate" ] || usage
+            gate=yes
+            shift
+            ;;
+        --tests-passed-for)
+            [ -z "$passed_key" ] && [ $# -ge 2 ] || usage
+            case $2 in
+                "" | -*) usage ;;
+            esac
+            passed_key=$2
+            shift 2
+            ;;
+        *) usage ;;
+    esac
+done
+[ -z "$key_only" ] || [ -z "$gate$passed_key" ] || usage
+[ -z "$passed_key" ] || [ -n "$gate" ] || usage
+
+# This script's own file, which is part of the tests key, found again after
+# the change of directory.
+case $0 in
+    /*) self=$0 ;;
+    *) self=$PWD/$0 ;;
 esac
 
 cd "$(dirname "$0")/.." || exit 2
@@ -47,7 +91,8 @@ export TRLC_GUI_CI=1
 # or leave pytest out of a new environment.
 unset UV_PYTHON UV_PYTHON_PREFERENCE UV_MANAGED_PYTHON UV_NO_MANAGED_PYTHON \
     UV_PROJECT_ENVIRONMENT UV_NO_CONFIG UV_NO_SYNC UV_PROJECT UV_WORKING_DIR \
-    UV_NO_DEV UV_NO_DEFAULT_GROUPS UV_NO_GROUP PYTHONHOME PYTHONPATH
+    UV_NO_DEV UV_NO_DEFAULT_GROUPS UV_NO_GROUP PYTHONHOME PYTHONPATH \
+    PYTEST_ADDOPTS COVERAGE_RCFILE
 
 # A uv that the project's required-version refuses, or one broken in another
 # way, fails every step, and with a path to test nothing else asks it
@@ -93,9 +138,11 @@ free = "t" if sysconfig.get_config_var("Py_GIL_DISABLED") else ""
 print(platform.python_version() + free)' 2>/dev/null)
 
 # Which platform this run is on, for Supported_Platforms: the kernel, the
-# distribution, whether it is WSL, and the Python the tests run on, with its
-# path if --python named it, since two builds can have the same version. The
-# git hooks copy it into the note.
+# distribution, whether it is WSL, what uv says of its version, which names
+# the processor too, and the Python the tests run on, with its path if
+# --python named it, since two builds can have the same version. The git
+# hooks copy it into the note, and it is part of the tests key: the install
+# tests run the uv on the PATH.
 platform() {
     desc="$(uname -sr)"
     if [ -r /etc/os-release ]; then
@@ -103,6 +150,12 @@ platform() {
     fi
     if grep -qi microsoft /proc/version 2>/dev/null; then
         desc="$desc, WSL"
+    fi
+    if command -v uv >/dev/null 2>&1; then
+        uv_version=$(uv --version 2>/dev/null)
+        if [ -n "$uv_version" ]; then
+            desc="$desc, $uv_version"
+        fi
     fi
     if [ -n "$python_version" ]; then
         desc="$desc, Python $python_version"
@@ -112,7 +165,66 @@ platform() {
     fi
     echo "$desc"
 }
-echo "check: platform: $(platform)"
+platform_line=$(platform)
+
+# The top-level paths that can't affect the tests (Skip_Unaffected_Tests),
+# one a line, a folder with a trailing /. It is the commit's own list, and it
+# says both what the tests key leaves out and what is moved aside.
+unread_list=scripts/unread-paths
+have_list() {
+    [ -f "$unread_list" ] && [ ! -h "$unread_list" ] && [ -r "$unread_list" ]
+}
+# unread PATH: whether the list names PATH, a top-level name, with a trailing
+# / for a folder. Without a readable list, nothing is named. Nor ever are
+# .git, or build/, which the named paths are moved into.
+unread() {
+    case ${1%/} in
+        "" | . | .. | */* | .git | build) return 1 ;;
+    esac
+    have_list && grep -qxF -e "$1" "$unread_list"
+}
+
+# Prints the tests key: a hash of git's own hashes of the top-level files and
+# folders of HEAD, but for those the list names, of roadmap/roadmap.toml,
+# which a test reads, of this script, which in the merge gate is master's,
+# and of the platform line. A listed name that isn't the folder or plain
+# file it should be, such as a symlink, stays in. Fails, with the reason on
+# stderr and nothing on stdout, if any part can't be had: a key of less than
+# everything could match a run that says nothing about this commit.
+tests_key() {
+    if [ -z "$python_version" ]; then
+        echo "check: no tests key: the Python to test can't be run" >&2
+        return 1
+    fi
+    entries=$(git ls-tree --full-tree HEAD) || return 1
+    if [ -z "$entries" ]; then
+        echo "check: no tests key: git lists nothing in HEAD" >&2
+        return 1
+    fi
+    kept=$(printf '%s\n' "$entries" |
+        while IFS='	' read -r meta entry; do
+            case $meta in
+                "040000 tree "*) unread "$entry/" && continue ;;
+                "100644 blob "* | "100755 blob "*)
+                    unread "$entry" && continue
+                    ;;
+            esac
+            printf '%s\t%s\n' "$meta" "$entry"
+        done)
+    toml_hash=$(git hash-object --no-filters roadmap/roadmap.toml) || return 1
+    self_hash=$(git hash-object --no-filters "$self") || return 1
+    printf '%s\nroadmap.toml %s\ncheck %s\nplatform %s\n' \
+        "$kept" "$toml_hash" "$self_hash" "$platform_line" |
+        git hash-object --stdin
+}
+
+# Before the look at the machine: the key is made without it.
+if [ -n "$key_only" ]; then
+    key=$(tests_key) || exit 2
+    echo "$key"
+    exit 0
+fi
+echo "check: platform: $platform_line"
 echo
 
 step() {
@@ -280,35 +392,153 @@ roadmap_check() {
     roadmap_cli check
 }
 
-# The full suite, UI tests included, never skipped (Test_Every_Master_Commit).
-# Always under Xvfb, even where there is a display: on the developer's own
-# desktop, their clicks and typing take the focus from the test windows and
-# fail tests that check it. It runs under coverage.py, for the coverage step,
-# except the responsiveness test: coverage.py slows a load about sixfold,
-# so under it that test measured the tracer, not the window, and its gaps
-# sat at the 100 ms limit. It runs on its own, after the rest, without
-# coverage. Both runs always run; either failing fails the step.
+# With --gate, the listed paths are moved into a new folder under build/
+# while the tests run, so that a test that needs one fails in the commit that
+# adds it, and can't be skipped wrongly later. All of roadmap/ goes but
+# roadmap/roadmap.toml. Nothing is ever moved onto what exists.
+aside=""
+moved=""
+move_aside() {
+    have_list || return 0
+    mkdir -p build && aside=$(mktemp -d build/aside.XXXXXX) || return 1
+    while IFS= read -r path || [ -n "$path" ]; do
+        unread "$path" || continue
+        case $path in
+            */) [ -d "${path%/}" ] && [ ! -h "${path%/}" ] ;;
+            *) [ -f "$path" ] && [ ! -h "$path" ] ;;
+        esac || continue
+        if [ "$path" = roadmap/ ]; then
+            mkdir -p "$aside/roadmap" || return 1
+            for entry in roadmap/* roadmap/.[!.]* roadmap/..?*; do
+                [ -e "$entry" ] || [ -h "$entry" ] || continue
+                [ "$entry" != roadmap/roadmap.toml ] || continue
+                mv "$entry" "$aside/roadmap/" || return 1
+            done
+            moved="$moved roadmap/ (all but roadmap.toml)"
+        else
+            mv "${path%/}" "$aside/" || return 1
+            moved="$moved $path"
+        fi
+    done <"$unread_list"
+}
+# move_back FROM TO
+move_back() {
+    if [ -e "$2" ] || [ -h "$2" ]; then
+        echo "check: $2 exists again, so nothing was moved onto it" >&2
+        return 1
+    fi
+    mv "$1" "$2"
+}
+# Puts back whatever is in the folder, so it is right however far the move
+# got. Fails if anything has to stay there.
+restore() {
+    [ -n "$aside" ] || return 0
+    restored=0
+    for entry in "$aside"/* "$aside"/.[!.]* "$aside"/..?*; do
+        [ -e "$entry" ] || [ -h "$entry" ] || continue
+        if [ "$entry" = "$aside/roadmap" ] && [ -d "$entry" ]; then
+            for inner in "$entry"/* "$entry"/.[!.]* "$entry"/..?*; do
+                [ -e "$inner" ] || [ -h "$inner" ] || continue
+                move_back "$inner" "roadmap/${inner##*/}" || restored=1
+            done
+            rmdir "$entry" || restored=1
+        else
+            move_back "$entry" "${entry##*/}" || restored=1
+        fi
+    done
+    rmdir "$aside" || restored=1
+    if [ $restored -ne 0 ]; then
+        echo "check: what couldn't be put back is in $PWD/$aside" >&2
+    fi
+    aside=""
+    return $restored
+}
+# However the script ends while paths are aside. A second signal, or a
+# closed pipe, mustn't stop the restoring.
+on_exit() {
+    status=$?
+    trap '' INT TERM HUP PIPE
+    restore || status=2
+    exit "$status"
+}
+
+# The full suite, UI tests included: none is skipped on its own, and the
+# suite is only left out as a whole, when it passed before for the same tests
+# key (Test_Every_Master_Commit, Skip_Unaffected_Tests). Always under Xvfb,
+# even where there is a display: on the developer's own desktop, their clicks
+# and typing take the focus from the test windows and fail tests that check
+# it. It runs under coverage.py, for the coverage step, except the
+# responsiveness test: coverage.py slows a load about sixfold, so under it
+# that test measured the tracer, not the window, and its gaps sat at the
+# 100 ms limit. It runs on its own, after the rest, without coverage. Both
+# runs always run; either failing fails the step. pytest is given tests/, not
+# the whole checkout, where it would collect a test file in docs/.
 TIMING_TEST=tests/ui/test_responsiveness.py
 tests() {
+    if [ -n "$gate" ]; then
+        trap on_exit EXIT
+        # In sh, a trapped signal would otherwise run the trap and carry on.
+        trap 'exit 130' INT TERM HUP
+        if ! move_aside; then
+            echo "check: can't move aside what $unread_list lists" >&2
+            exit 2
+        fi
+    fi
     ok=0
-    xvfb-run -a uv run --locked coverage run -m pytest \
+    xvfb-run -a uv run --locked coverage run -m pytest tests \
         --ignore="$TIMING_TEST" || ok=1
     xvfb-run -a uv run --locked pytest "$TIMING_TEST" || ok=1
+    restore || exit 2
+    # Such a test passes by hand, where nothing is moved, so say what was.
+    if [ $ok -ne 0 ] && [ -n "$moved" ]; then
+        echo "These paths were moved aside while the tests ran, since
+$unread_list says that no test needs them:$moved
+A test that does passes when run by hand, and fails here."
+    fi
     return $ok
 }
 
+# taken_over NAME: what step prints, for a step whose result is an earlier
+# run's.
+taken_over() {
+    echo "==> $1"
+    echo "Passed before with the same tests key, $passed_key: not run."
+    echo "check: $1: taken over"
+    echo
+}
+
+skip=""
+if [ -n "$passed_key" ]; then
+    # Without a key, or with another one, the tests run.
+    if key=$(tests_key) && [ "$key" = "$passed_key" ]; then
+        skip=yes
+    else
+        echo "check: $passed_key isn't the tests key here, so the tests run."
+        echo
+    fi
+fi
+
 step requirements uv run --locked trlc requirements
 step roadmap roadmap_check
-step tests tests
-# Branch coverage of trlc_gui by that run, at least 98% (Code_Coverage);
-# pyproject.toml sets the threshold.
-step coverage uv run --locked coverage report
+if [ -n "$skip" ]; then
+    taken_over tests
+    taken_over coverage
+else
+    step tests tests
+    # Branch coverage of trlc_gui by that run, at least 98% (Code_Coverage);
+    # pyproject.toml sets the threshold.
+    step coverage uv run --locked coverage report
+fi
 # Every requirement traced to a test, or justified, or pending on the
 # roadmap; the report goes to build/lobster/ (Requirements_Traceability).
 step traceability uv run --locked python scripts/traceability.py
 
+taken=""
+if [ -n "$skip" ]; then
+    taken="; tests and coverage taken over"
+fi
 if [ -n "$failed" ]; then
-    echo "check: FAILED:$failed"
+    echo "check: FAILED:$failed$taken"
     exit 1
 fi
-echo "check: all passed"
+echo "check: all passed$taken"
