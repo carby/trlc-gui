@@ -426,7 +426,7 @@ flowchart TD
     started -->|"[no]"| m3
     started -->|"[yes]"| app("the application's<br/>activity diagram 1")
     app --> e2(((" "))):::final
-    app -. "the user's own Python was<br/>replaced and trlc-gui no longer starts" .-> upg
+    app -. "the system's Python was<br/>replaced and trlc-gui no longer starts" .-> upg
     app -. "the text is jagged,<br/>or it aborts with [xcb]" .-> pyup("uv python upgrade 3.13")
     pyup --> m2
 
@@ -456,7 +456,7 @@ flowchart TD
   (`Getting_Started_Guide`). uv brings the Python, so the instructions are
   the same everywhere. Its commands are held to working on Debian, in the
   official Python images: `python:3.11` to `python:3.14`, whose Python has
-  Tkinter and a Tk with Xft, for the install on the user's own Python, one
+  Tkinter and a Tk with Xft, for the install on the system's Python, one
   of them for the normal install and for the message on Debian's own
   Python without python3-tk, and `python:3.13-slim`, without libtk or
   fonts, for the messages on any other. Package names appear only with the known
@@ -469,19 +469,18 @@ flowchart TD
   newer, replaces such a build, downloads one if there is none, and
   otherwise changes nothing (each tried on 2026-12-24). A user who skips
   it, or whose uv is older, gets a trlc-gui that works, with jagged text;
-  the one exception seen is uv's 3.13.5, below.
+  the one exception seen is uv's 3.13.5 on some machines, below.
   `uv tool install` runs none of trlc-gui's code, so the install itself
   can't check, and trlc-gui doesn't mention it when it starts.
-- **A Python of the user's own is the alternative**, with
-  `--no-managed-python --python python3` in place of the two options. It
+- **The system's Python is the alternative**: the `python3` on the PATH,
+  with `--no-managed-python --python python3` in place of the two options. It
   must have Tkinter, be of a version `Python_Project` names and not be
   free-threaded. `--no-managed-python` is needed: uv takes `python3` as
   "any version 3", and without the option it picks a build of its own
   before the one on the PATH. Tried on 2026-12-24 in `python:3.12` with a
   3.13 of uv's there too: the install, and `uv tool upgrade --reinstall`
   after it, stayed on the image's 3.12. The rest of the flow is the same.
-  pip in a virtual environment gives the same
-  install; that way waits for PyPI to be worth describing.
+  pip in a virtual environment gives the same install; that way waits for PyPI to be worth describing.
 - **The dependencies come from the package index, not from `uv.lock`.**
   `uv tool install` resolves within the ranges in `pyproject.toml`, as an
   install from PyPI will, so the user may get a newer trlc 4.x than the
@@ -509,14 +508,15 @@ flowchart TD
     reinstall;
   - with a Python 3.13 that a uv older than 0.14.0 downloaded, the text is
     jagged, with no message, so the README describes what it looks like.
-    With uv's 3.13.5, trlc-gui instead aborts at the start, with `[xcb]
-    Unknown sequence number`: that build does so at any text label. The fix
+    With uv's 3.13.5, trlc-gui on some machines instead aborts at the
+    start, with `[xcb] Unknown sequence number`, as any program with a text
+    label does there; the same build works in a container. The fix
     for both is `uv python upgrade 3.13`, with uv 0.14.0 or newer, which
     replaces the build even when the version stays the same. The installed
     tool follows it, with no reinstall (seen on 2026-12-24);
   - without `--python`, on a free-threaded build, the install fails: no
     cvc5 wheel; the fix is the install command as given;
-  - on the user's own Python without Tkinter, the install succeeds and
+  - on the system's Python without Tkinter, the install succeeds and
     the first start prints `Missing_Tkinter_Hint`'s message; for Debian's
     Python the fix is `sudo apt install python3-tk`, with no reinstall;
   - on a distribution's own Python, a distribution upgrade replaces it under
@@ -711,7 +711,7 @@ flowchart TD
 | What if the gate is interrupted or killed? | Ctrl-C, TERM or a hang-up stop the merge at once, and the worktree and temporary files are removed. A check killed outright can leave a worktree registered; the next gate prunes it. Found in the first architecture review. | Diagram 1 |
 | Where do the results go? | Git notes under `refs/notes/ci`. | Diagram 1 |
 | Install from the clone, or from a wheel built first? | From the clone: one command, and `uv tool install` builds the wheel with the same backend. `uv build` is its own branch, for packaging. | `Local_Build_And_Install`, diagram 3 |
-| Which Python does the install command name? | uv's own 3.13, with `--managed-python --python 3.13`, since 2026-12-24: from uv 0.14.0 on its Tk has Xft, so users need no system package, on any distribution. For two days before, the distribution's `/usr/bin/python3`; now a Python of the user's own is the alternative, with `--no-managed-python --python python3`. Not 3.14, which uv can answer with a free-threaded build. | `Local_Build_And_Install`, `Python_With_Tk`, diagram 3 |
+| Which Python does the install command name? | uv's own 3.13, with `--managed-python --python 3.13`, since 2026-12-24: from uv 0.14.0 on its Tk has Xft, so users need no system package, on any distribution. For two days before, the distribution's `/usr/bin/python3`; now the system's Python is the alternative, with `--no-managed-python --python python3`. Not 3.14, which uv can answer with a free-threaded build. | `Local_Build_And_Install`, `Python_With_Tk`, diagram 3 |
 | What if the installed Python's Tk can't smooth text? | trlc-gui runs with jagged text and says nothing. The README has the user bring uv's Python up to date before the install, and lists the cure as a known problem. Until 2026-12-24 each start printed a message. | `Smooth_Fonts`, `Getting_Started_Guide`, diagram 3 |
 | Which Python do the checks run on? | The one users get: uv's 3.13, which `.python-version` names, unless `scripts/check --python` names another, such as `/usr/bin/python3` for the alternative install. A hosted CI is to run them on each. | `Python_Project`, `Python_With_Tk`, diagram 2 |
 | Where does the default Python to test come from? | From `.python-version`, in the commit under test. The script used to have the path in it too. The gate runs master's script on the branch's commits, so with the default in the script, no branch could change the project's Python and pass. | `Merge_Gate`, `Python_With_Tk`, diagram 2 |

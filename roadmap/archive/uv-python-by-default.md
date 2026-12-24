@@ -1,18 +1,20 @@
 +++
 id = "uv-python-by-default"
 title = "Install on uv's own Python by default, with no system package"
-bucket = "now"
-rank = 2
 filed = 2026-12-22
-gate = "README.md's normal install needs uv and, on a machine that has git and fonts as a desktop does, no sudo, and gives smooth text in a fresh container; the install on the user's own Python works in the official images python:3.11 to python:3.14; Python_With_Tk, Python_Project, Local_Build_And_Install and Getting_Started_Guide say so; the wheel still installs with pip into a virtual environment"
+gate = "README.md's normal install needs uv and, on a machine that has git and fonts as a desktop does, no sudo, and gives smooth text in a fresh container; the install on the system's Python works in the official images python:3.11 to python:3.14; Python_With_Tk, Python_Project, Local_Build_And_Install and Getting_Started_Guide say so; the wheel still installs with pip into a virtual environment"
 depends_on = ["smooth-fonts", "checks-on-any-python"]
 updated = 2026-12-24
+closed = 2026-12-24
+outcome = "shipped"
+shipped_as = "branches checks-follow-python-version and uv-python-by-default"
+reason = "as-planned"
 
 [refs]
 files = ["requirements/gui.trlc", "requirements/process.trlc"]
 +++
 
-Make uv's own Python the normal way to install trlc-gui, so that a user runs one command and never hears of python3-tk, Xft or `/usr/bin/python3`. A Python of the user's own, such as the distribution's, stays supported, for pip in a virtual environment and for those who prefer it.
+Make uv's own Python the normal way to install trlc-gui, so that a user runs one command and never hears of python3-tk, Xft or `/usr/bin/python3`. The system's Python stays supported, for pip in a virtual environment and for those who prefer it.
 
 Why: implementation details like the Tk package are trlc-gui's concern, not the user's. `smooth-fonts` moved to the distribution's Python because no uv build could smooth text. On 2026-12-22, while that was being tested, the builds uv 0.14.0 downloads turned out to have Xft. It would also cover distributions whose own Python is out of range, such as Ubuntu 22.04 (3.10) and Fedora 45 (3.15); not tried.
 
@@ -41,3 +43,5 @@ It takes two merges, since the gate runs master's `scripts/check`: first, on the
 The first step, no hard-coded Python in the checks, is an item of its own since 2026-12-23: `checks-on-any-python`.
 
 Done when the gate is met. The PyPI instructions (`packaging-requirements`) should then give this command first.
+
+**2026-12-24: shipped in branches checks-follow-python-version and uv-python-by-default, as planned.** README.md's normal install is uv python upgrade 3.13 and uv tool install --managed-python --python 3.13, with uv 0.14.0 or newer, and the project and the merge gate use the same Python. On 2026-12-24 its commands were run as written in fresh containers. In python:3.13 the normal install, an update and an uninstall worked, and a screenshot showed smooth text (Tk 9.0.5 with Xft). In python:3.11 to python:3.14 the install on the system's Python worked, also with a Python of uv's there. The known problems were reproduced and their fixes run: missing python3-tk, libtk and fonts, jagged text on 3.13.15, a free-threaded Python, and a trlc-gui not on the PATH. uv's 3.13.5 aborts at the first text label on the development machine but not in a container; the cause isn't known. The wheel installs with pip in a virtual environment. scripts/check passed on uv's 3.13.18, Debian's 3.13.5, and 3.11.18, 3.12.16 and 3.14.11.

@@ -3,7 +3,7 @@ checked without running its commands. The rest is reviewed and tried."""
 
 import re
 
-from conftest import (README_INSTALL, README_INSTALL_OWN, README_PREPARE,
+from conftest import (README_INSTALL, README_INSTALL_SYSTEM, README_PREPARE,
                       README_UNINSTALL, README_UPGRADE, ROOT)
 
 INSTALL_SECTION = "Install, update and uninstall"
@@ -41,7 +41,7 @@ def bash_lines(lines):
 def test_the_install_section_gives_the_commands():
     # lobster-trace: TRLC_GUI_Process.Getting_Started_Guide
     commands = bash_lines(sections()[INSTALL_SECTION])
-    for command in (README_PREPARE, README_INSTALL, README_INSTALL_OWN,
+    for command in (README_PREPARE, README_INSTALL, README_INSTALL_SYSTEM,
                     README_UPGRADE, README_UNINSTALL):
         assert command in commands
     # uv's Python is brought up to date before trlc-gui goes on it.
