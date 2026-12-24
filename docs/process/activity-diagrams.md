@@ -396,7 +396,7 @@ this is the only way to install it.
 
 ```mermaid
 flowchart TD
-    start((" ")):::initial --> pre("install uv and git, if they aren't<br/>there: the README names the lowest<br/>uv version that works")
+    start((" ")):::initial --> pre("install uv and git, if they aren't<br/>there: the README names the lowest<br/>uv whose Python smooths text")
     pre --> clone("git clone the repository")
     clone --> what{"install the command,<br/>update it, or only build<br/>the distributions?"}
     what -->|"[build]"| build("uv build: the wheel and the<br/>sdist in dist/")
@@ -427,7 +427,7 @@ flowchart TD
     started -->|"[yes]"| app("the application's<br/>activity diagram 1")
     app --> e2(((" "))):::final
     app -. "on the distribution's Python: it was<br/>upgraded and trlc-gui no longer starts" .-> upg
-    app -. "the text is jagged" .-> pyup("uv python upgrade 3.13")
+    app -. "the text is jagged,<br/>or it aborts with [xcb]" .-> pyup("uv python upgrade 3.13")
     pyup --> m2
 
     classDef initial fill:#000,stroke:#000
@@ -435,7 +435,8 @@ flowchart TD
 ```
 
 - **One command installs, with uv and git, and no system package for
-  Python.** The one before it is only for smooth text. The install needs the network, for the dependencies and for the Python
+  Python.** `uv python upgrade 3.13` before it is only for smooth text. The
+  install needs the network, for the dependencies and for the Python
   itself, about 30 MB, which uv downloads unless it has it; offline
   installs are not covered.
   `uv tool install` of the clone builds the wheel itself, with the same
@@ -457,7 +458,8 @@ flowchart TD
   0.14.0 has a Tk without Xft. `uv python upgrade 3.13`, with uv 0.14.0 or
   newer, replaces such a build, downloads one if there is none, and
   otherwise changes nothing (each tried on 2026-12-24). A user who skips
-  it, or whose uv is older, gets a trlc-gui that works, with jagged text.
+  it, or whose uv is older, gets a trlc-gui that works, with jagged text;
+  the one exception seen is uv's 3.13.5, below.
   `uv tool install` runs none of trlc-gui's code, so the install itself
   can't check, and trlc-gui doesn't mention it when it starts.
 - **The distribution's Python is the alternative**, with
@@ -491,10 +493,12 @@ flowchart TD
     message; the fix is to install the fontconfig package, with no
     reinstall;
   - with a Python 3.13 that a uv older than 0.14.0 downloaded, the text is
-    jagged, with no message, so the README describes what it looks like; the fix
-    is `uv python upgrade 3.13`, with uv 0.14.0 or newer, which replaces
-    the build even when the version stays the same. The installed tool
-    follows it, with no reinstall (seen on 2026-12-24);
+    jagged, with no message, so the README describes what it looks like.
+    With uv's 3.13.5, trlc-gui instead aborts at the start, with `[xcb]
+    Unknown sequence number`: that build does so at any text label. The fix
+    for both is `uv python upgrade 3.13`, with uv 0.14.0 or newer, which
+    replaces the build even when the version stays the same. The installed
+    tool follows it, with no reinstall (seen on 2026-12-24);
   - without `--python`, on a free-threaded build, the install fails: no
     cvc5 wheel; the fix is the install command as given;
   - on the distribution's Python without python3-tk, the install succeeds

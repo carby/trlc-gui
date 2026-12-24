@@ -549,6 +549,11 @@ Run before a release, on a real display:
    and the current link in view. The smallest window at the largest size
    offered fits beside the desktop's panel, and the directory dialog's
    text follows the size.
+7. Run trlc-gui on a Tk without Xft, such as uv's CPython 3.13.15 from
+   uv 0.13.7 (not 3.13.5, which aborts at any text label): open a project,
+   select a record, follow a link and zoom. All of it works, with jagged
+   text, and standard error stays empty (`Smooth_Fonts`). No automated test
+   does this, since `scripts/check` refuses such a Tk.
 
 ## 5. Requirements traceability
 
@@ -576,7 +581,7 @@ Inspection (I), Analysis (A) and Demonstration (D, a manual check).
 | `Debug_Option`, `Command_Line_Options` | T | System |
 | `Keyboard_Navigation` | T, D | UI, manual |
 | `Standard_Shortcuts` | T | UI |
-| `Smooth_Fonts` | T, D | UI (`tests/ui/test_fonts.py`: the Xft font system, and every font in use), manual on X11 and under WSLg; and on one of uv's builds without Xft, such as 3.13.15 from uv 0.13.7: the window opens and works, with jagged text and nothing on stderr |
+| `Smooth_Fonts` | T, D | UI (`tests/ui/test_fonts.py`: the Xft font system, and every font in use), manual on X11 and under WSLg; the fallback without Xft by demonstration only (section 4.7, item 7), and that a normal start prints nothing to stderr in `tests/test_cli.py` |
 | `Missing_Tkinter_Hint`, `Missing_Fonts_Hint` | T | Unit and system (`tests/test_cli.py`, section 4.4) |
 | `Zoom_Text` | T, D | UI (`tests/ui/test_text_size.py`, `test_record_tree.py`, `test_diagnostics_pane.py`, `test_details_pane.py`, `test_app.py` and `test_fonts.py`), manual |
 | `Read_Only` | T, A | Non-functional, static (no write-mode `open`) |

@@ -21,7 +21,8 @@ conventions:
 
 Covers `Command_Line_Options`, `Fatal_Crash_Trace`, `Debug_Option`,
 `Directory_Argument`, `Default_To_Current_Directory`, `Standard_Shortcuts`,
-`One_Window`, `Missing_Tkinter_Hint` and `Missing_Fonts_Hint`. This is `cli.main()` and `App.run()`.
+`One_Window`, `Missing_Tkinter_Hint` and `Missing_Fonts_Hint`. This is
+`cli.main()` and `App.run()`.
 
 ```mermaid
 flowchart TD
@@ -95,9 +96,11 @@ flowchart TD
   trace (`Errors_To_Stderr`).
 - **Smooth text is left to Tk** (`Smooth_Fonts`). With Xft, Tk's own
   default fonts are fontconfig's sans-serif, so the views set no font
-  family. A Tk without Xft draws the same text jagged, by itself, and
-  `main()` neither asks nor says anything: the README tells how to get
-  smooth text, before the install.
+  family. A Tk without Xft draws the same text jagged, by itself, in the
+  X server's own fonts and sizes, so zooming may move in larger steps or,
+  on a server with only its built-in fonts, not at all. `main()` neither
+  asks nor says anything: the README tells how to get smooth text, before
+  the install.
 - **No fonts** (`Missing_Fonts_Hint`). On a machine without any usable font,
   a Tk with Xft raises a `TclError` with `failed to allocate font` in it,
   but not always in the same place: Tk 9 inside `Tk()`, while it sets up
