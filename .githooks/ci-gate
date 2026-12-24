@@ -17,6 +17,10 @@
 #     master's check command yet, oldest first, and
 #     records the result as a note on that commit under refs/notes/ci. Then it
 #     checks the merge result, which is about to become the merge commit.
+#     The tests are skipped, and only the tests and the coverage, when the
+#     newest run of them with the same tests key passed
+#     (Skip_Unaffected_Tests). CI_FULL, set to anything but nothing, runs
+#     everything, whatever the notes say.
 #     A merge that could have been a fast-forward, of a commit whose CI note
 #     says pass and names master's check command, skips that run and takes
 #     over the commit's note instead.
@@ -28,8 +32,9 @@
 # Run through scripts/run-hook-from-master, as scripts/setup-hooks sets up,
 # the check command is master's, as this gate is, so a branch can't change
 # how its own merge is checked, except for the Python: that is the one its
-# .python-version names. A non-zero exit stops the merge and leaves it in
-# progress.
+# .python-version names. Run any other way, it knows nothing of the check
+# command, so it gives it no options and runs every test. A non-zero exit
+# stops the merge and leaves it in progress. ci-notes says which notes count.
 #
 # See docs/process/activity-diagrams.md, diagram 1.
 
@@ -131,17 +136,76 @@ trap 'exit 130' INT TERM HUP
 # Drop worktrees left registered by a check that was killed outright.
 git -C "$top" worktree prune
 
+notes="$(dirname "$0")/ci-notes"
+
+# A full run is one where no earlier note counts. It is said once, since a
+# variable left set in a shell would run a failing commit again at every retry.
+full=""
+if [ -n "$CI_FULL" ]; then
+    full=yes
+    echo "CI_FULL is set: every commit is checked again, with all its tests."
+fi
+
+# run_check [OPTION...]: the worktree's scripts/check. The gate's own
+# variables are hidden from it, or they would steer the tests of the gate.
+run_check() {
+    (cd "$work/tree" && unset CI_FULL CI_FROM_MASTER && ./scripts/check "$@")
+}
+
+# named COMMIT: COMMIT's short id and subject, or COMMIT if git can't say.
+named() {
+    git -C "$top" log -1 --format='%h %s' "$1" 2>/dev/null || echo "$1"
+}
+
+# step_result STEP: what the log says of STEP. The last such line is the
+# step's own: the output before it could quote others.
+step_result() {
+    sed -n "s/^check: $1: //p" "$work/log" | tail -n 1
+}
+
 # check COMMIT: run scripts/check in a clean worktree of exactly COMMIT,
-# showing its output. Sets $result to pass or fail, and writes the note for
-# COMMIT to $work/note.
+# showing its output. Sets $result to pass or fail, and $skipped to words for
+# the result line if the tests weren't run, and writes the note for COMMIT to
+# $work/note.
 check() {
     git -C "$top" worktree add --quiet --detach "$work/tree" "$1" || return 1
     if [ -n "$CI_FROM_MASTER" ]; then
         mkdir -p "$work/tree/scripts" &&
             cp "$CI_FROM_MASTER/scripts/check" "$work/tree/scripts/check" || return 1
     fi
+    checked_commit=$1
+    key=""
+    ran_on=""
+    skipped=""
+    : > "$work/log" || return 1
     if [ -x "$work/tree/scripts/check" ]; then
-        { (cd "$work/tree" && ./scripts/check); echo $? > "$work/status"; } | tee "$work/log"
+        # The options for the check command. Only master's is known to take
+        # them.
+        set --
+        if [ -z "$CI_FROM_MASTER" ]; then
+            echo "Tests run: the hooks don't run from master, so no earlier run counts."
+        else
+            set -- --gate
+            key=$(run_check --tests-key) || key=""
+            if [ -z "$key" ]; then
+                echo "Tests run: the check command gave no tests key."
+            elif [ -n "$full" ]; then
+                echo "Tests run: this is a full run."
+            else
+                found=$("$notes" run "$key")
+                case "$? $found" in
+                    "0 pass "*)
+                        ran_on=${found#pass }
+                        set -- --gate --tests-passed-for "$key"
+                        echo "Tests skipped: they passed on $(named "$ran_on"), with the same tests key."
+                        ;;
+                    "0 fail "*) echo "Tests run: the newest run with this tests key failed, on $(named "${found#fail }")." ;;
+                    "1 ") echo "Tests run: no passed run has this tests key." ;;
+                    *) echo "Tests run: the CI notes couldn't be searched." ;;
+                esac
+            fi
+        fi
+        { run_check "$@"; echo $? > "$work/status"; } | tee "$work/log"
         failed=$(sed -n 's/^check: \(.*\): fail$/\1/p' "$work/log" | tr '\n' ' ')
     else
         echo "This commit has no scripts/check, so it can't be checked."
@@ -154,9 +218,27 @@ check() {
         2) result=unchecked ;; # this machine can't run the checks
         *) result=fail ;;
     esac
+    # What the note says of the tests: a result only if the tests and the
+    # coverage both ran, or else the commit they were run on, if they were
+    # taken over. Later runs are skipped by the first kind of line only.
+    tests_line=""
+    case "$(step_result tests), $(step_result coverage)" in
+        "pass, pass") tests_line="tests: pass" ;;
+        "pass, fail" | "fail, pass" | "fail, fail") tests_line="tests: fail" ;;
+        "taken over, "*)
+            if [ -n "$ran_on" ]; then
+                tests_line="tests run on: $ran_on"
+                skipped=", tests not run: taken over from $(git -C "$top" rev-parse --short "$ran_on")"
+            fi
+            ;;
+    esac
+    checked_tree=$(git -C "$top" rev-parse "$checked_commit^{tree}") || return 1
     {
         echo "result: $result"
         [ "$result" = fail ] && echo "failed: ${failed% }"
+        echo "tree: $checked_tree"
+        [ -n "$key" ] && echo "tests key: $key"
+        [ -n "$tests_line" ] && echo "$tests_line"
         sed -n 's/^check: platform: /platform: /p' "$work/log"
         [ -n "$CI_FROM_MASTER" ] && echo "check command: master's, at $master"
         echo "checked: $(date -Iseconds)"
@@ -176,13 +258,16 @@ MSG
     exit 1
 }
 
-# current_note COMMIT: succeed if COMMIT's CI note was made with the current
-# master's check command. Only such a note is reused. Another one, such as a
+# current_note COMMIT: succeed, with the note in $note, if COMMIT's CI note
+# counts (ci-notes) and was made with the current master's check command, and
+# this is no full run. Only such a note is reused. Another one, such as a
 # note a rebase copied from the commit's pre-rebase original (git's
 # notes.rewriteRef), one from an older master, or one written by hand, says
 # nothing about this commit against this master, so the commit is run again.
 current_note() {
-    cn_by=$(git -C "$top" notes --ref=ci show "$1" 2>/dev/null |
+    [ -z "$full" ] || return 1
+    note=$("$notes" show "$1") || return 1
+    cn_by=$(printf '%s\n' "$note" |
         sed -n "s/^check command: master's, at //p" | head -n 1)
     [ -n "$cn_by" ] &&
         [ "$(git -C "$top" rev-parse -q --verify "$cn_by^{commit}")" = "$(git -C "$top" rev-parse refs/heads/master)" ]
@@ -192,7 +277,7 @@ failed_commits=""
 for commit in $brought; do
     title=$(git -C "$top" log -1 --format='%h %s' "$commit")
     if current_note "$commit"; then
-        noted=$(git -C "$top" notes --ref=ci show "$commit" | head -n 1)
+        noted=$(printf '%s\n' "$note" | head -n 1)
         echo "Already checked: $title ($noted)"
         [ "$noted" = "result: fail" ] && failed_commits="$failed_commits $(git -C "$top" rev-parse --short "$commit")"
         continue
@@ -201,7 +286,7 @@ for commit in $brought; do
     check "$commit" || exit 1
     unchecked "$commit"
     git -C "$top" notes --ref=ci add -f -F "$work/note" "$commit" || exit 1
-    echo "Noted $title: $result"
+    echo "Noted $title: $result$skipped"
     echo
     [ "$result" = fail ] && failed_commits="$failed_commits $(git -C "$top" rev-parse --short "$commit")"
 done
@@ -221,16 +306,17 @@ fi
 # ff_note HEAD_COMMIT TREE: succeed if a merge of HEAD_COMMIT whose result is
 # TREE could have been a fast-forward and needs no run of its own: the commit
 # at the tip of master is an ancestor of HEAD_COMMIT, TREE is exactly
-# HEAD_COMMIT's tree, and HEAD_COMMIT's CI note says pass and was made with
-# the current master's check command. That run then checked this very tree
+# HEAD_COMMIT's tree, and HEAD_COMMIT's CI note counts, says pass and was made
+# with the current master's check command. In a full run too: the note is then
+# the one that run has just made. That run then checked this very tree
 # (Merge_Gate, Test_Every_Master_Commit). A note from another check command,
 # or written by hand without one, doesn't count: the merge result is run.
 ff_note() {
     git -C "$top" merge-base --is-ancestor HEAD "$1" || return 1
     [ "$2" = "$(git -C "$top" rev-parse "$1^{tree}")" ] || return 1
-    ff_text=$(git -C "$top" notes --ref=ci show "$1" 2>/dev/null) || return 1
-    [ "$(echo "$ff_text" | head -n 1)" = "result: pass" ] || return 1
-    ff_by=$(echo "$ff_text" | sed -n "s/^check command: master's, at //p" | head -n 1)
+    ff_text=$("$notes" show "$1") || return 1
+    [ "$(printf '%s\n' "$ff_text" | head -n 1)" = "result: pass" ] || return 1
+    ff_by=$(printf '%s\n' "$ff_text" | sed -n "s/^check command: master's, at //p" | head -n 1)
     [ -n "$ff_by" ] &&
         [ "$(git -C "$top" rev-parse -q --verify "$ff_by^{commit}")" = "$(git -C "$top" rev-parse refs/heads/master)" ]
 }
@@ -251,6 +337,7 @@ else
     echo "CI run of the merge result, as $(git -C "$top" rev-parse --short "$candidate")"
     check "$candidate" || exit 1
     unchecked "$candidate"
+    echo "CI run of the merge result: $result$skipped"
     if [ "$result" != pass ]; then
         echo "The CI run of the merge result failed, so the merge was stopped. Fix the branch and merge again, or run: git merge --abort" >&2
         exit 1
