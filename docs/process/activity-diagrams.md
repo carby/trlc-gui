@@ -208,8 +208,10 @@ flowchart TD
   check command so, and it skips them. Most often that commit is the parent,
   but the gate needn't care: it searches the notes for the key.
 - **Only a real run counts, and the newest one decides.** The gate writes
-  `tests: pass` or `tests: fail` in a note only if the check command's
-  output shows that the tests and the coverage ran. Of the notes with the
+  `tests: pass` in a note if the check command's output shows that the tests
+  and the coverage both passed, `tests: fail` if both ran and either failed,
+  and neither line otherwise. A commit that failed only another check still
+  has a passed run of the tests. Of the notes with the
   key and such a line, it takes the one with the latest `checked:` date, and
   skips only if that is a pass. So a failure found later, for example by a
   forced run, isn't outweighed by an older pass. The skipped commit's note
@@ -299,6 +301,11 @@ flowchart TD
   - a remote-tracking branch can be moved by hand, and master then
     fast-forwards to it.
 
+  One failure isn't recorded: that of a merge result with a run of its own,
+  since the commit it would be noted on is never made. A retry can then find
+  an older pass with the same tests key and skip the tests. A merge with
+  `scripts/merge` normally takes over the head's note and has no such run.
+
   A hosted merge gate closes these gaps later.
 - The notes are kept under their own ref, `refs/notes/ci`, so they don't mix
   with other notes. `git log --notes=ci` shows them.
@@ -313,7 +320,7 @@ what differs is only where the passed keys are kept.
 | Make the key | `scripts/check --tests-key` | the same, in a step; a clone of depth 1 is enough |
 | Find a passed run | search the notes for the key | `actions/cache/restore` with the key; only `cache-hit == 'true'` counts |
 | Skip or run | `scripts/check --gate`, with `--tests-passed-for <key>` if found | the same |
-| Record a pass | the commit's note | `actions/cache/save`, only after a real run that passed: a small file naming the commit, shown in the job summary of a run that skips |
+| Record a pass | the commit's note | `actions/cache/save`, only after a real run that passed: a small file naming the commit (of a pull request its head, not the temporary merge commit), shown in the job summary of a run that skips. The save and the restore must give the same `path` |
 | Force a full run | `CI_FULL=1` | a manual start with an input for it, which deletes the key's entry if the tests fail |
 
 - The job always starts, and skips inside `scripts/check`. A required

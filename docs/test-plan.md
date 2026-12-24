@@ -596,7 +596,7 @@ Inspection (I), Analysis (A) and Demonstration (D, a manual check).
 | `Run_CI_Locally` | I, D, T | Review that the git hooks only call the command; run by hand, the command runs every automated test, UI and system tests included (under Xvfb), and gives the same result as the CI run of the same commit, apart from tests the CI run skips and a test that reads a path in `scripts/unread-paths`, which only the CI run fails (`Skip_Unaffected_Tests`). `tests/test_check_script.py` runs the committed script with stand-ins for its tools: what it needs from the machine, its platform line and the variables it unsets |
 | `Test_Every_Master_Commit` | I, D | Review of the git hooks; a merge that brings two commits that change `src` onto master is seen to give each of them, and the merge commit, a full test run, with the result in each commit's git note; a merge that could have been a fast-forward is seen to give its merge commit the merged commit's note, with a `taken from:` line |
 | `Merge_Gate` | I, D | Review of the git hooks; a direct commit on master is seen to be refused, and a merge with one failing commit is seen not to complete; a merge that could have been a fast-forward, of a commit with a passing CI note, is seen to complete without a new run |
-| `Skip_Unaffected_Tests` | T, A, I, D | Unit, in small repositories. The key stays the same for a change to each listed folder, to `CLAUDE.md`, for an empty commit and in a clone of depth 1; it changes for `README.md`, `roadmap/roadmap.toml`, `src`, `tests`, a new folder, a file moved from `src` to `docs`, `docs` replaced by a symlink, the platform, the check command and the list. The tests run when the only note with the key is a failed one, a taken-over one, a joined one or one for another tree; when a newer run with the key failed; when git fails; with `CI_FULL`; and for a branch that takes `docs` off the list, adds a test that reads it and then breaks it. `tests run on:` names the commit that was run, also through a chain. `scripts/check` moves the listed paths aside only with `--gate`, puts them back, and names them if the tests fail. Analysis, once, on 2026-12-24: over the 264 non-merge commits on master with a parent, the listed folders' hashes and the changed paths agree on every one, and pick 124. Review of the git hooks. In a throwaway clone whose master has this gate and one full run: a commit that changes only `docs` is seen to skip its tests, run the other checks and name the commit the tests were run on; one with a broken requirement is still refused |
+| `Skip_Unaffected_Tests` | T, A, I, D | Unit, in small repositories. The key stays the same for a change to each listed folder, to `CLAUDE.md`, for an empty commit and in a clone of depth 1; it changes for `README.md`, `roadmap/roadmap.toml`, `src`, `tests`, a new folder, a file moved from `src` to `docs`, `docs` replaced by a symlink, the platform, the check command and the list. The tests run when the only note with the key is one whose tests or coverage failed, a taken-over one, a joined one or one for another tree; when a newer run with the key failed; when git fails; with `CI_FULL`; and for a branch that takes `docs` off the list, adds a test that reads it and then breaks it. `tests run on:` names the commit that was run, also through a chain. `scripts/check` moves the listed paths aside only with `--gate`, puts them back, and names them if the tests fail. Analysis, once, on 2026-12-24: over the 264 non-merge commits on master with a parent, the listed folders' hashes and the changed paths agree on every one, and pick 124. Review of the git hooks. In a throwaway clone whose master has this gate and one full run: a commit that changes only `docs` is seen to skip its tests, run the other checks and name the commit the tests were run on; one with a broken requirement is still refused |
 | `Rebase_Before_Merge` | I, D | Review of `scripts/merge`, the merge command that is part of the gate, and the git hooks; a merge with `scripts/merge` of a branch based on an older master is seen to rebase the branch, run each rebased commit and complete with the rebased commits on master; one whose rebase conflicts is seen not to complete, with the branch unchanged; a plain `git merge` of an out-of-date branch is seen to be refused |
 | `Update_From_Remote` | T, I, D | Unit (`tests/test_ci_upstream.py`): the rule for when master can fast-forward, in small repositories with a hand-set tracking ref: behind by merges; equal, ahead, diverged and a commit that isn't the tip; no upstream, a local branch, another remote branch and a missing tracking ref; a direct commit, named in the output; a tag named master. Review of the git hooks and `scripts/merge`; in throwaway clones with a stand-in remote: `git pull --ff-only` of a master behind the remote's is seen to move it to exactly the remote's tip, with no run and no merge commit; a merge into a master that is behind, with `scripts/merge` and with `git merge`, is seen to be refused before any run; a fast-forward to a local branch, to another remote branch, and to a remote's master with a direct commit on it is seen to be refused, and that direct commit to come in through a gated merge; an update of a diverged master is seen to stop with nothing changed |
 | `Code_Coverage` | I, D | Review of `scripts/check` and the coverage settings; code added without a test is seen to fail the CI run |
@@ -689,6 +689,17 @@ happens in each clone, as a merge gate (`Merge_Gate`):
   with a `taken from:` line naming the commit. The note must have been made
   with the current master's check command, so a note written by hand or by
   a branch's own check command doesn't skip the run.
+- Tests that would only repeat a passed run are skipped
+  (`Skip_Unaffected_Tests`): `scripts/check --tests-key` makes a key of all
+  that a commit's tests depend on, and if the newest run with that key
+  passed the tests and the coverage, the gate has `scripts/check` leave both
+  out. `scripts/unread-paths` lists what isn't in the key: `docs`,
+  `lobster`, `requirements`, `roadmap` and `CLAUDE.md`. The gate moves those
+  paths aside while the tests run, so a test that needs one fails there. The
+  note has the key, and either `tests: pass` or `tests: fail`, or else
+  `tests run on:` with the commit they were run on. `.githooks/ci-notes`
+  says which notes count. `CI_FULL=1 scripts/merge <branch>` runs
+  everything, whatever the notes say.
 - A branch is merged with `scripts/merge <branch>`, on master: the merge
   command, which is part of the gate along with the hooks. A branch
   based on an older master is rebased onto master first
@@ -730,8 +741,9 @@ happens in each clone, as a merge gate (`Merge_Gate`):
   on other code: `UV_PYTHON`, `UV_PYTHON_PREFERENCE`,
   `UV_MANAGED_PYTHON`, `UV_NO_MANAGED_PYTHON`,
   `UV_PROJECT_ENVIRONMENT`, `UV_NO_CONFIG`, `UV_NO_SYNC`, `UV_PROJECT`,
-  `UV_WORKING_DIR`, `PYTHONHOME` and `PYTHONPATH`; and `UV_NO_DEV`,
-  `UV_NO_DEFAULT_GROUPS` and `UV_NO_GROUP`, which would leave pytest out.
+  `UV_WORKING_DIR`, `PYTHONHOME` and `PYTHONPATH`; `UV_NO_DEV`,
+  `UV_NO_DEFAULT_GROUPS` and `UV_NO_GROUP`, which would leave pytest out;
+  and `PYTEST_ADDOPTS` and `COVERAGE_RCFILE`, which could shrink the run.
   On exit 2 the gate records nothing and stops the merge, so `git commit`
   retries it once the machine is fixed.
 - The result is recorded against each commit as a git note under
@@ -740,7 +752,7 @@ happens in each clone, as a merge gate (`Merge_Gate`):
   commit exists, so the `post-merge` and `post-commit` hooks put its note on
   the merge commit once git has made it.
 - Each note has a `platform:` line, which `scripts/check` prints: the kernel,
-  the distribution, whether it is WSL, and the version of the Python the
+  the distribution, whether it is WSL, the version of uv, and that of the Python the
   tests run on, the one `.python-version` names in the merge gate. It shows which
   platform each result came from (`Supported_Platforms`).
 - A hosted merge gate and delivery come later. They will call the same
@@ -752,7 +764,7 @@ The control flow is in
 Each CI run checks one exact commit, and runs:
 1. `trlc` on `requirements/`, so the requirements themselves stay valid.
 2. `roadmap check`, at the version `roadmap/roadmap.toml` pins.
-3. `uv run pytest`, the full suite, under `xvfb-run`, so no UI or system
+3. `uv run pytest tests`, the full suite, under `xvfb-run`, so no UI or system
    test is skipped and none shares the developer's desktop.
 4. `coverage report`, which fails the run below 98% branch coverage of
    `trlc_gui` (`Code_Coverage`). Step 3 runs pytest under `coverage run`,
@@ -764,7 +776,8 @@ Each CI run checks one exact commit, and runs:
    no `verified_without_test` justification and no open roadmap item, and
    for a test that traces to no requirement (`Requirements_Traceability`).
 
-The hooks run these through one command that a developer can also start by
+Steps 3 and 4 are left out together when a run with the same tests key
+passed them. The hooks run these through one command that a developer can also start by
 hand before merging (`Run_CI_Locally`), so the two can't drift apart.
 
 A local gate catches mistakes, but can be got round: `--no-verify` skips

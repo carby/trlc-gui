@@ -7,7 +7,7 @@ filed = 2026-12-24
 gate = "tests tagged `# lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests` pass in CI, and in a throwaway clone a docs-only commit is seen to merge without a test run"
 
 [refs]
-files = ["requirements/process.trlc", "scripts/check", ".githooks/ci-gate", "docs/test-plan.md", "docs/process/activity-diagrams.md", "docs/process/use-cases.md"]
+files = ["requirements/process.trlc", "scripts/check", "scripts/unread-paths", ".githooks/ci-gate", ".githooks/ci-notes", "docs/test-plan.md", "docs/process/activity-diagrams.md", "docs/process/use-cases.md"]
 +++
 
 Implement and verify `TRLC_GUI_Process.Skip_Unaffected_Tests` (Should).

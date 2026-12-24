@@ -272,7 +272,14 @@ To work on trlc-gui, in a fresh clone:
    ```
 
    It rebases a branch that is behind master, then merges it with the
-   checks; the merge only completes if they pass.
+   checks; the merge only completes if they pass. A commit whose tests
+   already passed with the same content, such as one that changes only
+   `docs/`, skips them, and the merge says so. To run everything anyway, or
+   to run a commit that failed again:
+
+   ```bash
+   CI_FULL=1 scripts/merge <branch>
+   ```
 
 6. **Update master from the remote**, on master, with your changes
    committed or stashed:
