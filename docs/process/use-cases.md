@@ -158,8 +158,8 @@ flowchart LR
   older Python of uv's draws jagged text; and a distribution upgrade breaks
   a tool installed on its Python. The README gives what the user sees and
   the command that fixes it (`Getting_Started_Guide`), and trlc-gui itself
-  says so for the fonts, the Tkinter package and the jagged text
-  (`Missing_Fonts_Hint`, `Missing_Tkinter_Hint`, `Unsmoothed_Text_Hint`).
+  says so for the fonts and the Tkinter package (`Missing_Fonts_Hint`,
+  `Missing_Tkinter_Hint`).
 - **Set up a clone for development** follows the README's developer part:
   the tools to install, `scripts/setup-hooks` to turn on the merge gate,
   and `scripts/check` to run every check (`Developer_Guide`). Without the
@@ -188,7 +188,7 @@ flowchart LR
 | Install on uv's own Python | `Local_Build_And_Install`, `Python_With_Tk` |
 | Install on the distribution's Python | `Local_Build_And_Install`, `Python_With_Tk` |
 | Update or uninstall trlc-gui | `Local_Build_And_Install`, `Getting_Started_Guide` |
-| Fix a known installation problem | `Getting_Started_Guide`, `Missing_Fonts_Hint`, `Missing_Tkinter_Hint`, `Unsmoothed_Text_Hint` |
+| Fix a known installation problem | `Getting_Started_Guide`, `Missing_Fonts_Hint`, `Missing_Tkinter_Hint` |
 | Set up a clone for development | `Developer_Guide` |
 | Turn on the merge gate | `Developer_Guide`, `Merge_Gate` |
 

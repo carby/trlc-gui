@@ -244,8 +244,8 @@ build-backend = "uv_build"
   wheel carries neither, so the install command names the Python:
   `uv tool install --managed-python --python 3.13 trlc-gui`. The environment
   sees the tkinter of the Python it is made from. If uv already has an
-  older 3.13 of its own, without Xft, it takes that, and `cli` says that
-  the text isn't smoothed (`Unsmoothed_Text_Hint`).
+  older 3.13 of its own, without Xft, it takes that, and the text isn't
+  smoothed; so the README runs `uv python upgrade 3.13` first.
 
 ## 4. Requirements packages
 

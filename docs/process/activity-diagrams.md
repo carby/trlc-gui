@@ -404,7 +404,8 @@ flowchart TD
     what -->|"[update]"| pull("git pull --ff-only in the clone")
     pull --> upg("uv tool upgrade --reinstall trlc-gui")
     upg --> e3(((" "))):::final
-    what -->|"[install]"| inst("uv tool install --managed-python<br/>--python 3.13 &lt;clone&gt;")
+    what -->|"[install]"| ready("uv python upgrade 3.13:<br/>for smooth text")
+    ready --> inst("uv tool install --managed-python<br/>--python 3.13 &lt;clone&gt;")
     inst --> m1{" "}
     m1 --> ok{"did it install?"}
     ok -->|"[no]"| m3{" "}
@@ -426,7 +427,7 @@ flowchart TD
     started -->|"[yes]"| app("the application's<br/>activity diagram 1")
     app --> e2(((" "))):::final
     app -. "on the distribution's Python: it was<br/>upgraded and trlc-gui no longer starts" .-> upg
-    app -. "the text is jagged:<br/>Unsmoothed_Text_Hint" .-> pyup("uv python upgrade 3.13")
+    app -. "the text is jagged" .-> pyup("uv python upgrade 3.13")
     pyup --> m2
 
     classDef initial fill:#000,stroke:#000
@@ -434,7 +435,7 @@ flowchart TD
 ```
 
 - **One command installs, with uv and git, and no system package for
-  Python.** It needs the network, for the dependencies and for the Python
+  Python.** The one before it is only for smooth text. The install needs the network, for the dependencies and for the Python
   itself, about 30 MB, which uv downloads unless it has it; offline
   installs are not covered.
   `uv tool install` of the clone builds the wheel itself, with the same
@@ -451,6 +452,14 @@ flowchart TD
   3.14 if that is the one the machine has; 3.13 it takes only when `t` is
   asked for. Tried on 2026-12-24 with uv 0.14.0 in fresh containers of
   Debian 12 and 13, Ubuntu 22.04, 24.04 and 26.04, and Fedora 45.
+- **Smooth text is prepared before the install, and never enforced**
+  (`Smooth_Fonts`). uv keeps a 3.13 it already has, and one from before uv
+  0.14.0 has a Tk without Xft. `uv python upgrade 3.13`, with uv 0.14.0 or
+  newer, replaces such a build, downloads one if there is none, and
+  otherwise changes nothing (each tried on 2026-12-24). A user who skips
+  it, or whose uv is older, gets a trlc-gui that works, with jagged text.
+  `uv tool install` runs none of trlc-gui's code, so the install itself
+  can't check, and trlc-gui doesn't mention it when it starts.
 - **The distribution's Python is the alternative**, with
   `--python /usr/bin/python3` in place of the two options, its Tkinter
   package installed first, and a version `Python_Project` names. The rest
@@ -482,7 +491,7 @@ flowchart TD
     message; the fix is to install the fontconfig package, with no
     reinstall;
   - with a Python 3.13 that a uv older than 0.14.0 downloaded, the text is
-    jagged and each start prints `Unsmoothed_Text_Hint`'s message; the fix
+    jagged, with no message, so the README describes what it looks like; the fix
     is `uv python upgrade 3.13`, with uv 0.14.0 or newer, which replaces
     the build even when the version stays the same. The installed tool
     follows it, with no reinstall (seen on 2026-12-24);
@@ -649,7 +658,7 @@ flowchart TD
 |---|---|
 | 1. Gate a commit or merge on master | `Merge_Gate`, `Continuous_Integration`, `Test_Every_Master_Commit`, `Rebase_Before_Merge`, `Update_From_Remote` |
 | 2. Run the check suite | `Python_With_Tk`, `Continuous_Integration`, `Run_CI_Locally`, `Requirements_Traceability`, `Code_Coverage`, `Test_Every_Master_Commit` |
-| 3. Install trlc-gui from a clone | `Local_Build_And_Install`, `Getting_Started_Guide`, `Python_With_Tk`, `Missing_Fonts_Hint`, `Missing_Tkinter_Hint`, `Unsmoothed_Text_Hint`, `Command_Line_Launch` |
+| 3. Install trlc-gui from a clone | `Local_Build_And_Install`, `Getting_Started_Guide`, `Python_With_Tk`, `Missing_Fonts_Hint`, `Missing_Tkinter_Hint`, `Smooth_Fonts`, `Command_Line_Launch` |
 | 4. Set up a clone for development | `Developer_Guide`, `Merge_Gate`, `Run_CI_Locally` |
 | 5. Update master from the remote | `Update_From_Remote`, `Merge_Gate`, `Test_Every_Master_Commit` |
 
@@ -684,6 +693,7 @@ flowchart TD
 | Where do the results go? | Git notes under `refs/notes/ci`. | Diagram 1 |
 | Install from the clone, or from a wheel built first? | From the clone: one command, and `uv tool install` builds the wheel with the same backend. `uv build` is its own branch, for packaging. | `Local_Build_And_Install`, diagram 3 |
 | Which Python does the install command name? | uv's own 3.13, with `--managed-python --python 3.13`, since 2026-12-24: from uv 0.14.0 on its Tk has Xft, so users need no system package, on any distribution. For two days before, the distribution's `/usr/bin/python3`, now the alternative. Not 3.14, which uv can answer with a free-threaded build. | `Local_Build_And_Install`, `Python_With_Tk`, diagram 3 |
+| What if the installed Python's Tk can't smooth text? | trlc-gui runs with jagged text and says nothing. The README has the user bring uv's Python up to date before the install, and lists the cure as a known problem. Until 2026-12-24 each start printed a message. | `Smooth_Fonts`, `Getting_Started_Guide`, diagram 3 |
 | Which Python do the checks run on? | The one users get: uv's 3.13, which `.python-version` names, unless `scripts/check --python` names another, such as `/usr/bin/python3` for the alternative install. A hosted CI is to run them on each. | `Python_Project`, `Python_With_Tk`, diagram 2 |
 | Where does the default Python to test come from? | From `.python-version`, in the commit under test. The script used to have the path in it too. The gate runs master's script on the branch's commits, so with the default in the script, no branch could change the project's Python and pass. | `Merge_Gate`, `Python_With_Tk`, diagram 2 |
 | Name another Python to test with an option, or an environment variable? | An option, `--python`. A variable left set in a shell would put the merge gate's run on another Python than the gate promises, which is why the script unsets `UV_PYTHON`. | Diagram 2 |

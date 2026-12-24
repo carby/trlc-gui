@@ -39,4 +39,4 @@ Architecture: the local install is drawn in `docs/process/use-cases.md`, diagram
 
 Done when those requirements are filed in `requirements/`, the test plan says how each is verified, and each requirement that needs work has its own roadmap item. `installable-with-default-python` may be folded into one of them.
 
-When the repository is public: replace the README's `git clone <repository> trlc-gui` placeholder with its URL, and switch its install commands to PyPI. Point the messages of `Missing_Tkinter_Hint` and `Unsmoothed_Text_Hint` to the public instructions too.
+When the repository is public: replace the README's `git clone <repository> trlc-gui` placeholder with its URL, and switch its install commands to PyPI. Point the messages of `Missing_Tkinter_Hint` and `Missing_Fonts_Hint` to the public instructions too.

@@ -21,8 +21,7 @@ conventions:
 
 Covers `Command_Line_Options`, `Fatal_Crash_Trace`, `Debug_Option`,
 `Directory_Argument`, `Default_To_Current_Directory`, `Standard_Shortcuts`,
-`One_Window`, `Missing_Tkinter_Hint`, `Missing_Fonts_Hint` and
-`Unsmoothed_Text_Hint`. This is `cli.main()` and `App.run()`.
+`One_Window`, `Missing_Tkinter_Hint` and `Missing_Fonts_Hint`. This is `cli.main()` and `App.run()`.
 
 ```mermaid
 flowchart TD
@@ -62,11 +61,7 @@ flowchart TD
     nofont -->|"[no: such as<br/>no display]"| nodisplay("print the error to stderr,<br/>without a stack trace")
     nodisplay --> m4
     exit1 --> done1(((" "))):::final
-    tkok -->|"[yes]"| xft{"smooths_text(root)?"}
-    xft -->|"[no: Tk without Xft]"| jagged("print to stderr that the text isn't<br/>smoothed, why, and where to<br/>find how to install it")
-    xft -->|"[yes]"| m3{" "}
-    jagged --> m3
-    m3 --> build("build the one window: list and<br/>details side by side, diagnostics below;<br/>set its minimum size,<br/>bind the shortcuts")
+    tkok -->|"[yes]"| build("build the one window: list and<br/>details side by side, diagnostics below;<br/>set its minimum size,<br/>bind the shortcuts")
     build --> watch("start the watcher thread [diagram 6]<br/>and poll_files() [diagram 4]")
     watch --> load("schedule load(directory) [diagram 4]<br/>for when the main loop is idle")
     load --> mainloop("Tk main loop:<br/>handle events and timers")
@@ -98,12 +93,11 @@ flowchart TD
   and a reinstall as the README says for any other. Only this import is
   caught, so an `ImportError` in trlc-gui's own modules still shows its
   trace (`Errors_To_Stderr`).
-- **Text that isn't smoothed** (`Unsmoothed_Text_Hint`). `smooths_text()`
-  asks Tk for its font system once there is a root. It is `xft` for a
-  Tk built with Xft; one without says `x11`, or lacks the command that
-  answers, which counts as no. The window opens all the same. With Xft,
-  Tk's own default fonts are fontconfig's sans-serif, so the views set no
-  font family (`Smooth_Fonts`).
+- **Smooth text is left to Tk** (`Smooth_Fonts`). With Xft, Tk's own
+  default fonts are fontconfig's sans-serif, so the views set no font
+  family. A Tk without Xft draws the same text jagged, by itself, and
+  `main()` neither asks nor says anything: the README tells how to get
+  smooth text, before the install.
 - **No fonts** (`Missing_Fonts_Hint`). On a machine without any usable font,
   a Tk with Xft raises a `TclError` with `failed to allocate font` in it,
   but not always in the same place: Tk 9 inside `Tk()`, while it sets up
@@ -514,7 +508,7 @@ flowchart TD
 
 | Diagram | Requirements |
 |---|---|
-| 1. Startup and shutdown | `Command_Line_Options`, `Fatal_Crash_Trace`, `Debug_Option`, `Directory_Argument`, `Default_To_Current_Directory`, `Standard_Shortcuts`, `Errors_To_Stderr`, `One_Window`, `Missing_Tkinter_Hint`, `Missing_Fonts_Hint`, `Unsmoothed_Text_Hint` |
+| 1. Startup and shutdown | `Command_Line_Options`, `Fatal_Crash_Trace`, `Debug_Option`, `Directory_Argument`, `Default_To_Current_Directory`, `Standard_Shortcuts`, `Errors_To_Stderr`, `One_Window`, `Missing_Tkinter_Hint`, `Missing_Fonts_Hint` |
 | 2. Load and check files | `Discover_Files`, `Unreadable_Files`, `Use_TRLC_API`, `Partial_Results`, `Checks_Not_Run`, `Contain_TRLC_Failures`, `Unresolved_References`, `Prompt_Reload_On_Change` |
 | 3. Attach a diagnostic | `Unattached_Diagnostics`, `Diagnostic_Counts_In_List`, `Record_Checks_Stopped`, `Jump_To_Diagnostic` |
 | 4. Load, swap and poll | `Responsive_While_Loading`, `Latest_Load_Wins`, `Reload`, `Keep_State_On_Reload`, `Fresh_State_On_Open`, `Prompt_Reload_On_Change` |

@@ -36,3 +36,7 @@ The normal install is `uv tool install --managed-python --python 3.13`, with uv 
 ## 2026-12-24: A machine without fonts gets a message of trlc-gui's own
 
 uv's Python can't bring fontconfig and a font as python3-tk does, and without them Tk fails with a long Tcl error that doesn't say what to install. trlc-gui names the package and exits with status 1, and README.md lists the problem (Missing_Fonts_Hint). Rejected: only listing it in README.md, which a user who installs from PyPI may never see.
+
+## 2026-12-24: Jagged text is an acceptable fallback that only README.md deals with
+
+On a Tk without Xft, trlc-gui starts with text that isn't smoothed and prints nothing about it. README.md says before the install what smooth text needs, uv 0.14.0 or newer and uv python upgrade 3.13, and lists the same cure as a known problem. This removes Unsmoothed_Text_Hint and replaces the part of the decision of 2026-12-23 on uv 0.14.0 that relies on its message; uv 0.14.0 stands. Jagged text works, so it isn't worth a message at every start. A check during the install isn't possible: uv tool install runs none of trlc-gui's code. A machine without fonts still gets its message (Missing_Fonts_Hint), since there no window can open. scripts/check still asks for a Tk with Xft, which the font tests need.

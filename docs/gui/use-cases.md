@@ -75,9 +75,8 @@ drawn in the diagram:
   `Tkinter_GUI`, `Python_With_Tk`, `Command_Line_Launch`, `Supported_Platforms`.
 - **Text:** `Smooth_Fonts`, and `Zoom_Text`, which changes the size of all
   text at any moment.
-- **Installation:** `Missing_Tkinter_Hint`, `Missing_Fonts_Hint` and
-  `Unsmoothed_Text_Hint` print what the Python or the machine it runs on
-  lacks, before any use case starts.
+- **Installation:** `Missing_Tkinter_Hint` and `Missing_Fonts_Hint` print what
+  the Python or the machine it runs on lacks, instead of opening a window.
 - **Command line:** `Command_Line_Options` (`--help` and `--version` exit before
   any use case starts).
 - **Error handling:** `Contain_TRLC_Failures`, `Errors_To_Stderr`,

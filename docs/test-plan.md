@@ -406,15 +406,14 @@ events that must change nothing:
 | A fatal signal | a `trlc-gui` subprocess that sends itself `SIGSEGV` while a load and the watcher run | ended by the signal; faulthandler prints the stack of each of the three threads. faulthandler is off for `--version` and on once the arguments are parsed; with no usable stderr, `enable_crash_trace()` reports it can't, without raising. No core dump |
 | No display | a subprocess with `DISPLAY` unset | message on stderr without a stack trace, exit status 1 |
 
-Two faults in the Tk itself have a message of their own, tested in
+Two faults of the installation have a message of their own, tested in
 `tests/test_cli.py`:
 
 | Fault | How it's injected | Expected |
 |---|---|---|
 | Tkinter can't be imported (`Missing_Tkinter_Hint`) | `sys.modules["tkinter"] = None`, an `ImportError` naming a missing libtk, and a real process where the import fails | the reason, the Python's version and place, `python3-tk` and the README's section on stderr, no stack trace, exit status 1; `--help` and `--version` still work. An `ImportError` in trlc-gui's own modules isn't caught (`Errors_To_Stderr`) |
 | The machine has no fonts (`Missing_Fonts_Hint`) | a `TclError` with Tk's `failed to allocate font`, from `Tk()` as with Tk 9, and from measuring a font as with Tk 8.6; and a real process with Xvfb and a `FONTCONFIG_FILE` that names no font directory, which meets the one or the other by the Python it runs on | `fontconfig` and the README's section on stderr, without Tcl's trace, exit status 1; any other `TclError` is still printed as it is |
-| Tk is built without Xft (`Unsmoothed_Text_Hint`) | the font system reported as `x11`, or a `TclError` asking for it | the window opens, and the message is printed once; nothing with `xft` |
-| Standard error is missing or can't be written | stderr `None`, or one whose write and flush raise `OSError` | the window still opens, and stdout stays empty |
+| Standard error is missing or can't be written | stderr `None`, or one whose write and flush raise `OSError` | an error that is printed doesn't go to stdout or raise; the exit status is still 1 |
 
 Permission tests are skipped when running as root, where `chmod 000`
 doesn't stop reading.
@@ -577,8 +576,8 @@ Inspection (I), Analysis (A) and Demonstration (D, a manual check).
 | `Debug_Option`, `Command_Line_Options` | T | System |
 | `Keyboard_Navigation` | T, D | UI, manual |
 | `Standard_Shortcuts` | T | UI |
-| `Smooth_Fonts` | T, D | UI (`tests/ui/test_fonts.py`: the Xft font system, and every font in use), manual on X11 and under WSLg |
-| `Missing_Tkinter_Hint`, `Missing_Fonts_Hint`, `Unsmoothed_Text_Hint` | T | Unit and system (`tests/test_cli.py`, section 4.4) |
+| `Smooth_Fonts` | T, D | UI (`tests/ui/test_fonts.py`: the Xft font system, and every font in use), manual on X11 and under WSLg; and on one of uv's builds without Xft, such as 3.13.15 from uv 0.13.7: the window opens and works, with jagged text and nothing on stderr |
+| `Missing_Tkinter_Hint`, `Missing_Fonts_Hint` | T | Unit and system (`tests/test_cli.py`, section 4.4) |
 | `Zoom_Text` | T, D | UI (`tests/ui/test_text_size.py`, `test_record_tree.py`, `test_diagnostics_pane.py`, `test_details_pane.py`, `test_app.py` and `test_fonts.py`), manual |
 | `Read_Only` | T, A | Non-functional, static (no write-mode `open`) |
 | `Use_TRLC_API`, `Tkinter_GUI` | A | Static (import rules) |

@@ -963,20 +963,12 @@ classDiagram
     function only builds the message, from the error and `this_python()`:
     the Python's version and `sys.base_prefix`, the installation behind the
     tool's own environment;
-  - if `smooths_text(root)` is false, prints `unsmoothed_text()` and goes on
-    (`Unsmoothed_Text_Hint`). It is true when Tk's
-    `::tk::pkgconfig get fontsystem` says `xft`, and false for any other
-    answer or a `TclError`, as from a Tk without that command. All three
-    messages are in `cli`, since they are about the installation, not the
-    window, and end with a pointer to the README's section that helps:
-    *Known problems* for the fonts and the smoothing, the install section
-    for Tkinter. The section names are constants, so one change points them
-    elsewhere once there is a public page. For a Python of uv's own,
-    `unsmoothed_text()` names the cure, `uv python upgrade` with that
-    Python's minor version and uv 0.14.0 or newer; for any other, a
-    reinstall. `uvs_own()` tells which, by the `uv = ` line that
-    uv writes in the `pyvenv.cfg` of its environments and a base prefix
-    named as uv names its builds;
+  - keeps both messages in `cli`, since they are about the installation,
+    not the window. Each ends with a pointer to the README's section that
+    helps: *Known problems* for the fonts, the install section for Tkinter.
+    The section names are constants, so one change points them elsewhere
+    once there is a public page. A Tk without Xft gets no message
+    (`Smooth_Fonts`);
   - prints these messages, and its other one-line errors, with
     `complain()`, which prints to stderr, or nowhere if stderr is missing
     or can't be written to.
@@ -1454,8 +1446,7 @@ classDiagram
 | `Read_Only` | No class opens a project file for writing, and trlc only reads. |
 | `Missing_Tkinter_Hint` | `cli.main`, `cli.missing_tkinter`, `cli.this_python`, `cli.complain` |
 | `Missing_Fonts_Hint` | `cli.main`, `cli.no_fonts`, `cli.missing_fonts`, `cli.complain` |
-| `Unsmoothed_Text_Hint` | `cli.main`, `cli.smooths_text`, `cli.unsmoothed_text`, `cli.this_python`, `cli.complain` |
-| `Smooth_Fonts` | Tk's own named fonts in every view: fontconfig's sans-serif, on a Tk with Xft |
+| `Smooth_Fonts` | Tk's own named fonts in every view: fontconfig's sans-serif, on a Tk with Xft; without it, the same views with Tk's X core fonts |
 | `Tkinter_GUI`, `Minimal_Dependencies`, `Python_Project`, `Python_With_Tk` | The whole design: Tkinter and the standard library only. |
 | `Supported_Platforms` | The whole design: POSIX paths, `os.scandir`, `faulthandler` on Linux. |
 
