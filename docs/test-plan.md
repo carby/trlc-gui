@@ -713,9 +713,9 @@ happens in each clone, as a merge gate (`Merge_Gate`):
 - `scripts/check` is the one command (`Run_CI_Locally`). Run it by hand from
   anywhere in the repository. It exits 2, before any step, if the machine
   lacks uv, `xvfb-run`, `fc-match`, the pinned roadmap CLI, or a Python to
-  test, of 3.11 to 3.14, that can import Tkinter, and says which. That
-  Python is `/usr/bin/python3`, or the one `--python` names, by version or
-  path; `tests/test_check_script.py` runs it on stand-in machines that
+  test, of 3.11 to 3.14, whose Tkinter has a Tk built with Xft, and says
+  which. That Python is the one `.python-version` names, or the one
+  `--python` names, by version or path; `tests/test_check_script.py` runs it on stand-in machines that
   lack them. It first unsets what would put the tests on another Python or
   on other code: `UV_PYTHON`, `UV_PYTHON_PREFERENCE`,
   `UV_MANAGED_PYTHON`, `UV_NO_MANAGED_PYTHON`,
@@ -731,7 +731,7 @@ happens in each clone, as a merge gate (`Merge_Gate`):
   the merge commit once git has made it.
 - Each note has a `platform:` line, which `scripts/check` prints: the kernel,
   the distribution, whether it is WSL, and the version of the Python the
-  tests run on, `/usr/bin/python3` in the merge gate. It shows which
+  tests run on, the one `.python-version` names in the merge gate. It shows which
   platform each result came from (`Supported_Platforms`).
 - A hosted merge gate and delivery come later. They will call the same
   command, so the checks themselves don't change.
