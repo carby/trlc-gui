@@ -492,7 +492,7 @@ doesn't stop reading.
   `uv tool uninstall trlc-gui` leaves no command and no tool. It resolves
   from the index, so it needs the network unless uv's cache has the index
   pages. A failed step names itself, its stderr and the uv version: the
-  test is written against uv 0.11.
+  test is written against uv 0.14.
 
 ### 4.6 Non-functional tests
 

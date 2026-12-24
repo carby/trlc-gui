@@ -5,8 +5,8 @@ with no virtual environment active and no Python named.
 
 The same wheel is also installed into a virtual environment, as pip would
 from PyPI, and its metadata is checked to ask for nothing but Python 3.11
-or newer and trlc: what pins this project to the distribution's Python
-stays out of the package.
+or newer and trlc: what pins this project to uv's own Python 3.13 stays
+out of the package.
 
 The dependencies are held to the versions in uv.lock, so what is
 installed is what the other tests ran with. A tool install resolves from
