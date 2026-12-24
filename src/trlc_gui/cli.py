@@ -18,8 +18,10 @@ import sys
 from importlib.metadata import version
 from pathlib import Path
 
-# The section of README.md that both messages about Python's Tk point to.
+# The sections of README.md that the messages about the installation point
+# to.
 INSTALL_SECTION = "Install, update and uninstall"
+PROBLEMS_SECTION = "Known problems"
 
 
 def main(argv=None):
@@ -63,14 +65,18 @@ def main(argv=None):
         return 1
     try:
         root = tkinter.Tk()
+        # A Tk built with Xft, on a machine without fonts, fails here: Tk 9
+        # in Tk() itself, Tk 8.6 only once a font is used.
+        root.tk.call("font", "metrics", "TkDefaultFont", "-linespace")
     except tkinter.TclError as error:
-        # Such as no display, over SSH without X forwarding: not a bug, so
-        # no stack trace.
-        complain(f"trlc-gui: cannot open a window: {error}")
+        # Neither is a bug, so no stack trace.
+        if no_fonts(error):
+            # Missing_Fonts_Hint.
+            complain(missing_fonts())
+        else:
+            # Such as no display, over SSH without X forwarding.
+            complain(f"trlc-gui: cannot open a window: {error}")
         return 1
-    if not smooths_text(root):
-        # Unsmoothed_Text_Hint: said once, and the window opens all the same.
-        complain(unsmoothed_text())
 
     from trlc_gui.model.background import BackgroundLoader
     from trlc_gui.model.watcher import FileWatcher
@@ -107,40 +113,29 @@ def missing_tkinter(error):
     return (
         f"trlc-gui: cannot load Tkinter: {error}\n"
         f"trlc-gui runs on {this_python()}.\n"
-        "- If that is your Linux distribution's own Python,"
-        " /usr/bin/python3,\n"
-        "  install the distribution's Tkinter package: python3-tk on Debian"
-        " and\n"
-        "  Ubuntu.\n"
-        "- If it is any other Python, install that package, then install"
-        " trlc-gui\n"
-        f'  again on /usr/bin/python3: see "{INSTALL_SECTION}" in\n'
-        "  trlc-gui's README.md.")
+        "- If that is your Linux distribution's own Python, in /usr,"
+        " install the\n"
+        "  distribution's Tkinter package: python3-tk on Debian.\n"
+        "- If it is any other Python, install trlc-gui again on the Python"
+        " that\n"
+        f'  "{INSTALL_SECTION}" in trlc-gui\'s README.md names.')
 
 
-def smooths_text(root):
-    """True if root's Tk smooths text: one built with Xft."""
-    import tkinter
-
-    try:
-        return root.tk.call("::tk::pkgconfig", "get", "fontsystem") == "xft"
-    except tkinter.TclError:
-        # Such as a Tk without that command.
-        return False
+def no_fonts(error):
+    """True if error, a TclError, is Tk finding no font to use."""
+    # Tk 9 gives this inside a longer text, about its own startup script.
+    return "failed to allocate font" in str(error)
 
 
-def unsmoothed_text():
-    """The message for a Tk that doesn't smooth text
-    (Unsmoothed_Text_Hint)."""
+def missing_fonts():
+    """The message for a machine without any usable font
+    (Missing_Fonts_Hint)."""
     return (
-        "trlc-gui: text is not smoothed, because this Python's Tk is built"
-        " without Xft:\n"
-        f"  {this_python()}\n"
-        "To smooth it, install your Linux distribution's Tkinter package"
-        " (python3-tk\n"
-        "on Debian and Ubuntu), then install trlc-gui again on"
-        " /usr/bin/python3: see\n"
-        f'"{INSTALL_SECTION}" in trlc-gui\'s README.md.')
+        "trlc-gui: cannot open a window: no font was found.\n"
+        "Install fontconfig and a font (on Debian, the package fontconfig"
+        " brings both),\n"
+        f'then start trlc-gui again. See "{PROBLEMS_SECTION}" in trlc-gui\'s'
+        " README.md.")
 
 
 def enable_crash_trace():

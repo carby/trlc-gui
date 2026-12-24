@@ -280,14 +280,6 @@ section "Text" {
     derived_from = [Tkinter_GUI]
   }
 
-  Requirement Unsmoothed_Text_Hint {
-    description = "If the Tk it runs on is built without Xft, the application shall start and work all the same, and shall print one message to standard error each time it starts that says its text is not smoothed, why, and what to do about it: on a Python that uv provides, the uv version and the command that replace that Python with one that smooths text; on any other, to install it on the Python that the installation instructions name, and where to find them."
-    kind        = Kind.Functional
-    priority    = Priority.Should
-    rationale   = "uv keeps a Python build it already has, and the Tk of its builds from before uv 0.14.0 has no Xft, so even the install command README.md gives can end up on one, and running it again doesn't help: uv python upgrade does, under the installed trlc-gui. Jagged text is a worse trlc-gui, not a broken one, so refusing to start would be too harsh, but without a word the user can't know that better text is one command away. Standard error is where the user who started it from a terminal looks, and a message in the window would stay in the way of a user who can't change the installation."
-    derived_from = [Smooth_Fonts, Python_With_Tk]
-  }
-
   Requirement Zoom_Text {
     description = "The application shall make all text in its window larger with Ctrl+Plus, smaller with Ctrl+Minus, and the default size again with Ctrl+0, accepting Ctrl+= for Ctrl+Plus and the keypad's plus, minus and 0, and shall keep the record list, the record details and the diagnostics readable together at every size it offers."
     kind        = Kind.Functional
