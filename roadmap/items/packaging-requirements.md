@@ -17,7 +17,7 @@ Why it matters: `Command_Line_Launch` promises a command that starts like any in
 
 The purpose is to write requirements, with their verification in the test plan, for:
 - **Packaging:** what the published package contains and where it is published.
-- **Installation:** which commands are supported, and that they give a Python that meets `Python_With_Tk`, e.g. `uv tool install --python /usr/bin/python3 trlc-gui`.
+- **Installation:** which commands are supported, and that they give a Python that meets `Python_With_Tk`, first `uv tool install --managed-python --python 3.13 trlc-gui`.
 - **Deployment in CI:** how a CI job installs and runs trlc-gui, or its checks, on a fresh machine.
 - **End-user guidance:** instructions that get a new user up and running (the one-line error when tkinter is missing is `Missing_Tkinter_Hint`, in `smooth-fonts`).
 
@@ -26,7 +26,7 @@ The purpose is to write requirements, with their verification in the test plan, 
 - `pipx install --python /usr/bin/python3`; needs python3-tk and pipx;
 - `uv tool install --python /usr/bin/python3`; needs python3-tk and uv.
 
-A plain `pip install` outside a virtual environment is refused there (`externally-managed-environment`). `uv-python-by-default` would make the global install need uv alone.
+A plain `pip install` outside a virtual environment is refused there (`externally-managed-environment`). `uv-python-by-default` makes the global install need uv alone.
 
 Decided on 2026-12-18 (decisions.md): trlc-gui is published on PyPI, once the repository is on GitHub. Until then, `Local_Build_And_Install` covers building and installing from a clone, and `Getting_Started_Guide` the end-user guidance; what is left here is publishing, installing from PyPI, and deployment in CI. Publishing needs, found in the DevOps review of the branch that made the decision:
 - the license: GPLv3-compatible, since the loader copies part of trlc 4, which is GPLv3; today there is no LICENSE file, and the sdist has neither it nor the README;
@@ -39,4 +39,4 @@ Architecture: the local install is drawn in `docs/process/use-cases.md`, diagram
 
 Done when those requirements are filed in `requirements/`, the test plan says how each is verified, and each requirement that needs work has its own roadmap item. `installable-with-default-python` may be folded into one of them.
 
-When the repository is public: replace the README's `git clone <repository> trlc-gui` placeholder with its URL, and switch its install commands to PyPI. Point the messages of `Missing_Tkinter_Hint` and `Unsmoothed_Text_Hint` to the public instructions too.
+When the repository is public: replace the README's `git clone <repository> trlc-gui` placeholder with its URL, and switch its install commands to PyPI. Point the messages of `Missing_Tkinter_Hint` and `Missing_Fonts_Hint` to the public instructions too.

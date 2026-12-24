@@ -16,7 +16,7 @@ dependencies = [
 trlc-gui = "trlc_gui.cli:main"
 
 [build-system]
-requires = ["uv_build>=0.11,<0.12"]
+requires = ["uv_build>=0.11,<0.15"]
 build-backend = "uv_build"
 
 [dependency-groups]
@@ -29,10 +29,14 @@ dev = [
 ]
 
 [tool.uv]
-# Python_With_Tk: the distribution's Python has a Tk built with Xft; of uv's
-# own builds only the newest do. .python-version names the interpreter; this
-# only keeps uv's own builds out.
-python-preference = "only-system"
+# Python_With_Tk: the project's environment is on uv's own build of the
+# version .python-version names, as the README's install command gives a user.
+# This keeps the distribution's and other Pythons out.
+python-preference = "only-managed"
+# From this release on, the Pythons uv downloads have a Tk built with Xft. An
+# older build already on the machine can still be taken; scripts/check refuses
+# it.
+required-version = ">=0.14.0"
 
 [tool.coverage.run]
 # Code_Coverage: branch coverage of the application's own code.

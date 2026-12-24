@@ -15,7 +15,6 @@ from pathlib import Path
 from conftest import expected_python
 
 ROOT = Path(__file__).resolve().parent.parent
-DISTRIBUTION_PYTHON = "/usr/bin/python3"
 
 
 def pyproject():
@@ -37,11 +36,13 @@ def test_dependencies_are_managed_with_uv():
     assert "uv_build" in pyproject()["build-system"]["build-backend"]
 
 
-def test_uv_makes_the_environment_on_the_distributions_python():
+def test_uv_makes_the_environment_on_its_own_python_3_13():
     # lobster-trace: TRLC_GUI.Python_With_Tk
     version = (ROOT / ".python-version").read_text().strip()
-    assert version == DISTRIBUTION_PYTHON
-    assert pyproject()["tool"]["uv"]["python-preference"] == "only-system"
+    assert version == "3.13"
+    uv = pyproject()["tool"]["uv"]
+    assert uv["python-preference"] == "only-managed"
+    assert uv["required-version"] == ">=0.14.0"
 
 
 def test_tests_run_on_the_expected_python():

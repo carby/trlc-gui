@@ -506,15 +506,18 @@ def cannot_import(monkeypatch, module, reason):
 
 
 def assert_names_this_python_and_what_to_install(message):
-    # The two messages break their lines in different places.
+    # Whatever the lines are broken at.
     message = " ".join(message.split())
-    assert (f"Python {platform.python_version()} in {sys.base_prefix}"
+    assert (f"trlc-gui runs on Python {platform.python_version()} in"
+            f" {sys.base_prefix}." in message)
+    assert ("your Linux distribution's own Python, in /usr, install the"
+            " distribution's Tkinter package: python3-tk on Debian."
             in message)
-    assert "distribution's Tkinter package" in message
-    assert "python3-tk" in message
-    assert "install trlc-gui again on /usr/bin/python3" in message
-    assert '"Install, update and uninstall" in' in message
-    assert "README.md" in message
+    assert ("any other Python, install trlc-gui again on uv's Python,"
+            ' as "Install, update and uninstall" in trlc-gui\'s README.md'
+            ' says.'
+            in message)
+    assert "/usr/bin/python3" not in message
 
 
 def test_without_tkinter_says_what_to_install_and_returns_1(monkeypatch,
@@ -568,50 +571,104 @@ def test_a_process_without_tkinter_still_has_help_and_version(tmp_path):
         assert "trlc" in done.stdout
 
 
+# What Tk says when it finds no font: Tk 8.6 when a font is first measured,
+# Tk 9 already in Tk(), inside the report on its startup script.
+FONT_ERROR = ("failed to allocate font due to internal system font engine"
+              " problem")
+FONT_ERROR_FROM_TK_9 = (
+    "Can't find a usable tk.tcl in the following directories: \n"
+    "    /usr/lib/tk9.0\n\n"
+    f"/usr/lib/tk9.0/tk.tcl: {FONT_ERROR}\n{FONT_ERROR}\n"
+    "    while executing\n\"font metrics $font -linespace\"")
+
+
+def stand_in_tk(monkeypatch, from_tk=None, from_measuring=None):
+    """Replace Tk() with a stand-in that needs no display: it, or measuring
+    its default font, raises a TclError with the given text."""
+    class Root:
+        class tk:
+            def call(*command):
+                assert command == ("font", "metrics", "TkDefaultFont",
+                                   "-linespace")
+                if from_measuring:
+                    raise tkinter.TclError(from_measuring)
+                return 15
+
+    def make():
+        if from_tk:
+            raise tkinter.TclError(from_tk)
+        return Root()
+
+    monkeypatch.setattr(tkinter, "Tk", make)
+
+
 def test_an_import_error_in_trlc_guis_own_code_is_not_caught(monkeypatch):
     # lobster-trace: TRLC_GUI.Errors_To_Stderr
     # A bug, so it reaches Python, which prints its stack trace.
-    monkeypatch.setattr(tkinter, "Tk", object)
-    monkeypatch.setattr(cli, "smooths_text", lambda root: True)
+    stand_in_tk(monkeypatch)
     cannot_import(monkeypatch, "trlc_gui.ui.app", "a bug")
     with pytest.raises(ImportError, match="a bug"):
         cli.main([])
 
 
-@pytest.mark.parametrize("answer, smooths", [
-    ("xft", True), ("x11", False),
-    (tkinter.TclError('invalid command name "::tk::pkgconfig"'), False)])
-def test_text_is_smoothed_only_by_a_tk_with_xft(answer, smooths):
-    # lobster-trace: TRLC_GUI.Unsmoothed_Text_Hint
-    class Root:
-        class tk:
-            def call(*command):
-                assert command == ("::tk::pkgconfig", "get", "fontsystem")
-                if isinstance(answer, Exception):
-                    raise answer
-                return answer
-
-    assert cli.smooths_text(Root) is smooths
-
-
-def test_unsmoothed_text_is_said_once_and_the_window_opens(
-        tk_root, monkeypatch, capsys, project):
-    # lobster-trace: TRLC_GUI.Unsmoothed_Text_Hint
-    monkeypatch.setattr(cli, "smooths_text", lambda root: False)
-    status, seen = run_main(monkeypatch, [str(project("minimal"))])
-    assert (status, seen["title"]) == (0, "TRLC GUI")
-    assert seen["records"]
+@pytest.mark.parametrize("errors", [
+    {"from_tk": FONT_ERROR_FROM_TK_9}, {"from_measuring": FONT_ERROR}],
+    ids=["Tk()", "measuring"])
+def test_without_fonts_says_what_to_install_and_returns_1(monkeypatch,
+                                                          capsys, errors):
+    # lobster-trace: TRLC_GUI.Missing_Fonts_Hint
+    stand_in_tk(monkeypatch, **errors)
+    assert cli.main([]) == 1
     out, err = capsys.readouterr()
     assert out == ""
-    assert err.count("trlc-gui: text is not smoothed, because this Python's"
-                     " Tk is built without Xft:\n") == 1
-    assert_names_this_python_and_what_to_install(err)
+    assert err.startswith("trlc-gui: cannot open a window: no font was"
+                          " found.\n")
+    message = " ".join(err.split())
+    assert "Install fontconfig and a font" in message
+    assert "on Debian, the package fontconfig brings both" in message
+    assert "start trlc-gui again" in message
+    assert '"Known problems" in trlc-gui\'s README.md' in message
+    # None of Tcl's text, and no stack trace.
+    assert "allocate" not in err and "Traceback" not in err
 
 
-def test_smoothed_text_is_not_mentioned(tk_root, monkeypatch, capsys,
-                                        tmp_path):
-    # lobster-trace: TRLC_GUI.Unsmoothed_Text_Hint
-    monkeypatch.setattr(cli, "smooths_text", lambda root: True)
+@pytest.mark.parametrize("where", ["from_tk", "from_measuring"])
+def test_any_other_tcl_error_is_printed_as_it_is(monkeypatch, capsys, where):
+    # lobster-trace: TRLC_GUI.Missing_Fonts_Hint
+    stand_in_tk(monkeypatch, **{where: "something else"})
+    assert cli.main([]) == 1
+    assert capsys.readouterr() == (
+        "", "trlc-gui: cannot open a window: something else\n")
+
+
+def test_a_machine_without_fonts_gets_the_message(tmp_path, tk_root):
+    # lobster-trace: TRLC_GUI.Missing_Fonts_Hint
+    # A real process whose fontconfig is configured with no font directory:
+    # the file must exist, or fontconfig falls back to the system's fonts.
+    # tk_root only makes the test need a display.
+    config = tmp_path / "fonts.conf"
+    config.write_text('<?xml version="1.0"?>\n<fontconfig>'
+                      f"<cachedir>{tmp_path / 'cache'}</cachedir>"
+                      "</fontconfig>\n")
+    check = (
+        "import sys, tkinter\n"
+        "from trlc_gui import cli\n"
+        "tkinter.Tk.mainloop = lambda root, n=0: None\n"
+        f"sys.exit(cli.main([{str(tmp_path)!r}]))\n")
+    result = subprocess.run(
+        [sys.executable, "-c", check],
+        env={**os.environ, "FONTCONFIG_FILE": str(config)},
+        capture_output=True, text=True, timeout=60)
+    # fontconfig may print lines of its own about its configuration.
+    stderr = "".join(line for line in result.stderr.splitlines(keepends=True)
+                     if not line.startswith("Fontconfig "))
+    assert (result.returncode, result.stdout, stderr) == (
+        1, "", cli.missing_fonts() + "\n")
+
+
+def test_a_normal_start_prints_nothing_to_stderr(tk_root, monkeypatch,
+                                                 capsys, tmp_path):
+    # lobster-trace: TRLC_GUI.Smooth_Fonts
     status, seen = run_main(monkeypatch, [str(tmp_path)])
     assert (status, capsys.readouterr()) == (0, ("", ""))
 
@@ -625,6 +682,10 @@ class Unwritable(io.TextIOBase):
     def flush(self):
         raise OSError(28, "No space left on device")
 
+    def close(self):
+        """Nothing: else it is flushed again when garbage collected, and
+        pytest warns of the error."""
+
 
 def closed_stream():
     stream = io.StringIO()
@@ -635,13 +696,12 @@ def closed_stream():
 @pytest.mark.parametrize("stderr", [
     lambda: None, Unwritable, closed_stream],
     ids=["none", "full disk", "closed"])
-def test_the_window_opens_though_the_message_cannot_be_printed(
-        tk_root, monkeypatch, capsys, tmp_path, stderr):
-    # lobster-trace: TRLC_GUI.Unsmoothed_Text_Hint
-    monkeypatch.setattr(cli, "smooths_text", lambda root: False)
+def test_without_a_usable_stderr_missing_fonts_still_returns_1(
+        monkeypatch, capsys, stderr):
+    # lobster-trace: TRLC_GUI.Missing_Fonts_Hint
+    stand_in_tk(monkeypatch, from_measuring=FONT_ERROR)
     monkeypatch.setattr(sys, "stderr", stderr())
-    status, seen = run_main(monkeypatch, [str(tmp_path)])
-    assert (status, seen["title"]) == (0, "TRLC GUI")
+    assert cli.main([]) == 1
     assert capsys.readouterr().out == ""
 
 
@@ -658,8 +718,10 @@ def test_without_a_stderr_an_error_does_not_go_to_stdout(monkeypatch,
     assert capsys.readouterr().out == ""
 
 
-def test_the_readme_has_the_section_the_messages_name():
+def test_the_readme_has_the_sections_the_messages_name():
     # lobster-trace: TRLC_GUI.Missing_Tkinter_Hint
-    # lobster-trace: TRLC_GUI.Unsmoothed_Text_Hint
+    # lobster-trace: TRLC_GUI.Missing_Fonts_Hint
     readme = Path(__file__).resolve().parent.parent / "README.md"
-    assert f"## {cli.INSTALL_SECTION}" in readme.read_text().splitlines()
+    headings = readme.read_text().splitlines()
+    assert f"## {cli.INSTALL_SECTION}" in headings
+    assert f"## {cli.PROBLEMS_SECTION}" in headings

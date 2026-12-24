@@ -78,17 +78,22 @@ flowchart TB
   time, and it's one more native library that could crash
   (`Fatal_Crash_Trace`). The GUI can't avoid it without patching trlc, so
   it's on the [upstream wish list](../trlc-upstream-wishlist.md).
-- **tkinter comes from the distribution** (`Python_With_Tk`). It is part of
+- **tkinter comes with the Python** (`Python_With_Tk`). It is part of
   Python's standard library, so it isn't a declared dependency, and none
-  can bring it: Debian and Ubuntu ship it as the system package
-  python3-tk. `.python-version` holds the path `/usr/bin/python3` rather
-  than a version, so uv makes the project's own environment, where the
-  tests and the CI run happen, on the distribution's Python. A version
-  would let uv take one of its own builds, whose Tk has Xft only in the
-  newest, or a self-built one from the PATH. `python-preference = "only-system"` only
-  keeps uv's own builds out should the path go; `UV_PYTHON` overrides
-  both, so scripts/check unsets it. The script's own option, `--python`, is
-  the one way to run the checks on another Python.
+  can bring it. uv's own builds include it; Debian and Ubuntu ship theirs
+  as the system package python3-tk. `.python-version` says `3.13`, and
+  `python-preference = "only-managed"` keeps to uv's builds, so the
+  project's own environment, where the tests and the CI run happen, is on
+  the Python the README's install command gives a user.
+  `required-version = ">=0.14.0"` stops an older uv, whose builds have a Tk
+  without Xft. It can't stop such a build that is already on the machine:
+  scripts/check refuses that. These three settings and the tests that hold
+  them change in one commit: with only some of them changed, uv and the
+  tests disagree on the Python. A developer updates uv, and its Python
+  3.13, before that commit is merged. `UV_PYTHON` and `UV_PYTHON_PREFERENCE`
+  override the project's settings, so scripts/check unsets them. The
+  script's own option, `--python`, is the one way to run the checks on
+  another Python.
 - **Tests aren't shipped.** `tests/` sits next to `src/`, outside the
   wheel. The model tests run without a display. The UI tests need one:
   run by hand without a display they are skipped, but the CI run gives
@@ -218,7 +223,7 @@ trlc-gui/
 trlc-gui = "trlc_gui.cli:main"
 
 [build-system]
-requires = ["uv_build>=0.11,<0.12"]
+requires = ["uv_build>=0.11,<0.15"]
 build-backend = "uv_build"
 ```
 
@@ -228,18 +233,19 @@ build-backend = "uv_build"
 - **`uv_build`** is uv's own build backend. It expects the `src/` layout
   above, needs no configuration, and is used only to build, so it adds no
   runtime dependency (`Python_Project`, `Minimal_Dependencies`). The range
-  matches uv 0.11, the release in use now.
+  takes in uv 0.14, the lowest the project works with, so uv uses the
+  backend it has built in and needs no download for it.
 - **The `src/` layout** means tests import the installed package, never the
   source directory by accident. So a test also catches a module missing
   from the wheel.
 - `uv tool install .` or `uv tool install trlc-gui` then puts `trlc-gui` on
   the user's `PATH`, with its own environment. uv's tool commands read
   neither the project's `[tool.uv]` nor its `.python-version`, and the
-  wheel carries neither, so the install command names the interpreter:
-  `uv tool install --python /usr/bin/python3 trlc-gui`. The environment
-  sees the tkinter of the Python it is made from. Without `--python`, uv
-  can take a build of its own, and if that is an older one, without Xft,
-  `cli` says that the text isn't smoothed (`Unsmoothed_Text_Hint`).
+  wheel carries neither, so the install command names the Python:
+  `uv tool install --managed-python --python 3.13 trlc-gui`. The environment
+  sees the tkinter of the Python it is made from. If uv already has an
+  older 3.13 of its own, without Xft, it takes that, and the text isn't
+  smoothed; so the README runs `uv python upgrade 3.13` first.
 
 ## 4. Requirements packages
 
@@ -285,7 +291,7 @@ flowchart LR
 | `Minimal_Dependencies` | Only `trlc` is declared. `PyVCG` and `cvc5` come with it |
 | `Command_Line_Launch` | `[project.scripts]` and `[build-system]` in `pyproject.toml`; `uv tool install` |
 | `Tkinter_GUI` | `tkinter` from the standard library, imported only by `cli` and `ui`. A widget ttk has comes from ttk, and no module imports another standard library UI, such as `curses` or `turtle`. The import-rule test checks all three |
-| `Python_With_Tk` | `.python-version` and `python-preference = "only-system"`. Tests check both, and that the tests run on `/usr/bin/python3`'s installation, unless `scripts/check --python` names another, with a Tk built with Xft |
+| `Python_With_Tk` | `.python-version`, `python-preference = "only-managed"` and `required-version`. Tests check all three, and that the tests run on the Python they give, unless `scripts/check --python` names another, with a Tk built with Xft |
 | `Use_TRLC_API` | Only `trlc_gui.model.loader` imports `trlc` |
 | `Requirements_Traceability` | The requirements' two packages, and the one rule in `lobster/trlc.yaml` that takes in both |
 

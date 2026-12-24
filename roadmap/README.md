@@ -40,9 +40,9 @@ work is done. **Close it in the same branch as the code**, so it moves to
 
 *No open item depends on another or on a milestone, so there is no chart.*
 
-### Now (1)
+### Now (0)
 
-2. [Install on uv's own Python by default, with no system package](items/uv-python-by-default.md) — filed 2026-12-22<br>  **Gate:** README.md's normal install needs uv and no sudo, and gives smooth text in fresh containers of every distribution it covers; Python_With_Tk, Python_Project, Local_Build_And_Install and Getting_Started_Guide say so; the wheel still installs with pip into a virtual environment<br>  **Depends on:** [Implement and test Smooth_Fonts](archive/smooth-fonts.md) (shipped), [Run the checks on any supported Python version](archive/checks-on-any-python.md) (shipped)
+*Empty.*
 
 ### Next (0)
 

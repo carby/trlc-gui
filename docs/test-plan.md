@@ -406,14 +406,14 @@ events that must change nothing:
 | A fatal signal | a `trlc-gui` subprocess that sends itself `SIGSEGV` while a load and the watcher run | ended by the signal; faulthandler prints the stack of each of the three threads. faulthandler is off for `--version` and on once the arguments are parsed; with no usable stderr, `enable_crash_trace()` reports it can't, without raising. No core dump |
 | No display | a subprocess with `DISPLAY` unset | message on stderr without a stack trace, exit status 1 |
 
-Two faults in the Tk itself have a message of their own, tested in
+Two faults of the installation have a message of their own, tested in
 `tests/test_cli.py`:
 
 | Fault | How it's injected | Expected |
 |---|---|---|
 | Tkinter can't be imported (`Missing_Tkinter_Hint`) | `sys.modules["tkinter"] = None`, an `ImportError` naming a missing libtk, and a real process where the import fails | the reason, the Python's version and place, `python3-tk` and the README's section on stderr, no stack trace, exit status 1; `--help` and `--version` still work. An `ImportError` in trlc-gui's own modules isn't caught (`Errors_To_Stderr`) |
-| Tk is built without Xft (`Unsmoothed_Text_Hint`) | the font system reported as `x11`, or a `TclError` asking for it | the window opens, and the message is printed once; nothing with `xft` |
-| Standard error is missing or can't be written | stderr `None`, or one whose write and flush raise `OSError` | the window still opens, and stdout stays empty |
+| The machine has no fonts (`Missing_Fonts_Hint`) | a `TclError` with Tk's `failed to allocate font`, from `Tk()` as with Tk 9, and from measuring a font as with Tk 8.6; and a real process with Xvfb and a `FONTCONFIG_FILE` that names no font directory, which meets the one or the other by the Python it runs on | `fontconfig` and the README's section on stderr, without Tcl's trace, exit status 1; any other `TclError` is still printed as it is |
+| Standard error is missing or can't be written | stderr `None`, or one whose write and flush raise `OSError` | an error that is printed doesn't go to stdout or raise; the exit status is still 1 |
 
 Permission tests are skipped when running as root, where `chmod 000`
 doesn't stop reading.
@@ -465,7 +465,7 @@ doesn't stop reading.
   `trlc-gui --help`, run by its path, prints the usage, and with no
   display it says so and exits 1. The wheel's metadata asks for
   `>=3.11` and depends on trlc alone (`Python_Project`,
-  `Minimal_Dependencies`): what ties the project to the distribution's
+  `Minimal_Dependencies`): what ties the project to uv's own
   Python isn't in the package, so the way to PyPI stays open.
 - **Install from a clone** (`Local_Build_And_Install`, process activity
   diagram 3), in `tests/system/test_local_install.py`: `git clone` the
@@ -473,25 +473,26 @@ doesn't stop reading.
   from, which puts it on a branch, as the merge gate's commit is on
   none, and clone that. `uv build` of the clone gives exactly a wheel
   and an sdist, each with every module in `src/` and the wheel with no
-  tests and the `trlc-gui` entry point. `uv tool install --python
-  /usr/bin/python3 <clone>`, with nothing in the environment steering uv
+  tests and the `trlc-gui` entry point. `uv tool install
+  --managed-python --python 3.13 <clone>`, with nothing in the environment steering uv
   or git (an active virtual environment, `UV_PYTHON`, constraints, the
   resolution strategy, the user's git configuration and the like; the
   user's uv configuration file and index are trusted), installs into a
-  temporary tool directory on the distribution's Python: the tool's
-  version, base prefix and Tcl library are those `/usr/bin/python3`
+  temporary tool directory on uv's Python 3.13: the tool's
+  version, base prefix and Tcl library are those that Python
   reports. When `scripts/check --python` names another Python, the test
-  installs on that one instead. Its receipt names
+  installs on that one instead, by its path; the alternative install is
+  tested so, with `/usr/bin/python3`. Its receipt names
   only the clone, with no constraints, trlc is within `pyproject.toml`'s
   range, and `trlc-gui --help` runs by name. A change pulled into the
   clone, twice, is installed each time by `uv tool upgrade --reinstall
-  trlc-gui`, the command the README gives, on the distribution's Python
+  trlc-gui`, the command the README gives, on the same Python
   still; that test is also tagged `Getting_Started_Guide`, for the
   README's update command (without `--reinstall`, the second is missed);
   `uv tool uninstall trlc-gui` leaves no command and no tool. It resolves
   from the index, so it needs the network unless uv's cache has the index
   pages. A failed step names itself, its stderr and the uv version: the
-  test is written against uv 0.11.
+  test is written against uv 0.14.
 
 ### 4.6 Non-functional tests
 
@@ -548,6 +549,12 @@ Run before a release, on a real display:
    and the current link in view. The smallest window at the largest size
    offered fits beside the desktop's panel, and the directory dialog's
    text follows the size.
+7. Run trlc-gui on a Tk without Xft, such as uv's CPython 3.13.15 from
+   uv 0.13.7 (not 3.13.5, which on some machines aborts at any text
+   label): open a project,
+   select a record, follow a link and zoom. All of it works, with jagged
+   text, and standard error stays empty (`Smooth_Fonts`). No automated test
+   does this, since `scripts/check` refuses such a Tk.
 
 ## 5. Requirements traceability
 
@@ -575,16 +582,16 @@ Inspection (I), Analysis (A) and Demonstration (D, a manual check).
 | `Debug_Option`, `Command_Line_Options` | T | System |
 | `Keyboard_Navigation` | T, D | UI, manual |
 | `Standard_Shortcuts` | T | UI |
-| `Smooth_Fonts` | T, D | UI (`tests/ui/test_fonts.py`: the Xft font system, and every font in use), manual on X11 and under WSLg |
-| `Missing_Tkinter_Hint`, `Unsmoothed_Text_Hint` | T | Unit and system (`tests/test_cli.py`, section 4.4) |
+| `Smooth_Fonts` | T, D | UI (`tests/ui/test_fonts.py`: the Xft font system, and every font in use), manual on X11 and under WSLg; the fallback without Xft by demonstration only (section 4.7, item 7), and that a normal start prints nothing to stderr in `tests/test_cli.py` |
+| `Missing_Tkinter_Hint`, `Missing_Fonts_Hint` | T | Unit and system (`tests/test_cli.py`, section 4.4) |
 | `Zoom_Text` | T, D | UI (`tests/ui/test_text_size.py`, `test_record_tree.py`, `test_diagnostics_pane.py`, `test_details_pane.py`, `test_app.py` and `test_fonts.py`), manual |
 | `Read_Only` | T, A | Non-functional, static (no write-mode `open`) |
 | `Use_TRLC_API`, `Tkinter_GUI` | A | Static (import rules) |
 | `Minimal_Dependencies` | T, A | System (`tests/system/test_install.py`): the wheel's `Requires-Dist` is only `trlc` |
-| `Python_Project`, `Python_With_Tk` | I, T | Review of `pyproject.toml` and `.python-version`. `tests/test_project.py` repeats what a machine can check: `requires-python` is `>=3.11` and the running version within 3.11 to 3.14, `uv.lock` and the `uv_build` backend, `.python-version` naming `/usr/bin/python3` with `python-preference = "only-system"`, and the tests running on that Python, or on the one `scripts/check --python` names. `tests/ui/test_fonts.py` checks that its Tk has Xft, `tests/test_check_script.py` that `scripts/check` refuses a machine without a usable one, the system tests that the wheel asks for `>=3.11` and the install uses the distribution's Python, or the one named |
+| `Python_Project`, `Python_With_Tk` | I, T | Review of `pyproject.toml` and `.python-version`. `tests/test_project.py` repeats what a machine can check: `requires-python` is `>=3.11` and the running version within 3.11 to 3.14, `uv.lock` and the `uv_build` backend, `.python-version` naming 3.13 with `python-preference = "only-managed"` and a `required-version` of uv 0.14.0 or newer, and the tests running on that Python, or on the one `scripts/check --python` names. `tests/ui/test_fonts.py` checks that its Tk has Xft, `tests/test_check_script.py` that `scripts/check` refuses a machine without a usable one, the system tests that the wheel asks for `>=3.11` and the install uses uv's 3.13, or the one named. Before a release or a change to the install, `scripts/check --python /usr/bin/python3` tests the distribution's |
 | `Supported_Platforms` | T, I | All automated tests run on Linux and under WSL |
 | `Command_Line_Launch` | T | System (installability: as a uv tool and into a virtual environment) |
-| `Local_Build_And_Install` | T | System (section 4.5, install from a clone): `uv build` of a clone gives a wheel and an sdist with every module; `uv tool install --python /usr/bin/python3 <clone>` (no `uv.lock` constraints, so it needs the network) gives a `trlc-gui` that runs by name, on the distribution's Python and its Tcl/Tk (or those of the Python `scripts/check --python` names), with trlc within `pyproject.toml`'s range; after each of two `git pull`s, `uv tool upgrade --reinstall trlc-gui` installs the change, on the same Python; `uv tool uninstall trlc-gui` removes it |
+| `Local_Build_And_Install` | T | System (section 4.5, install from a clone): `uv build` of a clone gives a wheel and an sdist with every module; `uv tool install --managed-python --python 3.13 <clone>` (no `uv.lock` constraints, so it needs the network) gives a `trlc-gui` that runs by name, on that Python and its Tcl/Tk (or those of the Python `scripts/check --python` names), with trlc within `pyproject.toml`'s range; after each of two `git pull`s, `uv tool upgrade --reinstall trlc-gui` installs the change, on the same Python; `uv tool uninstall trlc-gui` removes it |
 | `Continuous_Integration` | I, D | Review of the git hooks; a merge that breaks each check in turn is seen to fail the CI run |
 | `Run_CI_Locally` | I, D, T | Review that the git hooks only call the command; run by hand, the command runs every automated test, UI and system tests included (under Xvfb), and gives the same result as the CI run of the same commit. `tests/test_check_script.py` runs the committed script with stand-ins for its tools: what it needs from the machine, its platform line and the variables it unsets |
 | `Test_Every_Master_Commit` | I, D | Review of the git hooks; a merge that brings two commits onto master is seen to give each of them, and the merge commit, a full test run, with the result in each commit's git note; a merge that could have been a fast-forward is seen to give its merge commit the merged commit's note, with a `taken from:` line |
@@ -593,7 +600,7 @@ Inspection (I), Analysis (A) and Demonstration (D, a manual check).
 | `Update_From_Remote` | T, I, D | Unit (`tests/test_ci_upstream.py`): the rule for when master can fast-forward, in small repositories with a hand-set tracking ref: behind by merges; equal, ahead, diverged and a commit that isn't the tip; no upstream, a local branch, another remote branch and a missing tracking ref; a direct commit, named in the output; a tag named master. Review of the git hooks and `scripts/merge`; in throwaway clones with a stand-in remote: `git pull --ff-only` of a master behind the remote's is seen to move it to exactly the remote's tip, with no run and no merge commit; a merge into a master that is behind, with `scripts/merge` and with `git merge`, is seen to be refused before any run; a fast-forward to a local branch, to another remote branch, and to a remote's master with a direct commit on it is seen to be refused, and that direct commit to come in through a gated merge; an update of a diverged master is seen to stop with nothing changed |
 | `Code_Coverage` | I, D | Review of `scripts/check` and the coverage settings; code added without a test is seen to fail the CI run |
 | `Requirements_Traceability` | T, I, D | Review of the LOBSTER configuration; removing a requirement's only test is seen to fail the CI run. `tests/test_traceability.py` runs the script's search for pending requirements on a stand-in roadmap: a name from each of the two packages in open items is found, and two in one item; a name an item only mentions, an archived item, a name without a package and names from other packages are ignored |
-| `Getting_Started_Guide` | I, D | Review of `README.md` against items (1) to (7); in a fresh container of each distribution it covers, with only the prerequisites the README names, and a display (WSLg's, or Xvfb with a screenshot), each install and start command is run as written and the installed `trlc-gui` is seen to open a project |
+| `Getting_Started_Guide` | T, I, D | `tests/test_readme.py` (the install, update and uninstall commands, and no distribution named outside *Known problems* and *For developers*); review of `README.md` against items (1) to (7); in fresh containers of the official Python images, with only the prerequisites the README names, and Xvfb with a screenshot, each install and start command is run as written and the installed `trlc-gui` is seen to open a project: the normal install in one, the install on the system's Python in each of `python:3.11` to `python:3.14`. The install on the system's Python is also run with a Python of uv's there, and stays on the system's. Each known problem that a container can reproduce is reproduced and its fix run: a missing python3-tk on `python:3.13`'s `/usr/bin/python3`, which is Debian's; a missing libtk and missing fonts in `python:3.13-slim` |
 | `Developer_Guide` | I, D | Review of `README.md` against the requirement; on a fresh clone of master, following it is seen to turn on the merge gate and give a passing `scripts/check` |
 
 **Tracing with LOBSTER.** BMW's LOBSTER tools check this table

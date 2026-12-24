@@ -3,13 +3,15 @@ process activity diagram 3; test plan, section 4.5).
 
 From a git clone of the commit under test, with uv's commands only:
 `uv build` gives the wheel and the sdist; `uv tool install
---python /usr/bin/python3 <clone>` installs the trlc-gui command on the
-distribution's own Python, with its Tkinter and Tcl/Tk; after a `git pull`,
+--managed-python --python 3.13 <clone>` installs the trlc-gui command on
+uv's own Python 3.13, with its Tkinter and Tcl/Tk; after a `git pull`,
 `uv tool upgrade --reinstall trlc-gui` installs the new code, each time, on
-the same Python; `uv tool uninstall trlc-gui` removes it.
+the same Python; `uv tool uninstall trlc-gui` removes it. The commands are
+the README's (conftest), with the clone for ".". The README's `uv python
+upgrade` isn't run: it would change the developer's Pythons.
 
-When scripts/check --python names another Python, the install is on that
-one instead (conftest.expected_python).
+When UV_PYTHON names another Python, as scripts/check --python has it, the
+install is on that one instead, by its path.
 
 Unlike test_install.py, the install isn't held to uv.lock: it resolves
 from the package index within pyproject.toml's ranges, as an install
@@ -23,11 +25,12 @@ The clone is of the committed HEAD: changes not committed aren't in it,
 as they wouldn't be in a user's clone. HEAD may be on no branch, as in the
 merge gate, so the stand-in for the repository the user pulls from puts
 it on one. The whole flow runs once, in the fixture, which records what
-each step gave; each test checks one step. Written against uv 0.11.
+each step gave; each test checks one step. Written against uv 0.14.
 """
 
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import tarfile
@@ -36,7 +39,12 @@ import zipfile
 from pathlib import Path
 
 import pytest
-from conftest import expected_python
+from conftest import (
+    README_INSTALL,
+    README_UNINSTALL,
+    README_UPGRADE,
+    expected_python,
+)
 from packaging.requirements import Requirement
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -57,12 +65,6 @@ STEERING = (
     "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX",
     "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT",
 )
-
-PYTHON = expected_python()
-
-# The README's commands, where PYTHON is the distribution's, as by default.
-INSTALL = ["tool", "install", "--python", PYTHON]
-UPGRADE = ["tool", "upgrade", "--reinstall"]
 
 # Run with -I, so nothing in the environment or the current directory can
 # stand in for the installed package. Tcl's library is where the Tcl/Tk
@@ -92,6 +94,9 @@ def flow(tmp_path_factory):
     if uv is None:
         pytest.fail("the local install test needs uv on the PATH",
                     pytrace=False)
+    python = expected_python()
+    # Read before the environment is cleared of it.
+    named = os.environ.get("UV_PYTHON")
     where = tmp_path_factory.mktemp("local-install")
     env = {name: value for name, value in os.environ.items()
            if name not in STEERING}
@@ -114,8 +119,16 @@ def flow(tmp_path_factory):
                         f" {uv_version}:\n{done.stderr}", pytrace=False)
         return done
 
-    def uv_step(*args, timeout=SLOW):
-        return step(uv, *args, timeout=timeout)
+    def readme_step(command, clone=None):
+        """Run one of the README's command lines, with the clone for ".";
+        with a Python named, that replaces the line's choice of one."""
+        if named:
+            command = command.replace("--managed-python --python 3.13",
+                                      shlex.join(["--python", named]))
+        program, *args = shlex.split(command)
+        assert program == "uv"
+        args = [str(clone) if arg == "." else arg for arg in args]
+        return step(uv, *args, timeout=SLOW)
 
     # "upstream" stands for the repository the user clones and pulls from:
     # its HEAD on a branch, which the gate's commit is not.
@@ -127,7 +140,8 @@ def flow(tmp_path_factory):
     seen = {"head": step("git", "rev-parse", "HEAD", cwd=clone).stdout,
             "root_head": step("git", "rev-parse", "HEAD", cwd=ROOT).stdout}
 
-    uv_step("build", "--quiet", "--out-dir", str(where / "dist"), str(clone))
+    step(uv, "build", "--quiet", "--out-dir", str(where / "dist"),
+         str(clone), timeout=SLOW)
     # uv also writes a .gitignore there.
     seen["dist"] = sorted(path.name for path in (where / "dist").iterdir()
                           if path.name.endswith((".whl", ".tar.gz")))
@@ -137,9 +151,12 @@ def flow(tmp_path_factory):
     def probe():
         return json.loads(step(str(tool_python), "-I", "-c", PROBE).stdout)
 
-    uv_step(*INSTALL, str(clone))
+    readme_step(README_INSTALL, clone)
     seen["installed"] = probe()
-    seen["expected"] = json.loads(step(PYTHON, "-I", "-c", ASK).stdout)
+    seen["expected"] = json.loads(step(python, "-I", "-c", ASK).stdout)
+    # Where uv keeps its own builds, if the install is to be on one.
+    seen["uv_pythons"] = (
+        None if named else step(uv, "python", "dir").stdout.strip())
     seen["receipt"] = tomllib.loads(
         (where / "tools" / "trlc-gui" / "uv-receipt.toml").read_text())
     seen["help"] = subprocess.run(
@@ -158,10 +175,10 @@ def flow(tmp_path_factory):
              "--no-verify", "--all", "--message", f"change {pull}",
              cwd=upstream)
         step("git", "pull", "--quiet", "--ff-only", cwd=clone)
-        uv_step(*UPGRADE, "trlc-gui")
+        readme_step(README_UPGRADE)
         seen["upgraded"].append(probe())
 
-    uv_step("tool", "uninstall", "trlc-gui")
+    readme_step(README_UNINSTALL)
     seen["left"] = {"bin": sorted(p.name for p in (where / "bin").iterdir()),
                     "tool": (where / "tools" / "trlc-gui").exists()}
     seen["where"] = where
@@ -170,11 +187,15 @@ def flow(tmp_path_factory):
 
 def on_the_expected_python(installed, flow):
     """The tool runs on the Python it was installed with, and on that
-    Python's Tcl/Tk: by default the distribution's."""
+    Python's Tcl/Tk: by default uv's own 3.13."""
     expected = flow["expected"]
     assert installed["version"] == expected["version"]
     assert installed["base"] == expected["base"]
     assert installed["tcl"] == expected["tcl"]
+    if flow["uv_pythons"] is not None:
+        assert installed["version"] == [3, 13]
+        assert Path(installed["base"]).resolve().is_relative_to(
+            Path(flow["uv_pythons"]).resolve())
 
 
 def test_the_clone_is_of_the_commit_under_test(flow):
@@ -216,7 +237,7 @@ def test_both_distributions_hold_the_whole_application(flow):
                   ) == modules
 
 
-def test_the_install_uses_the_distributions_python_and_its_tk(flow):
+def test_the_install_uses_the_expected_python_and_its_tk(flow):
     # lobster-trace: TRLC_GUI_Process.Local_Build_And_Install
     # lobster-trace: TRLC_GUI.Python_With_Tk
     installed = flow["installed"]

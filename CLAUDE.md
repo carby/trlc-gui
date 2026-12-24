@@ -2,12 +2,12 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-trlc-gui is a read-only Tkinter desktop browser for requirements written in [TRLC](https://github.com/bmw-software-engineering/trlc). Its own requirements are written in TRLC too, and every test traces to one. Linux only (WSL included), CPython 3.11 to 3.14 on the distribution's own Python (`/usr/bin/python3`), run through uv.
+trlc-gui is a read-only Tkinter desktop browser for requirements written in [TRLC](https://github.com/bmw-software-engineering/trlc). Its own requirements are written in TRLC too, and every test traces to one. Linux only (WSL included), CPython 3.11 to 3.14, by default uv's own 3.13 (`.python-version`), run through uv 0.14.0 or newer.
 
 ## Commands
 
 ```bash
-scripts/check                                        # every check the merge gate runs; needs uv, xvfb-run, fc-match, python3-tk and the pinned roadmap CLI
+scripts/check                                        # every check the merge gate runs; needs uv and its Python 3.13, xvfb-run, fc-match and the pinned roadmap CLI
 scripts/check --python 3.12                          # the same on another Python: a version uv has downloaded, or an interpreter's path
 uv run trlc-gui requirements                         # run the app, here on its own requirements
 uv run --locked pytest tests/model                   # tests that need no display

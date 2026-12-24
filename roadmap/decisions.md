@@ -28,3 +28,19 @@ The supported versions follow python.org's own list (https://devguide.python.org
 ## 2026-12-23: Installing on uv's own Python needs uv 0.14.0 or newer
 
 0.14.0 is the oldest uv seen to download Python builds whose Tk smooths text; 0.13.7's don't, though both offer a CPython 3.12.16, so the Python version can't tell them apart. Older versions of uv aren't supported for that install, since uv is easy to upgrade. uv keeps a build it already has, so a user with an older one gets a working trlc-gui with unsmoothed text and the message of Unsmoothed_Text_Hint; nothing more is done for that case. This holds for uv-python-by-default, once that is built; today's install, on the distribution's Python, still works with the uv that README.md names.
+
+## 2026-12-24: trlc-gui is installed on uv's own Python 3.13 by default, and checked on it
+
+The normal install is `uv tool install --managed-python --python 3.13`, with uv 0.14.0 or newer, and the project's environment and the merge gate use the same Python, so the checks test what users get. This carries out the decision of 2026-12-22 and replaces /usr/bin/python3 as the way to install. The distribution's Python stays supported, and is tested with `scripts/check --python /usr/bin/python3`. Rejected: 3.14, since uv answers it with a free-threaded build when that is the only 3.14 it has, and trlc's cvc5 has no wheels for one; keeping the gate on the distribution's Python, which would test the alternative install and leave the normal one to runs by hand.
+
+## 2026-12-24: A machine without fonts gets a message of trlc-gui's own
+
+uv's Python can't bring fontconfig and a font as python3-tk does, and without them Tk fails with a long Tcl error that doesn't say what to install. trlc-gui names the package and exits with status 1, and README.md lists the problem (Missing_Fonts_Hint). Rejected: only listing it in README.md, which a user who installs from PyPI may never see.
+
+## 2026-12-24: Jagged text is an acceptable fallback that only README.md deals with
+
+On a Tk without Xft, trlc-gui starts with text that isn't smoothed and prints nothing about it. README.md says before the install what smooth text needs, uv 0.14.0 or newer and uv python upgrade 3.13, and lists the same cure as a known problem. This removes Unsmoothed_Text_Hint and replaces the part of the decision of 2026-12-23 on uv 0.14.0 that relies on its message; uv 0.14.0 stands. Jagged text works, so it isn't worth a message at every start. The one exception seen, uv's CPython 3.13.5, aborts on some machines at any text label in any program; the same command replaces it, and README.md lists it. A check during the install isn't possible: uv tool install runs none of trlc-gui's code. A machine without fonts still gets its message (Missing_Fonts_Hint), since there no window can open. scripts/check still asks for a Tk with Xft, which the font tests need.
+
+## 2026-12-24: Debian is the reference, and README.md talks of Python versions, not distributions
+
+README.md says which Python versions trlc-gui works on and gives one set of instructions, held to working on Debian and tested in the official Python container images, which run it. uv brings the Python, so which distribution ships which version no longer matters to a user. Other distributions aren't tested or listed: Debian's derivatives are close to it, and the further from Debian a user has chosen to go, the more they are used to working such things out. Package names appear only in the known problems. Rejected: a table of distributions, and containers of each.
