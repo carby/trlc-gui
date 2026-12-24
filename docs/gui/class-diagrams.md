@@ -955,7 +955,8 @@ classDiagram
     [test plan](../test-plan.md)). If `Tk()` raises
     `TclError`, for example when there's no display, it prints only the
     message and returns 1. If `no_fonts(error)`, which looks for Tk's
-    `failed to allocate font` in it, it prints `missing_fonts()` instead
+    `failed to allocate font` in it, from `Tk()` or from measuring
+    `TkDefaultFont` right after it, it prints `missing_fonts()` instead
     (`Missing_Fonts_Hint`);
   - if `import tkinter` raises `ImportError`, prints
     `missing_tkinter(error)` and returns 1 (`Missing_Tkinter_Hint`). That
@@ -967,9 +968,15 @@ classDiagram
     `::tk::pkgconfig get fontsystem` says `xft`, and false for any other
     answer or a `TclError`, as from a Tk without that command. All three
     messages are in `cli`, since they are about the installation, not the
-    window, and end with the same pointer to the README's install
-    section, so one change points them elsewhere once there is a public
-    page;
+    window, and end with a pointer to the README's section that helps:
+    *Known problems* for the fonts and the smoothing, the install section
+    for Tkinter. The section names are constants, so one change points them
+    elsewhere once there is a public page. For a Python of uv's own,
+    `unsmoothed_text()` names the cure, `uv python upgrade` with that
+    Python's minor version and uv 0.14.0 or newer; for any other, a
+    reinstall. `uvs_own()` tells which, by the `uv = ` line that
+    uv writes in the `pyvenv.cfg` of its environments and a base prefix
+    named as uv names its builds;
   - prints these messages, and its other one-line errors, with
     `complain()`, which prints to stderr, or nowhere if stderr is missing
     or can't be written to.

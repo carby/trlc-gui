@@ -220,10 +220,10 @@ section "Error handling" {
   }
 
   Requirement Missing_Fonts_Hint {
-    description = "If Tk cannot open the window because the machine has no usable fonts or no fontconfig configuration, the trlc-gui command shall print a message to standard error, without a stack trace or Tcl's own, and exit with status 1. The message shall say that no font was found, name the system package that brings fontconfig and a font (fontconfig on Debian, Ubuntu and Fedora), and say where to find the installation instructions."
+    description = "If Tk cannot open the window because the machine has no usable font, the trlc-gui command shall print a message to standard error, without a stack trace or Tcl's own, and exit with status 1. The message shall say that no font was found, name the system package that brings fontconfig and a font (fontconfig on Debian, Ubuntu and Fedora), and say where README.md describes the problem."
     kind        = Kind.Functional
     priority    = Priority.Should
-    rationale   = "A Tk built with Xft takes its fonts from fontconfig, and with none it fails before any window opens, with a long Tcl error that names a 'font engine problem' and not what to install. Seen on 2026-12-24 with uv's Python in fresh containers of Debian 12 and 13, Ubuntu 22.04, 24.04 and 26.04, and Fedora 45; installing the fontconfig package, which brings a font, fixed it on all six. The distribution's Tkinter package brings fontconfig along, but uv's Python can't. Every desktop has both, so this is for a bare machine, such as a WSL distribution without a desktop."
+    rationale   = "A Tk built with Xft takes its fonts from fontconfig, and with none it fails before any window opens, with a long Tcl error that names a 'font engine problem' and not what to install. Seen on 2026-12-24 with uv's Python in fresh containers of Debian 12 and 13, Ubuntu 22.04, 24.04 and 26.04, and Fedora 45; installing the fontconfig package, which brings a font, fixed it on all six. The distribution's Tkinter package normally brings them along, so its Python rarely has the problem, but uv's Python can't. Every desktop has both, so this is for a bare machine, such as a WSL distribution without a desktop."
     derived_from = [Command_Line_Launch, Smooth_Fonts, Python_With_Tk]
   }
 
@@ -281,10 +281,10 @@ section "Text" {
   }
 
   Requirement Unsmoothed_Text_Hint {
-    description = "If the Tk it runs on is built without Xft, the application shall start and work all the same, and shall print one message to standard error each time it starts that says its text is not smoothed, why, and where to find how to install it with a Python that smooths it."
+    description = "If the Tk it runs on is built without Xft, the application shall start and work all the same, and shall print one message to standard error each time it starts that says its text is not smoothed, why, and what to do about it: on a Python that uv provides, the uv version and the command that replace that Python with one that smooths text; on any other, to install it on the Python that the installation instructions name, and where to find them."
     kind        = Kind.Functional
     priority    = Priority.Should
-    rationale   = "uv keeps a Python build it already has, and the Tk of its builds from before uv 0.14.0 has no Xft, so even the install command README.md gives can end up on one. Jagged text is a worse trlc-gui, not a broken one, so refusing to start would be too harsh, but without a word the user can't know that better text is one command away. Standard error is where the user who started it from a terminal looks, and a message in the window would stay in the way of a user who can't change the installation."
+    rationale   = "uv keeps a Python build it already has, and the Tk of its builds from before uv 0.14.0 has no Xft, so even the install command README.md gives can end up on one, and running it again doesn't help: uv python upgrade does, under the installed trlc-gui. Jagged text is a worse trlc-gui, not a broken one, so refusing to start would be too harsh, but without a word the user can't know that better text is one command away. Standard error is where the user who started it from a terminal looks, and a message in the window would stay in the way of a user who can't change the installation."
     derived_from = [Smooth_Fonts, Python_With_Tk]
   }
 

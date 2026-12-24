@@ -87,7 +87,10 @@ flowchart TB
   the Python the README's install command gives a user.
   `required-version = ">=0.14.0"` stops an older uv, whose builds have a Tk
   without Xft. It can't stop such a build that is already on the machine:
-  scripts/check refuses that. `UV_PYTHON` and `UV_PYTHON_PREFERENCE`
+  scripts/check refuses that. These three settings and the tests that hold
+  them change in one commit: with only some of them changed, uv and the
+  tests disagree on the Python. A developer updates uv, and its Python
+  3.13, before that commit is merged. `UV_PYTHON` and `UV_PYTHON_PREFERENCE`
   override the project's settings, so scripts/check unsets them. The
   script's own option, `--python`, is the one way to run the checks on
   another Python.
@@ -220,7 +223,7 @@ trlc-gui/
 trlc-gui = "trlc_gui.cli:main"
 
 [build-system]
-requires = ["uv_build>=0.11,<0.12"]
+requires = ["uv_build>=0.11,<0.15"]
 build-backend = "uv_build"
 ```
 
@@ -230,7 +233,8 @@ build-backend = "uv_build"
 - **`uv_build`** is uv's own build backend. It expects the `src/` layout
   above, needs no configuration, and is used only to build, so it adds no
   runtime dependency (`Python_Project`, `Minimal_Dependencies`). The range
-  matches uv 0.11, the release in use now.
+  takes in uv 0.14, the lowest the project works with, so uv uses the
+  backend it has built in and needs no download for it.
 - **The `src/` layout** means tests import the installed package, never the
   source directory by accident. So a test also catches a module missing
   from the wheel.

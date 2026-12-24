@@ -17,7 +17,7 @@ Why it matters: `Command_Line_Launch` promises a command that starts like any in
 
 The purpose is to write requirements, with their verification in the test plan, for:
 - **Packaging:** what the published package contains and where it is published.
-- **Installation:** which commands are supported, and that they give a Python that meets `Python_With_Tk`, e.g. `uv tool install --python /usr/bin/python3 trlc-gui`.
+- **Installation:** which commands are supported, and that they give a Python that meets `Python_With_Tk`, first `uv tool install --managed-python --python 3.13 trlc-gui`.
 - **Deployment in CI:** how a CI job installs and runs trlc-gui, or its checks, on a fresh machine.
 - **End-user guidance:** instructions that get a new user up and running (the one-line error when tkinter is missing is `Missing_Tkinter_Hint`, in `smooth-fonts`).
 

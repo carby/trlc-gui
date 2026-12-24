@@ -28,3 +28,11 @@ The supported versions follow python.org's own list (https://devguide.python.org
 ## 2026-12-23: Installing on uv's own Python needs uv 0.14.0 or newer
 
 0.14.0 is the oldest uv seen to download Python builds whose Tk smooths text; 0.13.7's don't, though both offer a CPython 3.12.16, so the Python version can't tell them apart. Older versions of uv aren't supported for that install, since uv is easy to upgrade. uv keeps a build it already has, so a user with an older one gets a working trlc-gui with unsmoothed text and the message of Unsmoothed_Text_Hint; nothing more is done for that case. This holds for uv-python-by-default, once that is built; today's install, on the distribution's Python, still works with the uv that README.md names.
+
+## 2026-12-24: trlc-gui is installed on uv's own Python 3.13 by default, and checked on it
+
+The normal install is `uv tool install --managed-python --python 3.13`, with uv 0.14.0 or newer, and the project's environment and the merge gate use the same Python, so the checks test what users get. This carries out the decision of 2026-12-22 and replaces /usr/bin/python3 as the way to install. The distribution's Python stays supported, and is tested with `scripts/check --python /usr/bin/python3`. Rejected: 3.14, since uv answers it with a free-threaded build when that is the only 3.14 it has, and trlc's cvc5 has no wheels for one; keeping the gate on the distribution's Python, which would test the alternative install and leave the normal one to runs by hand.
+
+## 2026-12-24: A machine without fonts gets a message of trlc-gui's own
+
+uv's Python can't bring fontconfig and a font as python3-tk does, and without them Tk fails with a long Tcl error that doesn't say what to install. trlc-gui names the package and exits with status 1, and README.md lists the problem (Missing_Fonts_Hint). Rejected: only listing it in README.md, which a user who installs from PyPI may never see.

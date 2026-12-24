@@ -412,7 +412,7 @@ Two faults in the Tk itself have a message of their own, tested in
 | Fault | How it's injected | Expected |
 |---|---|---|
 | Tkinter can't be imported (`Missing_Tkinter_Hint`) | `sys.modules["tkinter"] = None`, an `ImportError` naming a missing libtk, and a real process where the import fails | the reason, the Python's version and place, `python3-tk` and the README's section on stderr, no stack trace, exit status 1; `--help` and `--version` still work. An `ImportError` in trlc-gui's own modules isn't caught (`Errors_To_Stderr`) |
-| The machine has no fonts (`Missing_Fonts_Hint`) | a `TclError` with Tk's `failed to allocate font`, and a real process with Xvfb and a `FONTCONFIG_FILE` that names no font directory | `fontconfig` and the README's section on stderr, without Tcl's trace, exit status 1; any other `TclError` is still printed as it is |
+| The machine has no fonts (`Missing_Fonts_Hint`) | a `TclError` with Tk's `failed to allocate font`, from `Tk()` as with Tk 9, and from measuring a font as with Tk 8.6; and a real process with Xvfb and a `FONTCONFIG_FILE` that names no font directory, which meets the one or the other by the Python it runs on | `fontconfig` and the README's section on stderr, without Tcl's trace, exit status 1; any other `TclError` is still printed as it is |
 | Tk is built without Xft (`Unsmoothed_Text_Hint`) | the font system reported as `x11`, or a `TclError` asking for it | the window opens, and the message is printed once; nothing with `xft` |
 | Standard error is missing or can't be written | stderr `None`, or one whose write and flush raise `OSError` | the window still opens, and stdout stays empty |
 

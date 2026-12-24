@@ -54,7 +54,8 @@ flowchart TD
     notk --> m4{" "}
     m4 --> exit1("return 1")
     impok -->|"[yes]"| tk("create Tk()")
-    tk --> tkok{"Tk() succeeded?"}
+    tk --> measure("measure Tk's default font")
+    measure --> tkok{"did both succeed?"}
     tkok -->|"[no: TclError]"| nofont{"no_fonts(error)?"}
     nofont -->|"[yes]"| fonthint("print missing_fonts() to stderr:<br/>no font was found, and<br/>what to install")
     fonthint --> m4
@@ -103,14 +104,17 @@ flowchart TD
   answers, which counts as no. The window opens all the same. With Xft,
   Tk's own default fonts are fontconfig's sans-serif, so the views set no
   font family (`Smooth_Fonts`).
-- **No fonts** (`Missing_Fonts_Hint`). A Tk with Xft on a machine without
-  fontconfig's configuration or any font fails inside `Tk()`, while it sets
-  up its theme: a `TclError` of a dozen lines, with `failed to allocate
-  font` in it. `no_fonts()` looks for those words, since Tk gives no error
-  code for it, and `main()` prints `missing_fonts()`'s message instead of
-  Tcl's. Should a later Tk word it differently, the user gets the error as
-  Tcl gave it, as for any other `TclError`. fontconfig itself may print a
-  line of its own before.
+- **No fonts** (`Missing_Fonts_Hint`). On a machine without any usable font,
+  a Tk with Xft raises a `TclError` with `failed to allocate font` in it,
+  but not always in the same place: Tk 9 inside `Tk()`, while it sets up
+  its theme, with a dozen lines of Tcl's trace, and Tk 8.6 only when a font
+  is first measured, which would be in a view, as a stack trace. So
+  `main()` measures `TkDefaultFont` right after `Tk()`, in the same `try`.
+  `no_fonts()` looks for those words, since Tk gives no error code for it,
+  and `main()` prints `missing_fonts()`'s message instead of Tcl's. Should
+  a later Tk word it differently, the user gets the error as Tcl gave it,
+  as for any other `TclError`. fontconfig itself may print a line of its
+  own before. Found in the architecture review, for Tk 8.6.
 - **No display.** `Tk()` raises `TclError` when there's no display to open,
   for example over SSH without X forwarding. That isn't a bug, so `main()`
   prints just the message and returns 1 instead of showing a stack trace.

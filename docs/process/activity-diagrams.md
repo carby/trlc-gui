@@ -425,6 +425,7 @@ flowchart TD
     started -->|"[no]"| m3
     started -->|"[yes]"| app("the application's<br/>activity diagram 1")
     app --> e2(((" "))):::final
+    app -. "on the distribution's Python: it was<br/>upgraded and trlc-gui no longer starts" .-> upg
     app -. "the text is jagged:<br/>Unsmoothed_Text_Hint" .-> pyup("uv python upgrade 3.13")
     pyup --> m2
 

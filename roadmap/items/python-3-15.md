@@ -16,7 +16,7 @@ Implement and verify `TRLC_GUI.Supports_Python_3_15` (Should):
 
 > The trlc-gui command shall install and run on CPython 3.15.
 
-Why: `Python_With_Tk` runs trlc-gui on the distribution's own Python, and distributions are moving to 3.15: Fedora 45 has it. pip and uv may also choose 3.15 when no interpreter is named.
+Why: distributions are moving to 3.15, and Fedora 45 has it, so there trlc-gui installs only on the Python uv provides (`Python_With_Tk`), not on the distribution's own. pip and uv may also choose 3.15 when no interpreter is named.
 
 Blocked in trlc, checked on 2026-12-15 with CPython 3.15.0b1:
 - trlc 4.0.0, the latest, declares `requires-python <3.15`.
