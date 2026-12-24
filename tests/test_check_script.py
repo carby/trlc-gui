@@ -17,6 +17,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from conftest import expected_python
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -329,6 +330,7 @@ def test_a_python_version_file_not_of_one_line_exits_2(tmp_path, pinned):
     done, calls = run_check(tmp_path, pinned=pinned, found=python)
     assert only_missing(done, calls) == ".python-version"
     assert ".python-version must hold one line" in done.stdout
+    assert "Fix it in the commit" in done.stdout
 
 
 @pytest.mark.parametrize("pinned", [None, "# 3.13\n3.12\n"],
@@ -418,3 +420,64 @@ def test_tk_isnt_asked_without_xvfb_run(tmp_path):
     done, calls = run_check(tmp_path, font_system="x11",
                             without=("xvfb-run",))
     assert only_missing(done, calls) == "xvfb-run"
+
+
+@pytest.mark.parametrize("named, patch", [("3.12", False), ("3.12.7", True)])
+def test_the_upgrade_advice_leaves_out_a_patch_number(tmp_path, named, patch):
+    # lobster-trace: TRLC_GUI_Process.Run_CI_Locally
+    # 3.12.7 would find the same build again after the upgrade.
+    python = tmp_path / "other" / "python3"
+    stub_python(python, "3.12.7", font_system="x11")
+    done, calls = run_check(tmp_path, args=("--python", named), found=python)
+    assert only_missing(done, calls) == "Tk-with-Xft"
+    assert "uv python upgrade 3.12\n" in done.stdout
+    assert ("name the version as 3.12," in done.stdout) is patch
+
+
+def ask_tk(before=""):
+    """Run the script's own question to Tk, which the stand-in interpreters
+    only pretend to answer, on the Python the tests run on."""
+    probe = re.search(r"^xft_probe='(.*?)'$", committed("scripts/check"),
+                      re.MULTILINE | re.DOTALL)[1]
+    return subprocess.run([expected_python(), "-I", "-c", before + probe],
+                          capture_output=True, text=True, timeout=60)
+
+
+def test_the_question_to_tk_is_answered_by_a_real_one(tk_root):
+    # lobster-trace: TRLC_GUI.Python_With_Tk
+    done = ask_tk()
+    assert (done.returncode, done.stdout) == (0, "fontsystem=xft\n"), \
+        done.stderr
+
+
+@pytest.mark.parametrize("fails, answer", [
+    (None, "fontsystem=x11\n"),
+    ("::tk::pkgconfig", "fontsystem=unknown\n"),
+    ("measure", ""),
+    ("Tk", ""),
+], ids=["another-font-system", "no-such-command", "no-font", "no-display"])
+def test_the_question_to_tk_tells_no_xft_from_no_answer(fails, answer):
+    # lobster-trace: TRLC_GUI.Python_With_Tk
+    # tkinter with a stand-in for Tk, which fails at one point.
+    before = f"""
+import tkinter, tkinter.font
+def reach(point):
+    if point == {fails!r}:
+        raise tkinter.TclError("fails at " + point)
+class Root:
+    def __init__(self):
+        reach("Tk")
+        self.tk = self
+    def call(self, command, *rest):
+        reach(command)
+        return "x11"
+class Font:
+    def measure(self, text):
+        reach("measure")
+tkinter.Tk = Root
+tkinter.font.nametofont = lambda name: Font()
+"""
+    done = ask_tk(before)
+    assert done.stdout == answer
+    assert (done.returncode == 0) is bool(answer)
+    assert ("TclError: fails at" in done.stderr) is (not answer)

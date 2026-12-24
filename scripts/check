@@ -179,6 +179,13 @@ $answer"
                     advice="
 For one of uv's builds, update uv to 0.14.0 or newer, then replace the
 build with: uv python upgrade ${python_version%.*}"
+                    # A patch version would find the same build again.
+                    case $request in
+                        *.*.*)
+                            advice="$advice
+and name the version as ${python_version%.*}, with no patch number."
+                            ;;
+                    esac
                     ;;
             esac
             lacks Tk-with-Xft "$PYTHON's Tk isn't built with Xft, which smooth \
@@ -198,7 +205,8 @@ if [ -n "$uv_broken" ]; then
 $uv_error"
 elif [ -z "$request" ]; then
     lacks .python-version ".python-version must hold one line, a version or \
-the path of an interpreter, with no space, # or leading -."
+the path of an interpreter, with no space, # or leading -. Fix it in the \
+commit: nothing is missing from this machine."
 elif [ -z "$PYTHON" ]; then
     # uv found no build. Without uv it couldn't look, and uv is what's
     # missing.
@@ -253,8 +261,9 @@ fi
 
 # With --python, uv is given that interpreter, and an environment of its own
 # for each version, so the developer's .venv stays on the default. The
-# preference is needed too: with the project's only-system, uv would make the
-# environment of one of its own builds again in every step.
+# preference is needed too: with a project that asks for only uv's builds, or
+# only others, uv would make the environment of the other kind again in every
+# step.
 if [ -n "$option" ]; then
     export UV_PYTHON="$PYTHON"
     export UV_PROJECT_ENVIRONMENT="build/venv-$python_version"

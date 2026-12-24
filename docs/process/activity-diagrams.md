@@ -315,7 +315,8 @@ flowchart TD
   - A uv that the project's `required-version` refuses, once there is one,
     is a missing tool too. The script finds out with a harmless uv command
     in the project, `uv python dir`, since with a path to test nothing else
-    asks uv before the steps, and every step would fail.
+    asks uv before the steps, and every step would fail. It finds a broken
+    uv.toml too.
 - **The tests run on the Python that `.python-version` names**
   (`Python_With_Tk`), unless the option below names another. The script
   reads the file of the commit it checks, and takes it as it takes the
@@ -366,10 +367,11 @@ flowchart TD
   - The interpreter must meet the same demands as the default, and not be
     free-threaded, or the script exits 2. For a version that isn't
     downloaded, it says to run `uv python install`, and gives uv's own
-    error, since the cause can be another, such as a broken uv.toml. For
-    one of uv's builds without Xft, from before 0.14.0, it says to update
-    uv and run `uv python upgrade`, which replaces the build even when the
-    version stays the same.
+    error, since the cause can be another. For one of uv's builds without
+    Xft, from before 0.14.0, it says to update uv and run `uv python
+    upgrade`, which replaces the build even when the version stays the
+    same, and to name the version without a patch number, which would find
+    the old build again.
 - **No test is skipped for lack of a display, and none shares the
   developer's.** pytest always runs under `xvfb-run`, so the UI and system
   tests run too and the suite is the full one (`Test_Every_Master_Commit`).
