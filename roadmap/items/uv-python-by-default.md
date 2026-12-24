@@ -30,6 +30,10 @@ Why: implementation details like the Tk package are trlc-gui's concern, not the 
 - Which Python the merge gate runs on by default, now that the version to test is a setting (`checks-on-any-python`).
 - Fonts under WSL without a desktop, and a message for the crash above.
 
+**Settled in the design on 2026-12-24:** the command is `uv tool install --managed-python --python 3.13 <clone>`, since uv can answer 3.14 with a free-threaded build. The project's environment and the merge gate move to uv's 3.13 too. A machine without fonts gets a message: Implement and verify `TRLC_GUI.Missing_Fonts_Hint`. An older 3.13 of uv's is replaced by `uv python upgrade 3.13`, with no reinstall.
+
+It takes two merges, since the gate runs master's `scripts/check`: first the script takes its default Python from `.python-version`, then the project moves to uv's.
+
 The first step, no hard-coded Python in the checks, is an item of its own since 2026-12-23: `checks-on-any-python`.
 
 Done when the gate is met. The PyPI instructions (`packaging-requirements`) should then give this command first.

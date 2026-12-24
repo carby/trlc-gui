@@ -157,7 +157,7 @@ flowchart LR
 
 | Component | Module | Contains | May import |
 |---|---|---|---|
-| `cli` | `src/trlc_gui/cli.py` | `main()`, `parse_args()`, `enable_crash_trace()`, `log_to_stderr()`, `complain()`, `this_python()`, `missing_tkinter()`, `smooths_text()`, `unsmoothed_text()` | standard library; `ui`, `background` and `watcher` only after `--help` and `--version` are handled |
+| `cli` | `src/trlc_gui/cli.py` | `main()`, `parse_args()`, `enable_crash_trace()`, `log_to_stderr()`, `complain()`, `this_python()`, `missing_tkinter()`, `no_fonts()`, `missing_fonts()`, `smooths_text()`, `unsmoothed_text()` | standard library; `ui`, `background` and `watcher` only after `--help` and `--version` are handled |
 | `ui` | `src/trlc_gui/ui/app.py`, `record_tree.py`, `details_pane.py`, `diagnostics_pane.py`, `search_bar.py`, `banners.py`, `text_size.py` | `App`; `RecordTree`; `DetailsPane`; `DiagnosticsPane`; `SearchBar`; `StaleBanner`, `ChecksBanner`, `StatusBar`; `TextSize`, `fit()`, `style_font()` | `tkinter`, `model.project`, `model.background`, `model.watcher` |
 | `background` | `src/trlc_gui/model/background.py` | `BackgroundLoader`, `LoadResult`, `CollectorPause` | standard library, `model.loader`, `model.project` |
 | `loader` | `src/trlc_gui/model/loader.py` | `ProjectLoader`, `TrackingSourceManager`, `CollectingMessageHandler`, `TrlcInternalError`, `log_load()` | standard library, **`trlc`**, `model.discovery`, `model.project` |

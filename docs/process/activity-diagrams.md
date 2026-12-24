@@ -351,8 +351,9 @@ flowchart TD
   - With the option, the script passes the interpreter's path to uv as
     `UV_PYTHON`, and keeps the environment in `build/`, one per version, so
     the developer's `.venv` stays on the default. It also sets
-    `UV_PYTHON_PREFERENCE` to `managed`: with the project's `only-system`,
-    uv makes the environment again in every step. Without the option, none
+    `UV_PYTHON_PREFERENCE` to `managed`: with the project's `only-managed`,
+    uv makes the environment again in every step for an interpreter that
+    isn't its own, such as `/usr/bin/python3`. Without the option, none
     of them is set: uv follows `.python-version`, as in any clone.
   - With or without it, the script exports the path as `TRLC_GUI_PYTHON`,
     over any stray value, and a test fails if it runs on another Python. A
@@ -395,7 +396,7 @@ this is the only way to install it.
 
 ```mermaid
 flowchart TD
-    start((" ")):::initial --> pre("install uv, git and the distribution's<br/>Tkinter package, if they aren't there:<br/>the README names the lowest uv version<br/>that works, and the package")
+    start((" ")):::initial --> pre("install uv and git, if they aren't<br/>there: the README names the lowest<br/>uv version that works")
     pre --> clone("git clone the repository")
     clone --> what{"install the command,<br/>update it, or only build<br/>the distributions?"}
     what -->|"[build]"| build("uv build: the wheel and the<br/>sdist in dist/")
@@ -403,13 +404,13 @@ flowchart TD
     what -->|"[update]"| pull("git pull --ff-only in the clone")
     pull --> upg("uv tool upgrade --reinstall trlc-gui")
     upg --> e3(((" "))):::final
-    what -->|"[install]"| inst("uv tool install<br/>--python /usr/bin/python3 &lt;clone&gt;")
+    what -->|"[install]"| inst("uv tool install --managed-python<br/>--python 3.13 &lt;clone&gt;")
     inst --> m1{" "}
     m1 --> ok{"did it install?"}
     ok -->|"[no]"| m3{" "}
     m3 --> known{"is the error one the<br/>README lists?"}
     known -->|"[yes]"| fixkind{"an install problem?"}
-    fixkind -->|"[yes]"| fix("run the fix the README gives:<br/>install python3-tk, or install<br/>again as given")
+    fixkind -->|"[yes]"| fix("run the fix the README gives:<br/>install fontconfig, or install<br/>again as given")
     fix --> m1
     fixkind -->|"[no: no display]"| fixdisp("start it from a desktop,<br/>or over ssh -X")
     fixdisp --> run
@@ -424,26 +425,36 @@ flowchart TD
     started -->|"[no]"| m3
     started -->|"[yes]"| app("the application's<br/>activity diagram 1")
     app --> e2(((" "))):::final
-    app -. "later, the distribution is upgraded<br/>and trlc-gui no longer starts" .-> upg
-    app -. "the text is jagged:<br/>Unsmoothed_Text_Hint" .-> inst
+    app -. "the text is jagged:<br/>Unsmoothed_Text_Hint" .-> pyup("uv python upgrade 3.13")
+    pyup --> m2
 
     classDef initial fill:#000,stroke:#000
     classDef final fill:#000,stroke:#000
 ```
 
-- **One command installs, with uv, git and python3-tk.** It also needs the
-  network, for the dependencies; offline installs are not covered.
+- **One command installs, with uv and git, and no system package for
+  Python.** It needs the network, for the dependencies and for the Python
+  itself, about 30 MB, which uv downloads unless it has it; offline
+  installs are not covered.
   `uv tool install` of the clone builds the wheel itself, with the same
   `uv_build` backend as `uv build`, so a user never needs the build branch; it is there for
   packaging and for checking what PyPI will later get
   (`Local_Build_And_Install`).
-- **The command names its Python** (`Python_With_Tk`): `/usr/bin/python3`,
-  the distribution's own, whose Tk has Xft. `uv tool install` ignores the
-  project's own choice, and left to itself can take one of uv's older
-  builds, whose text isn't smoothed, or a free-threaded one, which trlc's cvc5
-  dependency has no wheels for. The full path, because `python3` alone
-  follows the PATH, where a self-built Python can come first. One command
-  fits every distribution, whatever its version.
+- **The command names its Python** (`Python_With_Tk`): `--managed-python`,
+  one of uv's own builds, so the same command gives the same Python on
+  every distribution, and `--python 3.13`. `uv tool install` ignores the
+  project's own choice, and left to itself can take the distribution's
+  Python, which may lack Tkinter or be out of range, or a free-threaded
+  build, which trlc's cvc5 dependency has no wheels for. That is also why
+  it is 3.13 and not 3.14: asked for 3.14, uv 0.14.0 takes a free-threaded
+  3.14 if that is the one the machine has; 3.13 it takes only when `t` is
+  asked for. Tried on 2026-12-24 with uv 0.14.0 in fresh containers of
+  Debian 12 and 13, Ubuntu 22.04, 24.04 and 26.04, and Fedora 45.
+- **The distribution's Python is the alternative**, with
+  `--python /usr/bin/python3` in place of the two options, its Tkinter
+  package installed first, and a version `Python_Project` names. The rest
+  of the flow is the same. pip in a virtual environment gives the same
+  install; that way waits for PyPI to be worth describing.
 - **The dependencies come from the package index, not from `uv.lock`.**
   `uv tool install` resolves within the ranges in `pyproject.toml`, as an
   install from PyPI will, so the user may get a newer trlc 4.x than the
@@ -465,17 +476,24 @@ flowchart TD
   the README lists has the error the user sees and the command that fixes
   it (`Getting_Started_Guide`). Each is seen, and its fix run, before the
   README lists it:
-  - without python3-tk, the install succeeds and the first start prints
-    `Missing_Tkinter_Hint`'s message; the fix is
-    `sudo apt install python3-tk`, with no reinstall;
-  - without `--python`, on one of uv's older builds, the text is jagged and
-    each start prints `Unsmoothed_Text_Hint`'s message; the fix is the
-    install command as given, which moves the tool to that Python;
+  - without fontconfig and a font, as on a bare WSL distribution, the
+    install succeeds and the first start prints `Missing_Fonts_Hint`'s
+    message; the fix is to install the fontconfig package, with no
+    reinstall;
+  - with a Python 3.13 that a uv older than 0.14.0 downloaded, the text is
+    jagged and each start prints `Unsmoothed_Text_Hint`'s message; the fix
+    is `uv python upgrade 3.13`, with uv 0.14.0 or newer, which replaces
+    the build even when the version stays the same. The installed tool
+    follows it, with no reinstall (seen on 2026-12-24);
   - without `--python`, on a free-threaded build, the install fails: no
     cvc5 wheel; the fix is the install command as given;
-  - a distribution upgrade replaces the Python under the tool, and it
-    fails with `No module named 'trlc_gui'` before any of its own code
-    runs; the fix is the update command, which rebuilds the tool;
+  - on the distribution's Python without python3-tk, the install succeeds
+    and the first start prints `Missing_Tkinter_Hint`'s message; the fix is
+    `sudo apt install python3-tk`, with no reinstall;
+  - on the distribution's Python, a distribution upgrade replaces it under
+    the tool, which fails with `No module named 'trlc_gui'` before any of
+    its own code runs; the fix is the update command, which rebuilds the
+    tool. uv's Python isn't touched by such an upgrade;
   - `trlc-gui` isn't on the PATH: `uv tool update-shell`, below;
   - no display, as over SSH: `cannot open a window`; the fix is in the
     environment, a desktop session or `ssh -X`, and then the flow starts
@@ -493,7 +511,7 @@ which includes *Turn on the merge gate* and *Run checks locally*.
 
 ```mermaid
 flowchart TD
-    start((" ")):::initial --> tools("install the tools: uv, git, python3, python3-tk,<br/>fontconfig, Xvfb (the xvfb package), Node.js with npm,<br/>and the roadmap CLI at the<br/>version roadmap.toml pins")
+    start((" ")):::initial --> tools("install the tools: uv, its Python 3.13, git,<br/>fontconfig, Xvfb (the xvfb package), Node.js with npm,<br/>and the roadmap CLI at the<br/>version roadmap.toml pins")
     tools --> clone("git clone the repository")
     clone --> master{"is there a local<br/>master branch?"}
     master -->|"[no]"| sw("git switch master")
@@ -630,7 +648,7 @@ flowchart TD
 |---|---|
 | 1. Gate a commit or merge on master | `Merge_Gate`, `Continuous_Integration`, `Test_Every_Master_Commit`, `Rebase_Before_Merge`, `Update_From_Remote` |
 | 2. Run the check suite | `Python_With_Tk`, `Continuous_Integration`, `Run_CI_Locally`, `Requirements_Traceability`, `Code_Coverage`, `Test_Every_Master_Commit` |
-| 3. Install trlc-gui from a clone | `Local_Build_And_Install`, `Getting_Started_Guide`, `Python_With_Tk`, `Missing_Tkinter_Hint`, `Unsmoothed_Text_Hint`, `Command_Line_Launch` |
+| 3. Install trlc-gui from a clone | `Local_Build_And_Install`, `Getting_Started_Guide`, `Python_With_Tk`, `Missing_Fonts_Hint`, `Missing_Tkinter_Hint`, `Unsmoothed_Text_Hint`, `Command_Line_Launch` |
 | 4. Set up a clone for development | `Developer_Guide`, `Merge_Gate`, `Run_CI_Locally` |
 | 5. Update master from the remote | `Update_From_Remote`, `Merge_Gate`, `Test_Every_Master_Commit` |
 
@@ -664,14 +682,14 @@ flowchart TD
 | What if the gate is interrupted or killed? | Ctrl-C, TERM or a hang-up stop the merge at once, and the worktree and temporary files are removed. A check killed outright can leave a worktree registered; the next gate prunes it. Found in the first architecture review. | Diagram 1 |
 | Where do the results go? | Git notes under `refs/notes/ci`. | Diagram 1 |
 | Install from the clone, or from a wheel built first? | From the clone: one command, and `uv tool install` builds the wheel with the same backend. `uv build` is its own branch, for packaging. | `Local_Build_And_Install`, diagram 3 |
-| Which Python does the install command name? | The distribution's, `/usr/bin/python3`, since 2026-12-22: its Tk has Xft, and of uv's builds only the newest. Before, 3.11 with `--managed-python`. The aim is uv's own again (roadmap item `uv-python-by-default`). | `Local_Build_And_Install`, `Python_With_Tk`, diagram 3 |
-| Which Python do the checks run on? | The same `/usr/bin/python3`, whatever its version, unless `scripts/check --python` names another. A hosted CI is to run them on each. `.python-version` holds the path, so a clone's environment follows it with no option. | `Python_Project`, `Python_With_Tk`, diagram 2 |
+| Which Python does the install command name? | uv's own 3.13, with `--managed-python --python 3.13`, since 2026-12-24: from uv 0.14.0 on its Tk has Xft, so users need no system package, on any distribution. For two days before, the distribution's `/usr/bin/python3`, now the alternative. Not 3.14, which uv can answer with a free-threaded build. | `Local_Build_And_Install`, `Python_With_Tk`, diagram 3 |
+| Which Python do the checks run on? | The one users get: uv's 3.13, which `.python-version` names, unless `scripts/check --python` names another, such as `/usr/bin/python3` for the alternative install. A hosted CI is to run them on each. | `Python_Project`, `Python_With_Tk`, diagram 2 |
 | Where does the default Python to test come from? | From `.python-version`, in the commit under test. The script used to have the path in it too. The gate runs master's script on the branch's commits, so with the default in the script, no branch could change the project's Python and pass. | `Merge_Gate`, `Python_With_Tk`, diagram 2 |
 | Name another Python to test with an option, or an environment variable? | An option, `--python`. A variable left set in a shell would put the merge gate's run on another Python than the gate promises, which is why the script unsets `UV_PYTHON`. | Diagram 2 |
 | An install error the README doesn't list? | Reported, with uv's output, rather than guessed at. Each one found becomes a known problem in the README. | `Getting_Started_Guide`, diagram 3 |
 | Install with the dependencies in `uv.lock`, or from the index? | From the index, within `pyproject.toml`'s ranges, as an install from PyPI will; the lock holds the project's own environment. Found in the DevOps review: the diagram first claimed the user ran what the tests ran. | `Local_Build_And_Install`, diagram 3 |
 | How does a user get newer code into an installed trlc-gui? | `git pull --ff-only`, then `uv tool upgrade --reinstall trlc-gui`. A plain `git pull` is refused in a clone with the merge gate on (diagram 5). Running the install again keeps the old code with uv 0.11 while the version stays 0.1.0, found in the DevOps review; plain `uv tool upgrade` picks up only the first pull, found while writing the README. | `Local_Build_And_Install`, diagram 3 |
-| Where does a missing Tkinter show? | At the first start, not the install, which succeeds without it. So the flow checks that the window opened, and trlc-gui itself says what to install. Found in the DevOps review. | `Missing_Tkinter_Hint`, `Getting_Started_Guide`, diagram 3 |
+| Where do missing fonts, or a missing Tkinter, show? | At the first start, not the install, which succeeds without them. So the flow checks that the window opened, and trlc-gui itself says what to install. Found in the DevOps review, for Tkinter. | `Missing_Fonts_Hint`, `Missing_Tkinter_Hint`, `Getting_Started_Guide`, diagram 3 |
 | A clone with no local master branch? | `git switch master` before `scripts/setup-hooks`: without it the hooks do nothing. Found in the DevOps review. | `Developer_Guide`, diagram 4 |
 | Turn on the merge gate before or after the first check? | Before: the check doesn't need it, but a commit made before it is on isn't refused on master. | `Developer_Guide`, diagram 4 |
 | Does the gate make the developer wait? | Yes. A merge only completes once its checks have passed. | Diagram 1 |

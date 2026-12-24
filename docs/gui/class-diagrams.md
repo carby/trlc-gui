@@ -954,7 +954,9 @@ classDiagram
     inside a real `BackgroundLoader`, and a fake watcher (see the
     [test plan](../test-plan.md)). If `Tk()` raises
     `TclError`, for example when there's no display, it prints only the
-    message and returns 1;
+    message and returns 1. If `no_fonts(error)`, which looks for Tk's
+    `failed to allocate font` in it, it prints `missing_fonts()` instead
+    (`Missing_Fonts_Hint`);
   - if `import tkinter` raises `ImportError`, prints
     `missing_tkinter(error)` and returns 1 (`Missing_Tkinter_Hint`). That
     function only builds the message, from the error and `this_python()`:
@@ -963,7 +965,7 @@ classDiagram
   - if `smooths_text(root)` is false, prints `unsmoothed_text()` and goes on
     (`Unsmoothed_Text_Hint`). It is true when Tk's
     `::tk::pkgconfig get fontsystem` says `xft`, and false for any other
-    answer or a `TclError`, as from a Tk without that command. Both
+    answer or a `TclError`, as from a Tk without that command. All three
     messages are in `cli`, since they are about the installation, not the
     window, and end with the same pointer to the README's install
     section, so one change points them elsewhere once there is a public
@@ -1444,6 +1446,7 @@ classDiagram
 | `Use_TRLC_API` | `TrackingSourceManager`, `CollectingMessageHandler` |
 | `Read_Only` | No class opens a project file for writing, and trlc only reads. |
 | `Missing_Tkinter_Hint` | `cli.main`, `cli.missing_tkinter`, `cli.this_python`, `cli.complain` |
+| `Missing_Fonts_Hint` | `cli.main`, `cli.no_fonts`, `cli.missing_fonts`, `cli.complain` |
 | `Unsmoothed_Text_Hint` | `cli.main`, `cli.smooths_text`, `cli.unsmoothed_text`, `cli.this_python`, `cli.complain` |
 | `Smooth_Fonts` | Tk's own named fonts in every view: fontconfig's sans-serif, on a Tk with Xft |
 | `Tkinter_GUI`, `Minimal_Dependencies`, `Python_Project`, `Python_With_Tk` | The whole design: Tkinter and the standard library only. |

@@ -21,8 +21,8 @@ conventions:
 
 Covers `Command_Line_Options`, `Fatal_Crash_Trace`, `Debug_Option`,
 `Directory_Argument`, `Default_To_Current_Directory`, `Standard_Shortcuts`,
-`One_Window`, `Missing_Tkinter_Hint` and `Unsmoothed_Text_Hint`.
-This is `cli.main()` and `App.run()`.
+`One_Window`, `Missing_Tkinter_Hint`, `Missing_Fonts_Hint` and
+`Unsmoothed_Text_Hint`. This is `cli.main()` and `App.run()`.
 
 ```mermaid
 flowchart TD
@@ -55,7 +55,10 @@ flowchart TD
     m4 --> exit1("return 1")
     impok -->|"[yes]"| tk("create Tk()")
     tk --> tkok{"Tk() succeeded?"}
-    tkok -->|"[no: TclError,<br/>such as no display]"| nodisplay("print the error to stderr,<br/>without a stack trace")
+    tkok -->|"[no: TclError]"| nofont{"no_fonts(error)?"}
+    nofont -->|"[yes]"| fonthint("print missing_fonts() to stderr:<br/>no font was found, and<br/>what to install")
+    fonthint --> m4
+    nofont -->|"[no: such as<br/>no display]"| nodisplay("print the error to stderr,<br/>without a stack trace")
     nodisplay --> m4
     exit1 --> done1(((" "))):::final
     tkok -->|"[yes]"| xft{"smooths_text(root)?"}
@@ -91,7 +94,7 @@ flowchart TD
   `missing_tkinter()`'s message and returns 1, with no stack trace. The
   message names both cures, since it can't tell for certain whose Python
   it runs on: the distribution's package for the distribution's Python,
-  and a reinstall on that Python for any other. Only this import is
+  and a reinstall as the README says for any other. Only this import is
   caught, so an `ImportError` in trlc-gui's own modules still shows its
   trace (`Errors_To_Stderr`).
 - **Text that isn't smoothed** (`Unsmoothed_Text_Hint`). `smooths_text()`
@@ -100,6 +103,14 @@ flowchart TD
   answers, which counts as no. The window opens all the same. With Xft,
   Tk's own default fonts are fontconfig's sans-serif, so the views set no
   font family (`Smooth_Fonts`).
+- **No fonts** (`Missing_Fonts_Hint`). A Tk with Xft on a machine without
+  fontconfig's configuration or any font fails inside `Tk()`, while it sets
+  up its theme: a `TclError` of a dozen lines, with `failed to allocate
+  font` in it. `no_fonts()` looks for those words, since Tk gives no error
+  code for it, and `main()` prints `missing_fonts()`'s message instead of
+  Tcl's. Should a later Tk word it differently, the user gets the error as
+  Tcl gave it, as for any other `TclError`. fontconfig itself may print a
+  line of its own before.
 - **No display.** `Tk()` raises `TclError` when there's no display to open,
   for example over SSH without X forwarding. That isn't a bug, so `main()`
   prints just the message and returns 1 instead of showing a stack trace.
@@ -499,7 +510,7 @@ flowchart TD
 
 | Diagram | Requirements |
 |---|---|
-| 1. Startup and shutdown | `Command_Line_Options`, `Fatal_Crash_Trace`, `Debug_Option`, `Directory_Argument`, `Default_To_Current_Directory`, `Standard_Shortcuts`, `Errors_To_Stderr`, `One_Window`, `Missing_Tkinter_Hint`, `Unsmoothed_Text_Hint` |
+| 1. Startup and shutdown | `Command_Line_Options`, `Fatal_Crash_Trace`, `Debug_Option`, `Directory_Argument`, `Default_To_Current_Directory`, `Standard_Shortcuts`, `Errors_To_Stderr`, `One_Window`, `Missing_Tkinter_Hint`, `Missing_Fonts_Hint`, `Unsmoothed_Text_Hint` |
 | 2. Load and check files | `Discover_Files`, `Unreadable_Files`, `Use_TRLC_API`, `Partial_Results`, `Checks_Not_Run`, `Contain_TRLC_Failures`, `Unresolved_References`, `Prompt_Reload_On_Change` |
 | 3. Attach a diagnostic | `Unattached_Diagnostics`, `Diagnostic_Counts_In_List`, `Record_Checks_Stopped`, `Jump_To_Diagnostic` |
 | 4. Load, swap and poll | `Responsive_While_Loading`, `Latest_Load_Wins`, `Reload`, `Keep_State_On_Reload`, `Fresh_State_On_Open`, `Prompt_Reload_On_Change` |
