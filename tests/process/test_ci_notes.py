@@ -52,6 +52,8 @@ if [ -f broken ]; then
     echo "check: requirements: fail"
     status=1
 fi
+# Its parent is the shell that writes its status down.
+[ -f kill-shell ] && kill -9 $PPID
 [ -f exit-status ] && status=$(cat exit-status)
 exit $status
 """
@@ -598,6 +600,20 @@ def test_a_check_that_cannot_run_or_is_killed_records_nothing(gate, status):
     assert done.returncode == 1
     assert f"(exit status {status}, see above)" in done.stderr
     assert gate.repo.git("notes", "--ref=ci", "list") == ""
+
+
+def test_a_check_whose_shell_is_killed_is_not_the_last_commits_pass(gate):
+    # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
+    # lobster-trace: TRLC_GUI_Process.Merge_Gate
+    # The shell that writes the check's exit status down is killed with it.
+    first, second = gate.branch({"key": "k1"},
+                                {"key": "k2", "kill-shell": "yes"})
+    gate.start()
+    done = gate.run()
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "(exit status none, see above)" in done.stderr
+    assert gate.recorded(first) == ["tests: pass"]
+    assert second not in gate.repo.git("notes", "--ref=ci", "list")
 
 
 def test_a_killed_check_leaves_an_earlier_note_as_it_was(gate):

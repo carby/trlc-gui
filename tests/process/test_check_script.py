@@ -1027,7 +1027,7 @@ def test_a_test_that_writes_where_a_path_was_fails_the_commit(
 
 def test_an_interrupted_run_that_cant_put_back_exits_2(checkout):
     # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
-    # Not the signal's 130, which the gate would record as a failure.
+    # Not the signal's 130: something couldn't be put back.
     done, _ = checkout.run(
         "--gate", in_steps=[(PYTEST, "mkdir docs\nkill -TERM $PPID")])
     assert done.returncode == 2, done.stdout + done.stderr

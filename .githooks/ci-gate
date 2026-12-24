@@ -179,7 +179,9 @@ check() {
     key=""
     ran_on=""
     skipped=""
-    : > "$work/log" || return 1
+    # The last commit's status mustn't pass for this one's, if the shell that
+    # writes it is killed.
+    : > "$work/log" && rm -f "$work/status" || return 1
     if [ -x "$work/tree/scripts/check" ]; then
         # The options for the check command. Only master's is known to take
         # them.
@@ -216,8 +218,9 @@ check() {
     fi
     git -C "$top" worktree remove --force "$work/tree"
     # Status 2 is a machine that can't run the checks, and one above that a
-    # check that was stopped, such as 137 when memory runs out.
-    status=$(cat "$work/status")
+    # check that was stopped, such as 137 when memory runs out. There is none
+    # if the shell around the check was killed.
+    status=$(cat "$work/status" 2>/dev/null)
     case $status in
         0) result=pass ;;
         1) result=fail ;;
@@ -265,7 +268,7 @@ check() {
 unchecked() {
     [ "$result" = unchecked ] || return 0
     cat >&2 <<MSG
-The CI run couldn't check $(git -C "$top" rev-parse --short "$1") (exit status $status, see above):
+The CI run couldn't check $(git -C "$top" rev-parse --short "$1") (exit status ${status:-none}, see above):
 this machine lacks something the checks need, or the check was stopped. So
 the merge was stopped and nothing was recorded. Put right what is wrong, then
 run git commit to run the gate again, or git merge --abort.
