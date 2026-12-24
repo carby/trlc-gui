@@ -194,7 +194,7 @@ section "Diagnostics" {
   }
 
   Requirement Partial_Results {
-    description = "If TRLC reports errors, the application shall still show the diagnostics and shall not crash."
+    description = "If TRLC reports errors, the application shall still show every record that could be loaded, and the diagnostics, and shall not crash."
     kind        = Kind.Functional
     priority    = Priority.Must
     derived_from = [Show_Diagnostics]
