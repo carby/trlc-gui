@@ -16,47 +16,19 @@ errors, warnings and lint issues as the `trlc` command with its default
 options. It never writes to the project. When a file
 changes on disk, it offers to reload.
 
-## Supported platforms
-
-trlc-gui runs on your Linux distribution's own Python,
-`/usr/bin/python3`, and its Tk, which draws smooth text. These
-instructions cover:
-
-| Distribution | Its Python |
-|---|---|
-| Debian 12 | 3.11 |
-| Debian 13 | 3.13 |
-| Ubuntu 24.04 | 3.12 |
-| Ubuntu 26.04 | 3.14 |
-
-- **Also under WSL 2** on Windows. trlc-gui isn't supported on macOS or
-  on Windows outside WSL.
-- **CPython 3.11 to 3.14**, but not a free-threaded build such as `3.14t`.
-  The checks run on Python 3.13.
-- **Not covered:** Ubuntu 22.04, whose Python 3.10 is too old, and Fedora
-  45, whose Python 3.15 trlc can't be installed on yet.
-- **A display**: an X11 desktop, a Wayland one with XWayland (most have
-  it), or WSLg under WSL.
-
 ## Before you install
 
 You need:
 
-- **git, Python and its Tkinter**: on Debian or Ubuntu,
+- **Linux**, or WSL 2 on Windows, with a display.
+- **git**.
+- **uv 0.14.0 or newer**: check with `uv --version`. To install it, see
+  [uv's installation guide](https://docs.astral.sh/uv/getting-started/installation/).
+- **Network access**, to the Python package index (PyPI) and to uv's Python
+  downloads.
 
-  ```bash
-  sudo apt install git python3 python3-tk
-  ```
-
-  Name `python3` too: on Ubuntu 26.04, `python3-tk` alone doesn't bring
-  `/usr/bin/python3`.
-- **uv 0.4.30 or newer**, the oldest version tried: check with
-  `uv --version`. To install it, see
-  [uv's installation guide](https://docs.astral.sh/uv/getting-started/installation/),
-  for example `curl -LsSf https://astral.sh/uv/install.sh | sh`, which
-  needs curl. Open a new terminal afterwards, so that your shell finds
-  `uv`. Update an older uv with `uv self update`.
-- **Network access** to the Python package index (PyPI).
+trlc-gui works with Python 3.11 to 3.14. Free-threaded versions, such as
+`3.14t`, are blocked by lack of support in trlc.
 
 ## Install, update and uninstall
 
@@ -72,13 +44,23 @@ cd trlc-gui
 **Install** the `trlc-gui` command:
 
 ```bash
-uv tool install --python /usr/bin/python3 .
+uv python upgrade 3.13
+uv tool install --managed-python --python 3.13 .
 ```
 
-Keep `--python /usr/bin/python3`. Without it, uv may pick an older Python
-of its own, whose text isn't smoothed, or a free-threaded one, which trlc
-can't install on. Use the full path: plain `python3` may be another
-Python on your `PATH`.
+The first command is for smooth text: it downloads uv's Python 3.13, about
+30 MB, or replaces an older build of it that uv has. If you skip it, or it fails because your uv
+is older than 0.14.0, the second command still installs trlc-gui, but its
+text may be jagged.
+
+To install on **the system's Python** instead, run this in place of the two
+commands above:
+
+```bash
+uv tool install --no-managed-python --python python3 .
+```
+
+It must be Python 3.11 to 3.14, not free-threaded, and have Tkinter.
 
 **Update** to newer code: pull it into the clone, then reinstall from it.
 uv rebuilds from the directory you installed from, so keep the clone
@@ -100,9 +82,6 @@ installed anyway.
 uv tool uninstall trlc-gui
 ```
 
-To build the wheel and the source distribution instead, into `dist/`, run
-`uv build` in the clone. You don't need it to install.
-
 ## Start it
 
 ```bash
@@ -121,44 +100,58 @@ found to standard error.
 
 ## Known problems
 
-Each entry gives what you see, and the command that fixes it. Run the
-`uv tool install` commands in the clone.
+Each entry gives what you see, and how to fix it. Run the `uv tool install`
+commands in the clone.
 
-**`trlc-gui` stops at once with `trlc-gui: cannot load Tkinter: No module
-named 'tkinter'`.** The Tkinter package is missing:
+**The text is jagged**, with no message, **or `trlc-gui` stops at once with
+lines beginning `[xcb]`.** It runs on an older build of uv's Python. Most
+only draw jagged text; 3.13.5 stops on some machines. With uv 0.14.0 or
+newer, replace the build; you don't need to install trlc-gui again:
+
+```bash
+uv python upgrade 3.13
+```
+
+If that doesn't help, trlc-gui is installed on another Python: install it
+again with the two commands under
+[Install](#install-update-and-uninstall).
+
+**`trlc-gui` stops with `trlc-gui: cannot load Tkinter:`** and the reason.
+The Python it is installed on has no working Tkinter. If that is Debian's
+own `/usr/bin/python3`, install the package, then start trlc-gui again:
 
 ```bash
 sudo apt install python3-tk
 ```
 
-Then start trlc-gui again. If the message says it runs on a Python
-anywhere but `in /usr`, install trlc-gui again too:
+For any other Python, install trlc-gui again, on uv's:
 
 ```bash
-uv tool install --python /usr/bin/python3 .
+uv python upgrade 3.13
+uv tool install --managed-python --python 3.13 .
 ```
 
-**The text is jagged, and each start prints `trlc-gui: text is not
-smoothed, because this Python's Tk is built without Xft:`.** It was
-installed on another Python than the distribution's, such as an older one
-of uv's. With `python3-tk` installed, install it again:
+**`trlc-gui` stops with `trlc-gui: cannot open a window: no font was
+found`.** The machine has no fonts, as can happen without a desktop.
+Install the package that brings one, then start trlc-gui again:
 
 ```bash
-uv tool install --python /usr/bin/python3 .
+sudo apt install fontconfig
 ```
 
 **The install fails with `No solution found when resolving
 dependencies`**, saying that `cvc5==1.3.4 has no wheels with a
-free-threading compatible ABI tag`. uv picked a free-threaded Python.
-Install on the distribution's:
+free-threading compatible ABI tag`. uv picked a free-threaded Python, which
+trlc doesn't support yet: cvc5 is one of its dependencies. Install on uv's
+Python 3.13:
 
 ```bash
-uv tool install --python /usr/bin/python3 .
+uv tool install --managed-python --python 3.13 .
 ```
 
-**After a distribution upgrade, `trlc-gui` stops with
-`ModuleNotFoundError: No module named 'trlc_gui'`.** The upgrade replaced
-the Python it was installed on. Rebuild it:
+**After a system upgrade, `trlc-gui` stops with
+`ModuleNotFoundError: No module named 'trlc_gui'`.** You installed it on
+the system's Python, and the upgrade replaced that. Rebuild it:
 
 ```bash
 uv tool upgrade --reinstall trlc-gui
@@ -174,9 +167,10 @@ uv tool update-shell
 ```
 
 **`trlc-gui: cannot open a window: no display name and no $DISPLAY
-environment variable`**, or another `cannot open a window` error. There's
-no display to open a window on, as over SSH without X11 forwarding.
-Start trlc-gui from a desktop session, or connect with X11 forwarding:
+environment variable`**, or another `cannot open a window` error that isn't
+about fonts. There's no display to open a window on, as over SSH without
+X11 forwarding. Start trlc-gui from a desktop session, or connect with X11
+forwarding:
 
 ```bash
 ssh -X <host>
@@ -209,17 +203,20 @@ on.
 
 To work on trlc-gui, in a fresh clone:
 
-1. **Install the tools**: uv 0.11 or newer, the version the checks are
-   tested with; git, Python and Tkinter, as above, since the checks run
-   on `/usr/bin/python3`; fontconfig's `fc-match`, for the font tests;
-   Xvfb, for the tests that open windows; and Node.js 18 or newer with
-   npm, for the roadmap CLI. On Debian or Ubuntu:
+1. **Install the tools**: uv 0.14.0 or newer, and its Python 3.13, which
+   the checks run on; git; fontconfig's `fc-match`, for the font tests;
+   Xvfb, for the tests that open windows; and Node.js 18 or newer with npm,
+   for the roadmap CLI. On Debian:
 
    ```bash
-   sudo apt install git python3 python3-tk fontconfig xvfb nodejs npm
+   sudo apt install git fontconfig xvfb nodejs npm
+   uv python upgrade 3.13
    npm config set prefix ~/.local
    npm install -g simple-agentic-roadmap-skill@3.1.0
    ```
+
+   If the clone already has a `.venv` made on an older 3.13, delete it; uv
+   makes it again.
 
    The prefix lets npm install into `~/.local/bin`, where uv's installer
    put uv, without root. The roadmap CLI must be the version
@@ -257,8 +254,14 @@ To work on trlc-gui, in a fresh clone:
    missing, which it names. A fresh clone of master passes, so a failure
    there is worth reporting.
 
-   `scripts/check --python 3.12` runs them on another Python: a version that
-   `uv python install` has downloaded, or the path of an interpreter.
+   `--python` runs them on another Python: a version that
+   `uv python install` has downloaded, such as `3.12`, or the path of an
+   interpreter. For example, this runs them on the system's own, which
+   needs the python3-tk package:
+
+   ```bash
+   scripts/check --python /usr/bin/python3
+   ```
 
 5. **Work on a branch, and merge it** from a checkout of master that has
    no uncommitted changes:
@@ -355,6 +358,9 @@ To work on trlc-gui, in a fresh clone:
    ```bash
    git -c core.hooksPath=/dev/null pull --ff-only
    ```
+
+To build the wheel and the source distribution into `dist/`, run
+`uv build`. Installing doesn't need it.
 
 Where things are:
 
