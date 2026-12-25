@@ -37,7 +37,8 @@ flowchart LR
         suite([Run the check suite])
         reqs([Check the requirements])
         roadmap([Check the roadmap])
-        tests([Run the full test suite])
+        ptests([Run the process tests])
+        tests([Run the application's tests])
         cov([Measure the code coverage])
         trace([Build the traceability report])
         takeover([Take over an earlier test result])
@@ -55,6 +56,7 @@ flowchart LR
     each -. "«include»" .-> suite
     suite -. "«include»" .-> reqs
     suite -. "«include»" .-> roadmap
+    suite -. "«include»" .-> ptests
     suite -. "«include»" .-> tests
     suite -. "«include»" .-> cov
     suite -. "«include»" .-> trace
@@ -77,18 +79,20 @@ flowchart LR
 - **Pass the merge gate** runs *Check one commit* for every commit the merge
   brings onto master, and for the merge result. The merge only completes if
   all of them passed (`Merge_Gate`, `Test_Every_Master_Commit`).
-- **Take over an earlier test result** extends *Check one commit* when the
-  tests already passed on a commit that differs only in paths no test reads,
-  such as `docs`. It replaces *Run the full test suite* and
-  *Measure the code coverage*; the other checks still run
-  (`Skip_Unaffected_Tests`). It never applies to *Run checks locally*.
+- **Take over an earlier test result** extends *Check one commit* for each
+  of the two groups of tests that already passed on a commit that differs
+  only in paths the group doesn't read (`Skip_Unaffected_Tests`,
+  `Skip_Tests_By_Group`). For a change in `src`, it replaces *Run the
+  process tests*; for one in `scripts`, *Run the application's tests* and
+  *Measure the code coverage*; for one in `docs`, all three. The other
+  checks still run. It never applies to *Run checks locally*.
 - **Review a commit's results** is how the developer sees which commit
   passed or failed, for example before closing a roadmap item on a green
   run. Each result is recorded against its commit as a git note, so
   `git log --notes=ci` shows it.
 - **Measure the code coverage** reports the branch coverage of trlc_gui
-  by the test run, and fails below 98% (`Code_Coverage`).
-- The suite fails if any of its five parts fails (`Continuous_Integration`).
+  by the application's tests, and fails below 98% (`Code_Coverage`).
+- The suite fails if any of its six parts fails (`Continuous_Integration`).
 
 ## 2. Getting started
 
@@ -182,11 +186,12 @@ flowchart LR
 | Update master from the remote | `Update_From_Remote`, `Merge_Gate` |
 | Pass the merge gate | `Merge_Gate`, `Continuous_Integration`, `Test_Every_Master_Commit` |
 | Check one commit | `Test_Every_Master_Commit` |
-| Take over an earlier test result | `Skip_Unaffected_Tests`, `Test_Every_Master_Commit` |
+| Take over an earlier test result | `Skip_Unaffected_Tests`, `Skip_Tests_By_Group`, `Test_Every_Master_Commit` |
 | Run the check suite | `Continuous_Integration`, `Run_CI_Locally` |
 | Check the requirements | `Continuous_Integration` |
 | Check the roadmap | `Continuous_Integration` |
-| Run the full test suite | `Continuous_Integration`, `Test_Every_Master_Commit` |
+| Run the process tests | `Continuous_Integration`, `Test_Every_Master_Commit` |
+| Run the application's tests | `Continuous_Integration`, `Test_Every_Master_Commit` |
 | Build the traceability report | `Requirements_Traceability` |
 | Review a commit's results | `Test_Every_Master_Commit` |
 | Measure the code coverage | `Code_Coverage` |
