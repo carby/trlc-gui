@@ -7,7 +7,8 @@ reported: the same view of a loaded Project, to compare with it.
 tk_root: a real Tk root window for a UI test, which needs a display.
 wait_for_load(app): run Tk until app's load is in and shown.
 expected_python(): the interpreter the tests should be running on.
-README_PREPARE and the other README_ constants: the README's commands.
+README_PREPARE and the other README_ constants: the README's commands, and
+the headings that the application's messages name.
 collection_resumed: after the whole run, gc is on and nothing more frozen.
 FakeWatcher: stands in for FileWatcher in UI tests.
 """
@@ -39,6 +40,12 @@ README_INSTALL_SYSTEM = (
     'uv tool install --no-managed-python --python "$(command -v python3)" .')
 README_UPGRADE = "uv tool upgrade --reinstall trlc-gui"
 README_UNINSTALL = "uv tool uninstall trlc-gui"
+
+# The README's headings that the application's messages name. The process
+# tests hold README.md to them, and the application's tests the messages, so
+# that neither group needs what the other tests (Skip_Tests_By_Group).
+README_INSTALL_SECTION = "Install, update and uninstall"
+README_PROBLEMS_SECTION = "Known problems"
 
 
 def expected_python(root=ROOT):

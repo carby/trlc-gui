@@ -39,11 +39,11 @@ def installed(tmp_path_factory):
                     pytrace=False)
     where = tmp_path_factory.mktemp("install")
     # From a copy with a LICENSE of its own: the build needs one, and the
-    # merge gate moves the real one aside (scripts/unread-paths).
+    # merge gate moves the real one aside
+    # (scripts/unread-by-application-tests).
     source = where / "source"
     source.mkdir()
-    for name in ("pyproject.toml", "README.md"):
-        shutil.copy(ROOT / name, source)
+    shutil.copy(ROOT / "pyproject.toml", source)
     shutil.copytree(ROOT / "src", source / "src",
                     ignore=shutil.ignore_patterns("__pycache__"))
     (source / "LICENSE").write_text("A stand-in.\n")
