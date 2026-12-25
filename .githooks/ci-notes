@@ -2,19 +2,23 @@
 # Reads the CI notes under refs/notes/ci, for ci-gate. The one place that says
 # which notes count (Test_Every_Master_Commit, Skip_Unaffected_Tests).
 #
-#   ci-notes show COMMIT   print COMMIT's note, if it counts
-#   ci-notes run KEY       print "pass <commit>" or "fail <commit>": the
-#                          newest run of the tests with the tests key KEY
+#   ci-notes show COMMIT    print COMMIT's note, if it counts
+#   ci-notes run GROUP KEY  print "pass <commit>" or "fail <commit>": the
+#                           newest run with the tests key KEY of the tests of
+#                           GROUP, process or application
+#                           (Skip_Tests_By_Group)
 #
 # It changes nothing. A note counts only for the files it was made for: it has
 # exactly one "result:" line, pass or fail and first, and one "tree:" line,
 # which names the tree of the commit the note is on. A rebase can copy a note
 # onto a changed commit, or join two, when notes.rewriteRef is set.
 #
-# For "run", a note must also tell of a run of its own: one each of the lines
-# "tests key:" (with KEY), "tests:" and "checked:", and no "taken from:" or
-# "tests run on:", which mark a result copied from another commit. The latest
-# "checked:" time decides, and on a tie a failure does.
+# For "run", a note must also tell of a run of the group of its own: exactly
+# one line "GROUP tests key:", with KEY, exactly one line "GROUP tests:", of
+# the form "pass, run at <time>" or "fail, run at <time>", and no "taken
+# from:" line, which marks a result copied from another commit. The latest of
+# those times decides, and on a tie a failure does. What the note says of the
+# other group doesn't matter.
 #
 # The exit status is:
 #
@@ -56,15 +60,22 @@ read_note() {
 top=$(git rev-parse --show-toplevel) || exit 2
 cd "$top" || exit 2
 
-[ $# -eq 2 ] && [ -n "$2" ] || exit 2
 case $1 in
     show)
+        [ $# -eq 2 ] && [ -n "$2" ] || exit 2
         commit=$(git rev-parse -q --verify "$2^{commit}") || exit 2
         read_note "$commit" || exit
         printf '%s\n' "$note"
         exit 0
         ;;
-    run) key=$2 ;;
+    run)
+        [ $# -eq 3 ] && [ -n "$3" ] || exit 2
+        case $2 in
+            process | application) group=$2 ;;
+            *) exit 2 ;;
+        esac
+        key=$3
+        ;;
     *) exit 2 ;;
 esac
 
@@ -76,9 +87,10 @@ case $? in
     *) exit 2 ;;
 esac
 # This only narrows down the notes to read: the whole lines are compared below.
-# A note without a result of the tests, as a skipped commit's, needn't be read.
-found=$(git grep --no-color -l -F --all-match -e "tests key: $key" \
-    -e "tests: " refs/notes/ci --)
+# A note without the group's result, as when its tests didn't run to their end,
+# needn't be read.
+found=$(git grep --no-color -l -F --all-match -e "$group tests key: $key" \
+    -e "$group tests: " refs/notes/ci --)
 case $? in
     0) ;;
     1) exit 1 ;;
@@ -106,24 +118,24 @@ for path in $found; do
         1) continue ;;
         *) exit 2 ;;
     esac
-    [ "$(lines '^tests key:')" = 1 ] &&
-        [ "$(lines -F -x "tests key: $key")" = 1 ] &&
-        [ "$(lines '^tests:')" = 1 ] &&
-        [ "$(lines '^checked:')" = 1 ] &&
-        [ "$(lines -e '^taken from:' -e '^tests run on:')" = 0 ] || continue
-    result=$(printf '%s\n' "$note" | sed -n 's/^tests: //p')
-    case $result in
-        pass | fail) ;;
+    [ "$(lines "^$group tests key:")" = 1 ] &&
+        [ "$(lines -F -x "$group tests key: $key")" = 1 ] &&
+        [ "$(lines "^$group tests:")" = 1 ] &&
+        [ "$(lines '^taken from:')" = 0 ] || continue
+    ran=$(printf '%s\n' "$note" | sed -n "s/^$group tests: //p")
+    case $ran in
+        "pass, run at "*) result=pass ;;
+        "fail, run at "*) result=fail ;;
         *) continue ;;
     esac
     # Compared as times: as text, another offset from UTC would mislead. Only
     # the form the gate writes, since date takes all sorts of words.
-    checked=$(printf '%s\n' "$note" | sed -n 's/^checked: //p')
-    case $checked in
+    at=${ran#*"run at "}
+    case $at in
         [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9][+-][0-9][0-9]:[0-9][0-9]) ;;
         *) continue ;;
     esac
-    time=$(date -d "$checked" +%s) || exit 2
+    time=$(date -d "$at" +%s) || exit 2
     if [ -z "$best" ] || [ "$time" -gt "$best_time" ] ||
         { [ "$time" -eq "$best_time" ] && [ "$result" = fail ]; }; then
         best=$commit

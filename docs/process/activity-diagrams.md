@@ -224,7 +224,9 @@ flowchart TD
   The result is `pass` or `fail`, by what the check command's output shows;
   for the application's tests it is a pass only if the coverage passed too.
   The check command calls the steps `process-tests`, `application-tests` and
-  `coverage`, so the names in the note's `failed:` line stay apart.
+  `coverage`, so the names in the note's `failed:` line stay apart. It
+  prints all results again at its end, and the gate goes by the last line
+  for each step, so nothing a test prints can pass for a result.
   If the output shows neither, there is no result line. A commit that failed
   only another check, or only the other group, still has a passed run. Of
   the notes with the group's key and a run of its own, the gate takes the
@@ -388,15 +390,15 @@ flowchart TD
     s2 --> toldp{"told that the process tests<br/>passed for their key here?"}
     toldp -->|"[no]"| proc("run the process tests, under Xvfb; in the<br/>gate's worktree, with the paths that can't<br/>affect them moved aside meanwhile")
     toldp -->|"[yes: only the gate does]"| overp("say that they are taken over")
-    proc --> back{"could every path be put back?"}
+    proc --> back{"is the checkout as before,<br/>and every path back?"}
     back -->|"[yes]"| m2{" "}
-    back -->|"[no: a test made<br/>something in its place]"| sum
+    back -->|"[no: a test changed it]"| sum
     overp --> m2
     m2 --> tolda{"told that the application's tests<br/>passed for their key here?"}
     tolda -->|"[no]"| app("run the application's tests, under Xvfb<br/>and coverage; in the gate's worktree, with<br/>the paths that can't affect them<br/>moved aside meanwhile")
     tolda -->|"[yes: only the gate does]"| over("say that they and the<br/>coverage are taken over")
     app --> cov("coverage report: branch coverage<br/>of trlc_gui, fails below 98%")
-    cov --> back2{"could every path be put back?"}
+    cov --> back2{"is the checkout as before,<br/>and every path back?"}
     back2 -->|"[yes]"| m1{" "}
     back2 -->|"[no]"| sum
     over --> m1
@@ -474,7 +476,9 @@ flowchart TD
   the commit fails, what was moved stays under `build/`, and neither a later
   group, with its coverage, nor the traceability step runs: a run without
   some of the files could pass, and that pass would count later. The note
-  then has no result for what didn't run. A test that reads one, checks that it exists or
+  then has no result for what didn't run. The same goes if a test changed
+  any other file: the script compares what git says of the checkout before
+  and after each group. If git can't say, it exits 2. A test that reads one, checks that it exists or
   starts a program that does fails in the commit that adds it, and so does a
   list with a path that a test needs. A branch that takes `docs` off a list
   gets keys that include `docs`. Only a read through git, such as `git show
@@ -485,7 +489,9 @@ flowchart TD
   the first path is moved. Otherwise the rest of it would seem empty, and
   nothing would say that those paths weren't moved.
 - **The process tests run with `uv run --no-sync`.** `uv run` would build the
-  project again once `src` is gone, and fail. The steps before have made the
+  project again once `src` is gone, and fail. pytest is run as a Python
+  module, since uv would take any pytest on the PATH if the environment had
+  none. The steps before have made the
   environment. They run without coverage, as they run none of the
   application's code.
 - **A test that checks both sides is split in two.** The README has to have

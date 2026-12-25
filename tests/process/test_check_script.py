@@ -1,6 +1,6 @@
 """scripts/check's look at the machine, before any step (Run_CI_Locally,
-Python_With_Tk), and its tests key, its skipping of the tests and its moving
-paths aside (Skip_Unaffected_Tests).
+Python_With_Tk), and its tests keys, its skipping of the two groups of tests
+and its moving paths aside (Skip_Unaffected_Tests, Skip_Tests_By_Group).
 
 The script under test is HEAD's, from git, not the file in the working
 tree: the merge gate copies master's scripts/check into the worktree it
@@ -90,7 +90,7 @@ def git_environment(ceiling):
 def run_check(where, version="3.13.5", tkinter=True, font_system="xft",
               pinned=OWN, without=(), env=(), args=(), cwd=None, found=None,
               refused=None, checkout=None, uv_version=UV_VERSION,
-              in_steps=(), **python_says):
+              in_steps=(), git_fails=None, **python_says):
     """Run the script, with args, from cwd on a stand-in machine.
 
     Its own interpreter is where/python3, which version None leaves out, and
@@ -100,6 +100,7 @@ def run_check(where, version="3.13.5", tkinter=True, font_system="xft",
     checkout is a repository that holds the script and what goes with it,
     to run instead of files written to where. in_steps pairs the start of a
     uv command line with shell commands for the stub to run then.
+    git_fails is part of a git command line that fails then.
     python_says goes to stub_python().
     Returns the finished process and the stubs' log, a line per call."""
     where.mkdir(exist_ok=True)
@@ -122,7 +123,15 @@ def run_check(where, version="3.13.5", tkinter=True, font_system="xft",
     for name in ORDINARY:
         link = where / "bin" / name
         if not link.is_symlink():
+            link.unlink(missing_ok=True)
             link.symlink_to(shutil.which(name))
+    if git_fails:
+        # Not written through the link, to the real one.
+        (where / "bin" / "git").unlink()
+        executable(where / "bin" / "git",
+                   f'case "$*" in *"{git_fails}"*)\n'
+                   "    echo fatal: it fails >&2; exit 128 ;;\nesac\n"
+                   f'exec {shutil.which("git")} "$@"\n')
     for name in STUBBED:
         if name in without:
             (where / "bin" / name).unlink(missing_ok=True)
@@ -535,15 +544,27 @@ tkinter.font.nametofont = lambda name: Font()
     assert ("TclError: fails at" in done.stderr) is (not answer)
 
 
-# The tests key, the skip and the paths moved aside (Skip_Unaffected_Tests).
+# The tests keys, the skips and the paths moved aside, for each of the two
+# groups of tests (Skip_Unaffected_Tests, Skip_Tests_By_Group).
 
-# The top-level paths the committed list names.
-LISTED = ["docs", "lobster", "requirements", "roadmap", "CLAUDE.md",
-          "LICENSE"]
+GROUPS = ("process", "application")
+# The design's lists (docs/process/activity-diagrams.md, diagram 2).
+BOTH_LEAVE_OUT = ["docs/", "lobster/", "requirements/", "CLAUDE.md",
+                  "LICENSE"]
+LISTS = {
+    "process": ["src/", "tests/", "!tests/process/", "!tests/conftest.py",
+                "roadmap/", "!roadmap/roadmap.toml", *BOTH_LEAVE_OUT],
+    "application": ["scripts/", ".githooks/", "tests/process/", "README.md",
+                    "roadmap/", *BOTH_LEAVE_OUT],
+}
+
+
+def list_path(group):
+    return f"scripts/unread-by-{group}-tests"
 
 
 class Checkout:
-    """A small repository with the committed script and list, on a stand-in
+    """A small repository with the committed script and lists, on a stand-in
     machine of its own, outside it."""
 
     def __init__(self, tmp_path):
@@ -552,16 +573,18 @@ class Checkout:
         self.machine = tmp_path / "machine"
         self.where.mkdir()
         self.git("init", "--quiet", "--initial-branch=master")
-        for path in ("scripts/check", "scripts/unread-paths",
+        for path in ("scripts/check", *map(list_path, GROUPS),
                      "roadmap/roadmap.toml"):
             self.write(path, committed(path))
         self.write(".python-version", "3.13\n")
-        self.write(".gitignore", "build/\n")
-        for path in ("CLAUDE.md", "LICENSE", "README.md", "docs/a.md",
-                     "docs/.hidden",
-                     "lobster/trlc.yaml", "requirements/a.trlc",
+        self.write(".gitignore", "build/\n__pycache__/\n")
+        for path in (".githooks/hook", "CLAUDE.md", "LICENSE", "README.md",
+                     "docs/a.md", "docs/.hidden", "lobster/trlc.yaml",
+                     "pyproject.toml", "requirements/a.trlc",
                      "roadmap/README.md", "roadmap/.hidden",
-                     "roadmap/items/a.md", "src/a.py", "tests/test_a.py"):
+                     "roadmap/items/a.md", "src/a.py", "src/b.py",
+                     "tests/conftest.py",
+                     "tests/process/test_p.py", "tests/test_a.py"):
             self.write(path, f"{path}\n")
         self.commit()
 
@@ -594,34 +617,78 @@ class Checkout:
             self.machine, args=args, checkout=checkout or self.where,
             found=self.machine / "python3", **machine)
 
-    def key(self, *args, **machine):
-        done, _ = self.run("--tests-key", *args, **machine)
+    def keys(self, *args, **machine):
+        done, _ = self.run("--tests-keys", *args, **machine)
         assert (done.returncode, done.stderr) == (0, ""), done.stdout
-        assert re.fullmatch(r"[0-9a-f]{40}\n", done.stdout), done.stdout
-        return done.stdout.strip()
+        found = re.fullmatch(
+            r"process ([0-9a-f]{40})\napplication ([0-9a-f]{40})\n",
+            done.stdout)
+        assert found, done.stdout
+        return dict(zip(GROUPS, found.groups()))
+
+    def changed(self, before):
+        """The groups whose key is no longer the one in before."""
+        after = self.keys()
+        return {group for group in GROUPS if after[group] != before[group]}
 
     def watch(self, start):
         """A stub's commands, for when a uv command line starting with start
         runs, that note which paths are there."""
         seen = self.tmp_path / "seen"
-        return (start, f"""for p in * .[!.]* */* */.[!.]*; do
+        return (start, f"""for p in * .[!.]* */* */.[!.]* .[!.]*/*; do
     [ ! -e "$p" ] && [ ! -h "$p" ] || echo "$p"
 done > '{seen}'""")
 
     def seen(self):
         return set((self.tmp_path / "seen").read_text().splitlines())
 
+    def aside(self):
+        """The one folder of what couldn't be put back."""
+        folder, = (self.where / "build").iterdir()
+        return folder
 
+
+PROCESS = "run --no-sync python -m pytest tests/process"
 PYTEST = "run --locked coverage run"
 TIMING = "run --locked pytest"
 COVERAGE = "run --locked coverage report"
 TRACEABILITY = "run --locked python scripts/traceability.py"
+RUNS = {"process": [PROCESS], "application": [PYTEST, TIMING]}
+STEPS = ["process-tests", "application-tests", "coverage"]
 
 
-def ran_tests(calls):
-    """Whether uv was asked for the tests or their coverage."""
-    return any(call.startswith((f"uv {PYTEST} ", f"uv {TIMING} ",
-                                f"uv {COVERAGE} ")) for call in calls)
+def ran(calls, start):
+    """Whether uv was asked for what starts with start."""
+    return any(call.startswith(f"uv {start} ") for call in calls)
+
+
+def ran_group(calls, group):
+    return any(ran(calls, start) for start in RUNS[group])
+
+
+def results(done):
+    """The three test steps' results: the last line for each, as the merge
+    gate reads them."""
+    return list(dict(re.findall(
+        rf"^check: ({'|'.join(STEPS)}): (.*)$", done.stdout,
+        re.MULTILINE)).items())
+
+
+def expected(*values):
+    return list(zip(STEPS, values))
+
+
+def test_all_results_are_printed_again_after_what_a_test_prints(checkout):
+    # lobster-trace: TRLC_GUI_Process.Skip_Tests_By_Group
+    # The application's tests run after the process tests' result is out.
+    fake = "echo 'check: process-tests: pass'; echo 'check: FAILED: roadmap'"
+    done, _ = checkout.run("--gate", in_steps=[
+        (PROCESS, "exit 1"), (PYTEST, fake)])
+    assert done.stdout.splitlines()[-7:] == [
+        "check: requirements: pass", "check: roadmap: pass",
+        "check: process-tests: fail", "check: application-tests: pass",
+        "check: coverage: pass", "check: traceability: pass",
+        "check: FAILED: process-tests"]
 
 
 @pytest.fixture
@@ -629,11 +696,14 @@ def checkout(tmp_path):
     return Checkout(tmp_path)
 
 
-def test_the_committed_list_names_what_the_requirement_does():
-    # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
-    listed = committed("scripts/unread-paths").splitlines()
-    assert sorted(path.rstrip("/") for path in listed) == sorted(LISTED)
-    for path in listed:
+@pytest.mark.parametrize("group", GROUPS)
+def test_the_committed_lists_are_the_designs(group):
+    # lobster-trace: TRLC_GUI_Process.Skip_Tests_By_Group
+    # No comments or blank lines: every line is a path.
+    listed = committed(list_path(group))
+    assert listed == "".join(f"{line}\n" for line in LISTS[group])
+    for line in LISTS[group]:
+        path = line.lstrip("!")
         kind = "tree" if path.endswith("/") else "blob"
         entry = subprocess.run(
             ["git", "ls-tree", "HEAD", path.rstrip("/")], cwd=ROOT,
@@ -641,34 +711,109 @@ def test_the_committed_list_names_what_the_requirement_does():
         assert entry.split()[1] == kind, path
 
 
-def test_asking_for_the_key_prints_it_alone_and_runs_nothing(checkout):
+def test_asking_for_the_keys_prints_them_alone_and_runs_nothing(checkout):
     # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
     # With a Tk that would fail the look at the machine: it isn't asked.
-    done, calls = checkout.run("--tests-key", font_system="x11",
+    done, calls = checkout.run("--tests-keys", font_system="x11",
                                without=("fc-match", "xvfb-run"))
     assert (done.returncode, done.stderr) == (0, ""), done.stdout
-    assert re.fullmatch(r"[0-9a-f]{40}\n", done.stdout), done.stdout
+    assert len(done.stdout.splitlines()) == 2
     assert not step_calls(calls)
     assert not any(call.startswith(("xvfb-run ", "roadmap ", "npx "))
                    for call in calls)
-    assert done.stdout.strip() == checkout.key(cwd=checkout.where / "docs")
+    assert checkout.keys() == checkout.keys(cwd=checkout.where / "docs")
 
 
-@pytest.mark.parametrize("path", [
-    "docs/a.md", "docs/new.md", "lobster/trlc.yaml", "requirements/a.trlc",
-    "roadmap/items/a.md", "roadmap/README.md", "CLAUDE.md", "LICENSE", None,
-], ids=["docs", "docs-new", "lobster", "requirements", "roadmap-item",
-        "roadmap-index", "claude-md", "license", "empty-commit"])
-def test_the_key_stays_for_what_cant_affect_the_tests(checkout, path):
-    # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
-    before = checkout.key()
-    if path:
+@pytest.mark.parametrize("path, groups", [
+    ("docs/a.md", ""), ("docs/new.md", ""), ("lobster/trlc.yaml", ""),
+    ("requirements/a.trlc", ""), ("roadmap/items/a.md", ""),
+    ("roadmap/README.md", ""), ("roadmap/new", ""), ("CLAUDE.md", ""),
+    ("LICENSE", ""), (None, ""),
+    ("src/a.py", "application"), ("src/new.py", "application"),
+    ("tests/test_a.py", "application"), ("tests/new.py", "application"),
+    ("tests/new/a.py", "application"),
+    ("tests/process/test_p.py", "process"),
+    ("tests/process/new.py", "process"), ("scripts/new", "process"),
+    (".githooks/hook", "process"), ("README.md", "process"),
+    ("roadmap/roadmap.toml", "process"),
+    ("tests/conftest.py", "both"), ("pyproject.toml", "both"),
+    (".python-version", "both"), ("new/a", "both"), ("new-file", "both"),
+])
+def test_each_groups_key_changes_only_for_what_can_affect_it(
+        checkout, path, groups):
+    # lobster-trace: TRLC_GUI_Process.Skip_Tests_By_Group
+    before = checkout.keys()
+    if path == "roadmap/roadmap.toml":
+        checkout.write(path, 'version = "0.0"\n')
+    elif path:
         checkout.write(path, "changed\n")
     checkout.commit("--allow-empty")
-    assert checkout.key() == before
+    assert checkout.changed(before) == (
+        set(GROUPS) if groups == "both" else {groups} - {""})
 
 
-def test_the_key_is_the_same_in_a_clone_of_depth_1(checkout, tmp_path):
+def change(checkout, what):
+    where = checkout.where
+    if what == "move-from-src-to-docs":
+        (where / "src/a.py").rename(where / "docs/a.py")
+    elif what == "docs-into-requirements":
+        (where / "docs").rename(where / "requirements/docs")
+    elif what.endswith(" removed"):
+        path = where / what.split()[0]
+        shutil.rmtree(path) if path.is_dir() else path.unlink()
+    elif what.endswith(" a symlink"):
+        path = where / what.split()[0]
+        shutil.rmtree(path) if path.is_dir() else path.unlink()
+        path.symlink_to("pyproject.toml")
+    elif what == "claude-md-a-folder":
+        (where / "CLAUDE.md").unlink()
+        checkout.write("CLAUDE.md/a.md", "a\n")
+    checkout.commit()
+
+
+@pytest.mark.parametrize("what, groups", [
+    ("move-from-src-to-docs", "application"),
+    ("docs-into-requirements", "both"),
+    ("docs removed", "both"), ("CLAUDE.md removed", "both"),
+    ("src removed", "both"), ("tests/process removed", "both"),
+    ("README.md removed", "both"), (".githooks removed", "both"),
+    ("tests/conftest.py removed", "both"),
+    ("docs a symlink", "both"), ("claude-md-a-folder", "both"),
+    ("tests/process a symlink", "both"), ("README.md a symlink", "both"),
+])
+def test_the_keys_change_for_a_path_removed_or_of_another_kind(
+        checkout, what, groups):
+    # lobster-trace: TRLC_GUI_Process.Skip_Tests_By_Group
+    # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
+    before = checkout.keys()
+    change(checkout, what)
+    assert checkout.changed(before) == (
+        set(GROUPS) if groups == "both" else {groups})
+
+
+@pytest.mark.parametrize("group", GROUPS)
+def test_a_groups_list_is_in_its_key(checkout, group):
+    # lobster-trace: TRLC_GUI_Process.Skip_Tests_By_Group
+    # The application's key leaves scripts/ out, so the list goes in by
+    # itself. The process key has all of scripts/.
+    before = checkout.keys()
+    checkout.write(list_path(group),
+                   committed(list_path(group)) + "nowhere\n")
+    checkout.commit()
+    assert checkout.changed(before) == (
+        {"process"} if group == "process" else set(GROUPS))
+
+
+def test_the_two_keys_differ_even_with_nothing_left_out(checkout):
+    # lobster-trace: TRLC_GUI_Process.Skip_Tests_By_Group
+    for group in GROUPS:
+        (checkout.where / list_path(group)).unlink()
+    checkout.commit()
+    keys = checkout.keys()
+    assert keys["process"] != keys["application"]
+
+
+def test_the_keys_are_the_same_in_a_clone_of_depth_1(checkout, tmp_path):
     # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
     checkout.write("src/a.py", "changed\n")
     checkout.commit()
@@ -676,43 +821,7 @@ def test_the_key_is_the_same_in_a_clone_of_depth_1(checkout, tmp_path):
     checkout.git("clone", "--quiet", "--depth=1",
                  checkout.where.as_uri(), str(clone))
     assert checkout.git("rev-list", "--count", "HEAD", cwd=clone) == "1\n"
-    assert checkout.key(checkout=clone) == checkout.key()
-
-
-def change(checkout, what):
-    where = checkout.where
-    if what == "move-from-src-to-docs":
-        (where / "src/a.py").rename(where / "docs/a.py")
-    elif what == "docs-a-symlink":
-        shutil.rmtree(where / "docs")
-        (where / "docs").symlink_to("src")
-    elif what == "claude-md-a-folder":
-        (where / "CLAUDE.md").unlink()
-        checkout.write("CLAUDE.md/a.md", "a\n")
-    elif what == "docs-removed":
-        shutil.rmtree(where / "docs")
-    elif what == "claude-md-removed":
-        (where / "CLAUDE.md").unlink()
-    elif what == "docs-into-requirements":
-        (where / "docs").rename(where / "requirements/docs")
-    elif what == "list":
-        checkout.write("scripts/unread-paths", "docs/\n")
-    else:
-        checkout.write(what, "changed\n")
-    checkout.commit()
-
-
-@pytest.mark.parametrize("what", [
-    "README.md", "roadmap/roadmap.toml", "src/a.py", "tests/test_a.py",
-    "new/a", "new-file", ".python-version", "move-from-src-to-docs",
-    "docs-a-symlink", "claude-md-a-folder", "list", "docs-removed",
-    "claude-md-removed", "docs-into-requirements",
-])
-def test_the_key_changes_for_what_can_affect_the_tests(checkout, what):
-    # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
-    before = checkout.key()
-    change(checkout, what)
-    assert checkout.key() != before
+    assert checkout.keys(checkout=clone) == checkout.keys()
 
 
 @pytest.mark.parametrize("machine", [
@@ -721,9 +830,10 @@ def test_the_key_changes_for_what_can_affect_the_tests(checkout, what):
     {"uv_version": "uv 0.14.0 (aarch64-unknown-linux-gnu)"},
     {"build": "('main', 'Sep  1 2026 08:00:00')"},
 ], ids=["python", "uv", "processor", "python-rebuilt"])
-def test_the_key_changes_with_the_platform(checkout, machine):
+def test_the_keys_change_with_the_platform(checkout, machine):
     # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
-    assert checkout.key() != checkout.key(**machine)
+    before, after = checkout.keys(), checkout.keys(**machine)
+    assert all(before[group] != after[group] for group in GROUPS)
 
 
 def test_when_the_python_was_built_is_not_in_the_platform_line(tmp_path):
@@ -733,87 +843,93 @@ def test_when_the_python_was_built_is_not_in_the_platform_line(tmp_path):
     assert "built-then" not in done.stdout
 
 
-def test_the_key_is_of_the_python_the_option_names(checkout):
+def test_the_keys_are_of_the_python_the_option_names(checkout):
     # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
     python = str(checkout.machine / "python3")
-    assert checkout.key("--python", python) != checkout.key()
+    before, after = checkout.keys(), checkout.keys("--python", python)
+    assert all(before[group] != after[group] for group in GROUPS)
 
 
-def test_the_key_is_of_the_script_that_runs(checkout):
+def test_the_keys_are_of_the_script_that_runs(checkout):
     # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
-    # As in the merge gate, which puts master's over the commit's own.
-    before = checkout.key()
+    # As in the merge gate, which puts master's over the commit's own. The
+    # application's key leaves the file in scripts/ out, so only so it sees.
+    before = checkout.keys()
     checkout.write("scripts/check", committed("scripts/check") + "# more\n")
-    assert checkout.key() != before
+    assert checkout.changed(before) == set(GROUPS)
 
 
-@pytest.mark.parametrize("listed", ["absent", "symlink"])
-def test_without_a_readable_list_nothing_is_left_out(checkout, listed):
-    # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
-    file = checkout.where / "scripts/unread-paths"
+@pytest.mark.parametrize("how", ["absent", "symlink"])
+@pytest.mark.parametrize("group", GROUPS)
+def test_without_a_readable_list_only_that_group_leaves_nothing_out(
+        checkout, group, how):
+    # lobster-trace: TRLC_GUI_Process.Skip_Tests_By_Group
+    file = checkout.where / list_path(group)
     file.unlink()
-    if listed == "symlink":
-        checkout.write("docs/list", committed("scripts/unread-paths"))
+    if how == "symlink":
+        checkout.write("docs/list", committed(list_path(group)))
         file.symlink_to("../docs/list")
     checkout.commit()
-    before = checkout.key()
+    before = checkout.keys()
     checkout.write("docs/a.md", "changed\n")
     checkout.commit()
-    assert checkout.key() != before
+    assert checkout.changed(before) == {group}
 
-    done, _ = checkout.run("--gate", in_steps=[checkout.watch(PYTEST)])
-    assert done.returncode == 0, done.stdout + done.stderr
-    assert {"docs/a.md", "CLAUDE.md", "roadmap/README.md"} <= checkout.seen()
+    for other in GROUPS:
+        done, _ = checkout.run(
+            "--gate", in_steps=[checkout.watch(RUNS[other][0])])
+        assert done.returncode == 0, done.stdout + done.stderr
+        assert ("docs" in checkout.seen()) == (other == group), other
 
 
-def break_key(checkout, how):
+def break_keys(checkout, how):
     """Leave no way to make a key; how the machine then differs."""
     if how == "no-repository":
         shutil.rmtree(checkout.where / ".git")
     elif how == "empty-listing":
         checkout.git("rm", "-r", "--quiet", "--cached", ".")
         checkout.git("commit", "--quiet", "--message", "nothing")
+    elif how.startswith("ls-tree"):
+        return {"git_fails": how}
     elif how == "no-python-build":
         return {"build": None}
-    elif how == "no-roadmap-toml":
-        (checkout.where / "roadmap/roadmap.toml").unlink()
     else:
         return {"version": None}
     return {}
 
 
 @pytest.mark.parametrize("how", [
-    "no-repository", "empty-listing", "no-roadmap-toml", "no-python",
-    "no-python-build"])
-def test_a_key_that_cant_be_made_exits_2_and_prints_none(checkout, how):
+    "no-repository", "empty-listing", "no-python", "no-python-build",
+    "ls-tree HEAD:tests", "ls-tree HEAD:roadmap"])
+def test_keys_that_cant_be_made_exit_2_and_print_none(checkout, how):
     # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
-    machine = break_key(checkout, how)
-    done, calls = checkout.run("--tests-key", **machine)
+    machine = break_keys(checkout, how)
+    done, calls = checkout.run("--tests-keys", **machine)
     assert (done.returncode, done.stdout) == (2, "")
     assert done.stderr
     assert not step_calls(calls)
 
 
-@pytest.mark.parametrize("how", ["no-repository", "empty-listing"])
-def test_the_tests_run_if_the_key_cant_be_made(checkout, how):
+def test_the_tests_run_if_the_keys_cant_be_made(checkout):
     # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
-    key = checkout.key()
-    break_key(checkout, how)
-    done, calls = checkout.run("--gate", "--tests-passed-for", key)
+    keys = checkout.keys()
+    done, calls = checkout.run(
+        "--gate", *passed_for(keys["process"], keys["application"]),
+        **break_keys(checkout, "no-python-build"))
     assert done.returncode == 0, done.stdout + done.stderr
     assert done.stderr
-    assert "check: tests: pass\n" in done.stdout
-    assert "taken over" not in done.stdout
-    assert any(call.startswith(f"uv {PYTEST}") for call in calls)
+    assert results(done) == expected("pass", "pass", "pass")
+    assert all(ran_group(calls, group) for group in GROUPS)
 
 
 @pytest.mark.parametrize("args", [
-    ("--tests-key", "--gate"), ("--tests-key", "--tests-passed-for", "a"),
-    ("--tests-key", "--tests-key"), ("--gate", "--gate"),
+    ("--tests-key",), ("--tests-keys", "--gate"),
+    ("--tests-keys", "--tests-passed-for", "a"),
+    ("--tests-keys", "--tests-keys"), ("--gate", "--gate"),
     ("--tests-passed-for", "a"), ("--gate", "--tests-passed-for"),
     ("--gate", "--tests-passed-for", ""),
     ("--gate", "--tests-passed-for", "--gate"),
-    ("--gate", "--tests-passed-for", "a", "--tests-passed-for", "a"),
+    ("--gate", *("--tests-passed-for", "a") * 3),
     ("--python", "3.13", "--python", "3.13"), ("--gate", "a"),
 ])
 def test_options_that_dont_go_together_run_nothing(tmp_path, args):
@@ -825,85 +941,203 @@ def test_options_that_dont_go_together_run_nothing(tmp_path, args):
     assert done.stdout == "" and calls == []
 
 
+@pytest.mark.parametrize("fails", [
+    "rev-parse HEAD", "status", "diff", "ls-tree --name-only HEAD:tests"])
+def test_a_gate_run_whose_git_fails_judges_nothing(checkout, fails):
+    # lobster-trace: TRLC_GUI_Process.Skip_Tests_By_Group
+    # Rather than run with paths left in place, or not know what changed.
+    files = checkout.files()
+    done, calls = checkout.run("--gate", git_fails=fails)
+    assert done.returncode == 2, done.stdout + done.stderr
+    assert not any(ran_group(calls, group) for group in GROUPS)
+    assert checkout.files() == files
+
+
+@pytest.mark.parametrize("damage", [
+    "echo new >> pyproject.toml", "mv pyproject.toml build/",
+    "echo a > new-file",
+    "echo a >> changed-before",
+    "git -c user.name=a -c user.email=a@b.invalid commit -qam a",
+    "mkdir build/gone; mv build/aside.*/* build/gone/"],
+    ids=["changed", "removed", "made", "changed-again", "committed",
+         "aside-emptied"])
+def test_nothing_more_is_tested_once_a_test_changed_the_checkout(
+        checkout, damage):
+    # lobster-trace: TRLC_GUI_Process.Skip_Tests_By_Group
+    # The application's tests could pass on files that aren't the commit's.
+    # One file differs from the start, as master's check command does.
+    checkout.write("changed-before", "a\n")
+    checkout.commit()
+    checkout.write("changed-before", "b\n")
+    done, calls = checkout.run("--gate", in_steps=[(PROCESS, damage)])
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "a test changed the checkout" in done.stdout
+    assert results(done) == expected("fail", "not run", "not run")
+    assert not ran_group(calls, "application")
+    assert not ran(calls, TRACEABILITY)
+
+
+def test_the_developers_own_diff_program_changes_nothing(checkout):
+    # lobster-trace: TRLC_GUI_Process.Skip_Tests_By_Group
+    # It gets temporary files with new names each time, and may print them.
+    checkout.git("config", "diff.external", "echo")
+    checkout.write("pyproject.toml", "changed\n")
+    done, _ = checkout.run("--gate")
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def passed_for(*keys):
+    return [arg for key in keys for arg in ("--tests-passed-for", key)]
+
+
+SKIPS = {
+    ("process",): (expected("taken over", "pass", "pass"),
+                   "process tests taken over"),
+    ("application",): (expected("pass", "taken over", "taken over"),
+                       "application's tests and coverage taken over"),
+    ("application", "process"): (
+        expected("taken over", "taken over", "taken over"),
+        "process tests taken over; application's tests and coverage taken "
+        "over"),
+}
+
+
 @pytest.mark.parametrize("python", [False, True], ids=["default", "python"])
-def test_tests_that_passed_for_the_key_are_skipped(checkout, python):
-    # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
+@pytest.mark.parametrize("skipped", SKIPS, ids="-".join)
+def test_a_group_that_passed_for_its_key_is_skipped(
+        checkout, skipped, python):
+    # lobster-trace: TRLC_GUI_Process.Skip_Tests_By_Group
     # lobster-trace: TRLC_GUI_Process.Test_Every_Master_Commit
     option = (("--python", str(checkout.machine / "python3"))
               if python else ())
-    key = checkout.key(*option)
-    done, calls = checkout.run(*option, "--gate", "--tests-passed-for", key)
+    keys = checkout.keys(*option)
+    done, calls = checkout.run(
+        *option, "--gate", *passed_for(*(keys[group] for group in skipped)))
     assert (done.returncode, done.stderr) == (0, ""), done.stdout
     lines = done.stdout.splitlines()
     assert lines[0].startswith("check: platform: ")
-    for name, result in [("requirements", "pass"), ("roadmap", "pass"),
-                         ("tests", "taken over"), ("coverage", "taken over"),
-                         ("traceability", "pass")]:
-        assert f"check: {name}: {result}" in lines
-    assert lines[-1] == "check: all passed; tests and coverage taken over"
-    assert not ran_tests(calls)
-    assert any(call.startswith(f"uv {TRACEABILITY}") for call in calls)
-    assert not (checkout.where / "build").exists()
+    steps, words = SKIPS[skipped]
+    assert results(done) == steps
+    for name in ("requirements", "roadmap", "traceability"):
+        assert f"check: {name}: pass" in lines
+    assert lines[-1] == f"check: all passed; {words}"
+    for group in GROUPS:
+        assert ran_group(calls, group) == (group not in skipped), group
+    assert ran(calls, COVERAGE) == ("application" not in skipped)
+    assert ran(calls, TRACEABILITY)
+
+
+@pytest.mark.parametrize("group", GROUPS)
+def test_only_the_key_that_matches_skips(checkout, group):
+    # lobster-trace: TRLC_GUI_Process.Skip_Tests_By_Group
+    key = checkout.keys()[group]
+    done, calls = checkout.run("--gate", *passed_for("0" * 40, key))
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert f"check: {'0' * 40} is no tests key here" in done.stdout
+    assert key not in re.findall(r"check: (\w+) is no tests key", done.stdout)
+    assert not ran_group(calls, group)
+    assert all(ran_group(calls, other) for other in GROUPS if other != group)
+
+
+def test_a_key_of_neither_group_skips_nothing(checkout):
+    # lobster-trace: TRLC_GUI_Process.Skip_Tests_By_Group
+    keys = checkout.keys()
+    checkout.write("tests/conftest.py", "changed\n")
+    checkout.commit()
+    done, calls = checkout.run(
+        "--gate", *passed_for(keys["process"], keys["application"]))
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert done.stdout.count(" is no tests key here") == 2
+    assert results(done) == expected("pass", "pass", "pass")
+    assert "taken over" not in done.stdout
+    assert all(ran_group(calls, group) for group in GROUPS)
 
 
 def test_a_skip_still_fails_with_another_check(checkout):
     # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
     done, _ = checkout.run(
-        "--gate", "--tests-passed-for", checkout.key(),
+        "--gate", *passed_for(checkout.keys()["application"]),
         in_steps=[("run --locked trlc", "exit 1")])
     assert done.returncode == 1
     assert done.stdout.splitlines()[-1] == (
-        "check: FAILED: requirements; tests and coverage taken over")
+        "check: FAILED: requirements; application's tests and coverage "
+        "taken over")
 
 
-def test_the_tests_run_for_another_key(checkout):
-    # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
-    key = checkout.key()
-    checkout.write("src/a.py", "changed\n")
-    checkout.commit()
-    done, calls = checkout.run("--gate", "--tests-passed-for", key)
-    assert done.returncode == 0, done.stdout + done.stderr
-    assert "check: tests: pass\n" in done.stdout
-    assert "check: coverage: pass\n" in done.stdout
-    assert "taken over" not in done.stdout
-    assert any(call.startswith(f"uv {PYTEST}") for call in calls)
-
-
-def test_the_tests_are_those_under_tests(checkout):
-    # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
-    # Not the whole checkout, where pytest would collect a test in docs/.
+def test_the_process_tests_run_first_and_without_coverage(checkout):
+    # lobster-trace: TRLC_GUI_Process.Skip_Tests_By_Group
+    # The application's are all the others: not the whole checkout, where
+    # pytest would collect a test in docs/.
     done, calls = checkout.run()
     assert done.returncode == 0, done.stdout + done.stderr
-    assert any(call.startswith(f"uv {PYTEST} -m pytest tests --ignore=")
-               for call in calls)
+    tests = [command for call in calls
+             for command in [call.split(" UV_PYTHON=")[0]]
+             if command.startswith("uv run ")
+             and ("pytest" in command or command == f"uv {COVERAGE}")]
+    assert tests == [
+        f"uv {PROCESS}",
+        f"uv {PYTEST} -m pytest tests --ignore=tests/process "
+        "--ignore=tests/ui/test_responsiveness.py",
+        f"uv {TIMING} tests/ui/test_responsiveness.py",
+        f"uv {COVERAGE}"]
+    assert [call for call in calls if call.startswith("xvfb-run -a uv run")
+            and "--no-sync" in call]
+
+
+@pytest.mark.parametrize("fails, steps", [
+    (PROCESS, ("fail", "pass", "pass")),
+    (PYTEST, ("pass", "fail", "pass")),
+    (TIMING, ("pass", "fail", "pass")),
+    (COVERAGE, ("pass", "pass", "fail")),
+], ids=["process", "suite", "timing", "coverage"])
+def test_each_step_has_its_own_result(checkout, fails, steps):
+    # lobster-trace: TRLC_GUI_Process.Skip_Tests_By_Group
+    done, calls = checkout.run(in_steps=[(fails, "exit 1")])
+    assert done.returncode == 1
+    assert results(done) == expected(*steps)
+    assert ran(calls, TRACEABILITY)
 
 
 def test_without_gate_nothing_is_moved(checkout):
     # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
     before = checkout.files()
-    done, _ = checkout.run(in_steps=[checkout.watch(PYTEST)])
-    assert done.returncode == 0, done.stdout + done.stderr
-    assert {"docs/a.md", "lobster/trlc.yaml", "requirements/a.trlc",
-            "roadmap/README.md", "CLAUDE.md"} <= checkout.seen()
+    for start in (PROCESS, PYTEST):
+        done, _ = checkout.run(in_steps=[checkout.watch(start)])
+        assert done.returncode == 0, done.stdout + done.stderr
+        assert {"docs/a.md", "src/a.py", "tests/test_a.py", "tests/process",
+                "roadmap/README.md", "CLAUDE.md", "scripts/check",
+                "README.md"} <= checkout.seen()
     assert not (checkout.where / "build").exists()
     assert checkout.files() == before
 
 
-@pytest.mark.parametrize("during", [PYTEST, TIMING],
-                         ids=["suite", "timing"])
-def test_the_gate_moves_the_listed_paths_aside_for_the_tests(
-        checkout, during):
-    # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
+# What is there of the checkout while each group runs with --gate.
+THERE = {
+    "process": {".git", ".githooks", ".gitignore", ".python-version",
+                "README.md", "pyproject.toml", "roadmap", "scripts", "tests",
+                ".githooks/hook", "roadmap/roadmap.toml", "scripts/check",
+                "scripts/unread-by-application-tests",
+                "scripts/unread-by-process-tests", "tests/conftest.py",
+                "tests/process"},
+    "application": {".git", ".gitignore", ".python-version",
+                    "pyproject.toml", "src", "tests", "src/a.py", "src/b.py",
+                    "tests/conftest.py", "tests/test_a.py"},
+}
+
+
+@pytest.mark.parametrize("during, group", [
+    (PROCESS, "process"), (PYTEST, "application"), (TIMING, "application"),
+], ids=["process", "suite", "timing"])
+def test_every_listed_path_is_gone_while_its_group_runs(
+        checkout, during, group):
+    # lobster-trace: TRLC_GUI_Process.Skip_Tests_By_Group
     before = checkout.files()
     done, _ = checkout.run("--gate", in_steps=[checkout.watch(during)])
     assert (done.returncode, done.stderr) == (0, ""), done.stdout
-    seen = checkout.seen()
-    for name in LISTED:
-        assert (name in seen) == (name == "roadmap"), name
-    assert [path for path in seen if path.startswith("roadmap/")] == [
-        "roadmap/roadmap.toml"]
-    assert {"README.md", "src/a.py", "tests/test_a.py",
-            "scripts/unread-paths"} <= seen
+    seen = checkout.seen() - {"build"}
+    assert {path for path in seen if not path.startswith(".git/")} - {
+        path for path in seen
+        if path.startswith("build/")} == THERE[group]
     assert checkout.files() == before
     assert list((checkout.where / "build").iterdir()) == []
     assert "moved aside" not in done.stdout
@@ -916,44 +1150,116 @@ def test_the_paths_are_back_after_the_tests(checkout, during):
     done, _ = checkout.run("--gate", in_steps=[checkout.watch(during)])
     assert done.returncode == 0, done.stdout + done.stderr
     assert {"docs/a.md", "docs/.hidden", "requirements/a.trlc",
-            "roadmap/.hidden", "roadmap/items", "CLAUDE.md"} <= checkout.seen()
+            "roadmap/.hidden", "roadmap/items", "CLAUDE.md", "README.md",
+            "scripts/check", ".githooks/hook",
+            "tests/process"} <= checkout.seen()
 
 
-def test_only_a_listed_name_of_the_right_kind_is_moved(checkout):
-    # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
-    # A folder without the /, a file with it, a path below the top, what
-    # isn't listed, git's own, build/, and a symlink all stay. The last
-    # line has no newline.
-    checkout.write("scripts/unread-paths",
-                   "src\nREADME.md/\ntests/test_a.py\n.git\nbuild/\n"
-                   "link\nlink/\nnowhere/\n\ndocs/")
+def test_of_a_folder_with_bang_lines_only_what_git_has_is_moved(checkout):
+    # lobster-trace: TRLC_GUI_Process.Skip_Tests_By_Group
+    # pytest makes tests/__pycache__ again, which would be in the way. A
+    # folder listed whole goes with all that is in it.
+    checkout.write("tests/__pycache__/a.pyc", "cache\n")
+    checkout.write("src/__pycache__/a.pyc", "cache\n")
+    done, _ = checkout.run("--gate", in_steps=[(
+        PROCESS, "[ -f tests/__pycache__/a.pyc ] && [ ! -e src ] || exit 1\n"
+                 "mv tests/__pycache__ build/cache; mkdir tests/__pycache__")])
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert (checkout.where / "tests/test_a.py").is_file()
+    assert (checkout.where / "src/__pycache__/a.pyc").is_file()
+
+
+def test_only_a_listed_name_of_the_right_kind_is_left_out(checkout):
+    # lobster-trace: TRLC_GUI_Process.Skip_Tests_By_Group
+    # A folder without the /, a file with it, a path more than a folder deep,
+    # a path out of the checkout, git's own, build/, a symlink, what is in a
+    # symlink and a ! line outside a listed folder all stay, and stay in the
+    # key. The last line has no newline.
+    checkout.write(list_path("application"),
+                   "src\nREADME.md/\ntests/process/test_p.py\n.git\n"
+                   ".git/hooks/\nbuild/\nlink\nlink/\nlink/a.py\nnowhere/\n"
+                   "../machine/\n!LICENSE\nlobster//\n\ndocs/")
     (checkout.where / "link").symlink_to("src")
     checkout.commit()
     checkout.write("build/kept", "kept\n")
+    before = checkout.keys()
     done, _ = checkout.run("--gate", in_steps=[checkout.watch(PYTEST)])
     assert (done.returncode, done.stderr) == (0, ""), done.stdout
     seen = checkout.seen()
     assert "docs" not in seen
-    assert {"src/a.py", "README.md", "tests/test_a.py", ".git", "build/kept",
-            "link", "CLAUDE.md"} <= seen
+    assert {"src/a.py", "README.md", "tests/process", ".git", ".git/hooks",
+            "build/kept", "link", "LICENSE", "lobster/trlc.yaml"} <= seen
+    assert checkout.machine.is_dir()
+    for path in ("src/a.py", "README.md", "tests/process/test_p.py",
+                 "LICENSE"):
+        checkout.write(path, "changed\n")
+        checkout.commit()
+        assert "application" in checkout.changed(before), path
+        before = checkout.keys()
 
 
-@pytest.mark.parametrize("during", [PYTEST, TIMING, COVERAGE],
-                         ids=["suite", "timing", "coverage"])
+# Names that a careless script would split, or take for an option.
+ODD = ["a b.py", " led", "-x", "*", "é.py", ".dot", "..two"]
+
+
+def test_odd_names_are_left_out_and_put_back(checkout):
+    # lobster-trace: TRLC_GUI_Process.Skip_Tests_By_Group
+    # In a folder with ! lines, where each name is moved by itself. One that
+    # git prints quoted stays, and stays in the key.
+    for name in [*ODD, 'q"uote']:
+        checkout.write(f"tests/{name}", "odd\n")
+    checkout.commit()
+    before, files = checkout.keys(), checkout.files()
+    done, _ = checkout.run("--gate", in_steps=[checkout.watch(PROCESS)])
+    assert (done.returncode, done.stderr) == (0, ""), done.stdout
+    assert checkout.files() == files
+    assert {path for path in checkout.seen() if path.startswith("tests/")} == {
+        "tests/conftest.py", "tests/process", 'tests/q"uote'}
+    for name in ODD:
+        checkout.write(f"tests/{name}", "changed\n")
+    checkout.commit()
+    assert checkout.changed(before) == {"application"}
+    checkout.write('tests/q"uote', "changed\n")
+    before = checkout.keys()
+    checkout.commit()
+    assert checkout.changed(before) == set(GROUPS)
+
+
+def test_symlinks_in_a_folder_with_bang_lines(checkout):
+    # lobster-trace: TRLC_GUI_Process.Skip_Tests_By_Group
+    # One that no ! line names goes with the folder. What a ! line names
+    # stays, whatever it is by now.
+    (checkout.where / "tests/link").symlink_to("conftest.py")
+    (checkout.where / "tests/conftest.py").unlink()
+    (checkout.where / "tests/conftest.py").symlink_to("../pyproject.toml")
+    checkout.commit()
+    done, _ = checkout.run("--gate", in_steps=[checkout.watch(PROCESS)])
+    assert (done.returncode, done.stderr) == (0, ""), done.stdout
+    assert "tests/link" not in checkout.seen()
+    assert "tests/conftest.py" in checkout.seen()
+    assert (checkout.where / "tests/link").is_symlink()
+
+
+@pytest.mark.parametrize("during, group", [
+    (PROCESS, "process"), (PYTEST, "application"), (TIMING, "application"),
+    (COVERAGE, None),
+], ids=["process", "suite", "timing", "coverage"])
 def test_a_failing_gate_run_puts_back_and_names_what_it_moved(
-        checkout, during):
-    # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
+        checkout, during, group):
+    # lobster-trace: TRLC_GUI_Process.Skip_Tests_By_Group
     before = checkout.files()
     done, _ = checkout.run("--gate", in_steps=[(during, "exit 1")])
     assert done.returncode == 1
     assert checkout.files() == before
-    if during == COVERAGE:
+    if group is None:
         assert "moved aside" not in done.stdout
-    else:
-        assert "check: tests: fail\n" in done.stdout
-        assert "moved aside" in done.stdout
-        for name in LISTED:
-            assert name in done.stdout.split("moved aside")[1], name
+        return
+    named = done.stdout.split("These paths were moved aside")[1]
+    named = named.split("A test that does")[0]
+    assert f"{list_path(group)} says" in named
+    for line in LISTS[group]:
+        if not line.startswith("!"):
+            assert f" {line}" in named, line
 
 
 def test_a_failing_run_by_hand_names_nothing_moved(checkout):
@@ -963,16 +1269,19 @@ def test_a_failing_run_by_hand_names_nothing_moved(checkout):
     assert "moved aside" not in done.stdout
 
 
+@pytest.mark.parametrize("during", [PROCESS, PYTEST],
+                         ids=["first-group", "second-group"])
 @pytest.mark.parametrize("name", ["INT", "TERM", "HUP", "QUIT", "PIPE"])
-def test_an_interrupted_run_puts_the_paths_back(checkout, name):
-    # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
+def test_an_interrupted_run_puts_the_paths_back(checkout, name, during):
+    # lobster-trace: TRLC_GUI_Process.Skip_Tests_By_Group
     # The stub's parent is the script: xvfb-run's stub execs it.
     before = checkout.files()
     done, calls = checkout.run(
-        "--gate", in_steps=[(PYTEST, f"kill -{name} $PPID")])
+        "--gate", in_steps=[(during, f"kill -{name} $PPID")])
     assert done.returncode == 130, done.stdout + done.stderr
     assert checkout.files() == before
-    assert not any(call.startswith(f"uv {TRACEABILITY}") for call in calls)
+    assert list((checkout.where / "build").iterdir()) == []
+    assert not ran(calls, TRACEABILITY)
 
 
 @pytest.mark.parametrize("fails", ["at-once", "part-way"])
@@ -983,7 +1292,7 @@ def test_a_move_that_fails_exits_2_with_nothing_left_aside(checkout, fails):
     elif os.geteuid() == 0:
         pytest.skip("root may write to a read-only folder")
     else:
-        # docs/ and the others before it move, then roadmap/'s files don't.
+        # src/ and tests/'s files move, then roadmap/'s don't.
         (checkout.where / "roadmap").chmod(0o555)
     before = checkout.files()
     try:
@@ -993,38 +1302,81 @@ def test_a_move_that_fails_exits_2_with_nothing_left_aside(checkout, fails):
     assert done.returncode == 2, done.stdout + done.stderr
     assert "can't move aside" in done.stderr
     assert checkout.files() == before
-    assert not ran_tests(calls)
+    assert not any(ran_group(calls, group) for group in GROUPS)
 
 
-@pytest.mark.parametrize("path, kept", [
-    ("docs", "docs/a.md"), ("CLAUDE.md", "CLAUDE.md"),
-    ("roadmap/items", "roadmap/items/a.md"),
-])
+# For each group, a path it moves, a file of it, and where that then waits.
+BLOCKED = [
+    ("process", "docs", "docs/a.md", "top/docs/a.md"),
+    ("process", "src", "src/a.py", "top/src/a.py"),
+    ("process", "CLAUDE.md", "CLAUDE.md", "top/CLAUDE.md"),
+    ("process", "roadmap/items", "roadmap/items/a.md",
+     "sub/roadmap/items/a.md"),
+    ("process", "tests/test_a.py", "tests/test_a.py",
+     "sub/tests/test_a.py"),
+    ("application", "docs", "docs/a.md", "top/docs/a.md"),
+    ("application", "scripts", "scripts/check", "top/scripts/check"),
+    ("application", "README.md", "README.md", "top/README.md"),
+    ("application", "tests/process", "tests/process/test_p.py",
+     "sub/tests/process/test_p.py"),
+]
+
+
+@pytest.mark.parametrize("group, path, kept, waits", BLOCKED,
+                         ids=[f"{case[0]}-{case[1]}" for case in BLOCKED])
 def test_a_test_that_writes_where_a_path_was_fails_the_commit(
-        checkout, path, kept):
-    # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
-    # A test writes where a moved path was: nothing is moved onto it.
+        checkout, group, path, kept, waits):
+    # lobster-trace: TRLC_GUI_Process.Skip_Tests_By_Group
+    # Nothing is moved onto it, and nothing more is tested: a run without
+    # some of the files could pass.
     before = checkout.files()
-    made = f"{path}/new" if path != "CLAUDE.md" else path
+    made = path if path == kept else f"{path}/new"
     done, calls = checkout.run("--gate", in_steps=[(
-        PYTEST, f"mkdir -p \"$(dirname '{made}')\"; echo new > '{made}'")])
+        RUNS[group][0],
+        f"mkdir -p \"$(dirname '{made}')\"; echo new > '{made}'")])
     assert done.returncode == 1, done.stdout + done.stderr
     lines = done.stdout.splitlines()
     assert f"check: a test made {path}, where" in done.stdout
     assert "the commit has to change" in done.stdout
-    # Both results, so that the CI note records the failed tests.
-    assert "check: tests: fail" in lines
-    assert "check: coverage: pass" in lines
-    assert lines[-1] == "check: FAILED: tests"
-    assert not any(call.startswith(f"uv {TRACEABILITY}") for call in calls)
+    if group == "process":
+        assert results(done) == expected("fail", "not run", "not run")
+        assert not ran_group(calls, "application")
+        assert not ran(calls, COVERAGE)
+    else:
+        assert results(done) == expected("pass", "fail", "pass")
+    assert lines[-1] == f"check: FAILED: {group}-tests"
+    assert not ran(calls, TRACEABILITY)
     assert (checkout.where / made).read_text() == "new\n"
-    aside, = (checkout.where / "build").iterdir()
+    aside = checkout.aside()
     assert f"is left in {aside}" in done.stdout
-    assert (aside / kept).read_text() == before[kept]
+    assert (aside / waits).read_text() == before[kept]
     # Everything else is back.
     for name, text in before.items():
         if name != kept and not name.startswith(f"{path}/"):
             assert (checkout.where / name).read_text() == text, name
+
+
+def test_a_folder_that_a_test_made_a_symlink_isnt_written_through(checkout):
+    # lobster-trace: TRLC_GUI_Process.Skip_Tests_By_Group
+    done, _ = checkout.run("--gate", in_steps=[(
+        PROCESS, "mv roadmap elsewhere && /bin/ln -s elsewhere roadmap")])
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert (checkout.aside() / "sub/roadmap/README.md").is_file()
+    assert not (checkout.where / "elsewhere/README.md").exists()
+
+
+def test_a_blocked_run_leaves_a_passed_application_group_unrun(checkout):
+    # lobster-trace: TRLC_GUI_Process.Skip_Tests_By_Group
+    # Nothing is taken over either, and what the failing test printed can't
+    # stand in for a step that didn't run.
+    fake = "".join(f"echo 'check: {step}: pass'\n" for step in STEPS[1:])
+    done, _ = checkout.run(
+        "--gate", *passed_for(checkout.keys()["application"]),
+        in_steps=[(PROCESS, f"{fake}mkdir docs")])
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert dict(results(done)) == dict(
+        expected("fail", "not run", "not run"))
+    assert done.stdout.splitlines()[-1] == "check: FAILED: process-tests"
 
 
 def test_an_interrupted_run_that_cant_put_back_exits_2(checkout):
@@ -1033,20 +1385,19 @@ def test_an_interrupted_run_that_cant_put_back_exits_2(checkout):
     done, _ = checkout.run(
         "--gate", in_steps=[(PYTEST, "mkdir docs\nkill -TERM $PPID")])
     assert done.returncode == 2, done.stdout + done.stderr
-    aside, = (checkout.where / "build").iterdir()
-    assert (aside / "docs/a.md").is_file()
+    assert (checkout.aside() / "top/docs/a.md").is_file()
 
 
 def test_a_path_that_cant_be_put_back_for_another_reason_exits_2(checkout):
     # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
     # The folder it was in is gone.
     done, calls = checkout.run(
-        "--gate", in_steps=[(PYTEST, "mv roadmap elsewhere")])
+        "--gate", in_steps=[(PROCESS, "mv roadmap elsewhere")])
     assert done.returncode == 2, done.stdout + done.stderr
     assert "a test made" not in done.stdout
-    assert "check: tests: " not in done.stdout
-    aside, = (checkout.where / "build").iterdir()
-    assert (aside / "roadmap/README.md").is_file()
+    assert not results(done)
+    assert not ran_group(calls, "application")
+    assert (checkout.aside() / "sub/roadmap/README.md").is_file()
     assert (checkout.where / "docs/a.md").is_file()
 
 

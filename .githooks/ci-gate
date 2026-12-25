@@ -17,10 +17,11 @@
 #     master's check command yet, oldest first, and
 #     records the result as a note on that commit under refs/notes/ci. Then it
 #     checks the merge result, which is about to become the merge commit.
-#     The tests are skipped, and only the tests and the coverage, when the
-#     newest run of them with the same tests key passed
-#     (Skip_Unaffected_Tests). CI_FULL, set to anything but nothing, runs
-#     everything, whatever the notes say.
+#     The tests are two groups, the process tests and the application's
+#     tests with the coverage (Skip_Tests_By_Group). Each is skipped on its
+#     own when the newest run of it with the same tests key passed
+#     (Skip_Unaffected_Tests). Nothing else is skipped. CI_FULL, set to
+#     anything but nothing, runs everything, whatever the notes say.
 #     A merge that could have been a fast-forward, of a commit whose CI note
 #     says pass and names master's check command, skips that run and takes
 #     over the commit's note instead.
@@ -165,10 +166,81 @@ step_result() {
     sed -n "s/^check: $1: //p" "$work/log" | tail -n 1
 }
 
+# group_result GROUP: what the log says the tests of GROUP, process or
+# application, did: pass, fail, taken over, or nothing if it shows none of
+# these. The application's tests pass only if the coverage passed too.
+group_result() {
+    if [ "$1" = process ]; then
+        said=$(step_result process-tests)
+        case $said in
+            pass | fail | "taken over") echo "$said" ;;
+        esac
+    else
+        case "$(step_result application-tests), $(step_result coverage)" in
+            "pass, pass") echo pass ;;
+            "fail, "* | *", fail") echo fail ;;
+            "taken over, taken over") echo "taken over" ;;
+        esac
+    fi
+}
+
+# lookup GROUP KEY NAME: say whether the tests of GROUP, called NAME, with the
+# tests key KEY, are run or skipped, and why. Sets $found_on to the commit
+# they passed on, or to nothing if they run.
+lookup() {
+    found_on=""
+    if [ -z "$2" ]; then
+        echo "$3 run: the check command gave no tests key for them."
+    elif [ -n "$full" ]; then
+        echo "$3 run: this is a full run."
+    else
+        found=$("$notes" run "$1" "$2")
+        case "$? $found" in
+            "0 pass "*)
+                found_on=${found#pass }
+                echo "$3 skipped: they passed on $(named "$found_on"), with the same tests key."
+                ;;
+            "0 fail "*) echo "$3 run: the newest run with their tests key failed, on $(named "${found#fail }")." ;;
+            "1 ") echo "$3 run: no passed run has their tests key." ;;
+            *) echo "$3 run: the CI notes couldn't be searched." ;;
+        esac
+    fi
+}
+
+# note_group GROUP KEY FOUND_ON NAME: print what the note says of the tests of
+# GROUP: their key, and a result only if they ran, or else the commit they
+# were run on, if they were taken over. Later runs are skipped by a result
+# only. Adds to $skipped if the tests, called NAME, weren't run.
+note_group() {
+    [ -z "$2" ] || echo "$1 tests key: $2"
+    did=$(group_result "$1")
+    case $did in
+        pass | fail) echo "$1 tests: $did, run at $checked_at" ;;
+        "taken over")
+            [ -n "$3" ] || return 0
+            # The run found can be this commit's own, from a note made with
+            # an older master's check command. The new note replaces that
+            # one, so it keeps the record of the run, time included.
+            if [ "$3" = "$checked_commit" ]; then
+                earlier=$("$notes" show "$3") || return 1
+                printf '%s\n' "$earlier" | grep "^$1 tests: " || return 1
+            else
+                echo "$1 tests: taken over from $3"
+            fi
+            skipped="$skipped, $4 not run: taken over from $(git -C "$top" rev-parse --short "$3")"
+            ;;
+        *)
+            # The check command couldn't put back what it had moved aside.
+            [ "$(step_result "$1-tests")" != "not run" ] ||
+                skipped="$skipped, $4 not run"
+            ;;
+    esac
+}
+
 # check COMMIT: run scripts/check in a clean worktree of exactly COMMIT,
 # showing its output. Sets $result to pass, fail or unchecked, $status to the
-# exit status and $skipped to words for the result line if the tests weren't
-# run, and writes the note for COMMIT to $work/note.
+# exit status and $skipped to words for the result line naming the groups of
+# tests that weren't run, and writes the note for COMMIT to $work/note.
 check() {
     git -C "$top" worktree add --quiet --detach "$work/tree" "$1" || return 1
     if [ -n "$CI_FROM_MASTER" ]; then
@@ -176,8 +248,10 @@ check() {
             cp "$CI_FROM_MASTER/scripts/check" "$work/tree/scripts/check" || return 1
     fi
     checked_commit=$1
-    key=""
-    ran_on=""
+    key_process=""
+    key_application=""
+    ran_process=""
+    ran_application=""
     skipped=""
     # The last commit's status mustn't pass for this one's, if the shell that
     # writes it is killed.
@@ -187,30 +261,26 @@ check() {
         # them.
         set --
         if [ -z "$CI_FROM_MASTER" ]; then
-            echo "Tests run: the hooks don't run from master, so no earlier run counts."
+            for name in "Process tests" "Application's tests"; do
+                echo "$name run: the hooks don't run from master, so no earlier run counts."
+            done
         else
             set -- --gate
-            key=$(run_check --tests-key) || key=""
-            if [ -z "$key" ]; then
-                echo "Tests run: the check command gave no tests key."
-            elif [ -n "$full" ]; then
-                echo "Tests run: this is a full run."
-            else
-                found=$("$notes" run "$key")
-                case "$? $found" in
-                    "0 pass "*)
-                        ran_on=${found#pass }
-                        set -- --gate --tests-passed-for "$key"
-                        echo "Tests skipped: they passed on $(named "$ran_on"), with the same tests key."
-                        ;;
-                    "0 fail "*) echo "Tests run: the newest run with this tests key failed, on $(named "${found#fail }")." ;;
-                    "1 ") echo "Tests run: no passed run has this tests key." ;;
-                    *) echo "Tests run: the CI notes couldn't be searched." ;;
-                esac
-            fi
+            keys=$(run_check --tests-keys) || keys=""
+            key_process=$(printf '%s\n' "$keys" | sed -n 's/^process //p')
+            key_application=$(printf '%s\n' "$keys" | sed -n 's/^application //p')
+            lookup process "$key_process" "Process tests"
+            ran_process=$found_on
+            [ -z "$ran_process" ] ||
+                set -- "$@" --tests-passed-for "$key_process"
+            lookup application "$key_application" "Application's tests"
+            ran_application=$found_on
+            [ -z "$ran_application" ] ||
+                set -- "$@" --tests-passed-for "$key_application"
         fi
         { run_check "$@"; echo $? > "$work/status"; } | tee "$work/log"
-        failed=$(sed -n 's/^check: \(.*\): fail$/\1/p' "$work/log" | tr '\n' ' ')
+        # The last line, which the tests can't have printed.
+        failed=$(sed -n 's/^check: FAILED: \([^;]*\).*/\1/p' "$work/log" | tail -n 1)
     else
         echo "This commit has no scripts/check, so it can't be checked."
         echo 1 > "$work/status"
@@ -226,36 +296,18 @@ check() {
         1) result=fail ;;
         *) result=unchecked ;;
     esac
-    # What the note says of the tests: a result only if the tests and the
-    # coverage both ran, or else the commit they were run on, if they were
-    # taken over. Later runs are skipped by the first kind of line only.
-    tests_line=""
     checked_at=$(date -Iseconds)
-    case "$(step_result tests), $(step_result coverage)" in
-        "pass, pass") tests_line="tests: pass" ;;
-        "pass, fail" | "fail, pass" | "fail, fail") tests_line="tests: fail" ;;
-        "taken over, "*)
-            if [ -n "$ran_on" ]; then
-                tests_line="tests run on: $ran_on"
-                # The run found can be this commit's own, from a note made
-                # with an older master's check command. The new note replaces
-                # that one, so it keeps the record of the run.
-                if [ "$ran_on" = "$checked_commit" ]; then
-                    earlier=$("$notes" show "$ran_on") || return 1
-                    tests_line="tests: pass"
-                    checked_at=$(printf '%s\n' "$earlier" | sed -n 's/^checked: //p')
-                fi
-                skipped=", tests not run: taken over from $(git -C "$top" rev-parse --short "$ran_on")"
-            fi
-            ;;
-    esac
+    {
+        note_group process "$key_process" "$ran_process" "process tests" &&
+            note_group application "$key_application" "$ran_application" \
+                "application's tests"
+    } > "$work/groups" || return 1
     checked_tree=$(git -C "$top" rev-parse "$checked_commit^{tree}") || return 1
     {
         echo "result: $result"
         [ "$result" = fail ] && echo "failed: ${failed% }"
         echo "tree: $checked_tree"
-        [ -n "$key" ] && echo "tests key: $key"
-        [ -n "$tests_line" ] && echo "$tests_line"
+        cat "$work/groups"
         sed -n 's/^check: platform: /platform: /p' "$work/log"
         [ -n "$CI_FROM_MASTER" ] && echo "check command: master's, at $master"
         echo "checked: $checked_at"
