@@ -553,8 +553,8 @@ Run before a release, on a real display:
    uv 0.13.7 (not 3.13.5, which on some machines aborts at any text
    label): open a project,
    select a record, follow a link and zoom. All of it works, with jagged
-   text, and standard error stays empty (`Smooth_Fonts`). No automated test
-   does this, since `scripts/check` refuses such a Tk.
+   text, and standard error stays empty (`Run_Without_Xft`). No automated
+   test does this, since `scripts/check` refuses such a Tk.
 
 ## 5. Requirements traceability
 
@@ -576,14 +576,16 @@ Inspection (I), Analysis (A) and Demonstration (D, a manual check).
 | `One_Window` | T, D | UI, manual |
 | `Follow_References`, `Unresolved_References` | T | Integration, UI |
 | `Show_Diagnostics`, `Diagnostic_Counts_In_List`, `Unattached_Diagnostics` | T | Integration, UI |
-| `Checks_Not_Run`, `Record_Checks_Stopped`, `Partial_Results` | T | Integration |
+| `Checks_Not_Run`, `Record_Checks_Stopped` | T | Integration |
+| `Partial_Results` | T | Integration, UI (`tests/ui/test_record_tree.py`: the list has every record of a project with errors) |
 | `Jump_To_Diagnostic` | T | UI |
 | `Contain_TRLC_Failures`, `Errors_To_Stderr`, `Fatal_Crash_Trace` | T | Fault injection |
 | `Debug_Option`, `Command_Line_Options` | T | System |
 | `Keyboard_Navigation` | T, D | UI, manual |
 | `Standard_Shortcuts` | T | UI |
-| `Smooth_Fonts` | T, D | UI (`tests/ui/test_fonts.py`: the Xft font system, and every font in use), manual on X11 and under WSLg; the fallback without Xft by demonstration only (section 4.7, item 7), and that a normal start prints nothing to stderr in `tests/test_cli.py` |
-| `Missing_Tkinter_Hint`, `Missing_Fonts_Hint` | T | Unit and system (`tests/test_cli.py`, section 4.4) |
+| `Smooth_Fonts` | T, D | UI (`tests/ui/test_fonts.py`: the Xft font system, and every font in use), manual on X11 and under WSLg |
+| `Run_Without_Xft` | D | Manual only (section 4.7, item 7) |
+| `Missing_Tkinter_Hint`, `Missing_Fonts_Hint` | T | Unit and system (`tests/test_cli.py`, section 4.4), including that a normal start prints nothing to stderr |
 | `Zoom_Text` | T, D | UI (`tests/ui/test_text_size.py`, `test_record_tree.py`, `test_diagnostics_pane.py`, `test_details_pane.py`, `test_app.py` and `test_fonts.py`), manual |
 | `Read_Only` | T, A | Non-functional, static (no write-mode `open`) |
 | `Use_TRLC_API`, `Tkinter_GUI` | A | Static (import rules) |

@@ -668,7 +668,8 @@ def test_a_machine_without_fonts_gets_the_message(tmp_path, tk_root):
 
 def test_a_normal_start_prints_nothing_to_stderr(tk_root, monkeypatch,
                                                  capsys, tmp_path):
-    # lobster-trace: TRLC_GUI.Smooth_Fonts
+    # lobster-trace: TRLC_GUI.Missing_Fonts_Hint
+    # The message is only for a machine without fonts.
     status, seen = run_main(monkeypatch, [str(tmp_path)])
     assert (status, capsys.readouterr()) == (0, ("", ""))
 

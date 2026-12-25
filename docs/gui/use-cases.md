@@ -73,8 +73,8 @@ drawn in the diagram:
   can be started from the keyboard, for example F5 for *Reload project*).
 - **Constraints:** `Read_Only`, `Python_Project`, `Minimal_Dependencies`,
   `Tkinter_GUI`, `Python_With_Tk`, `Command_Line_Launch`, `Supported_Platforms`.
-- **Text:** `Smooth_Fonts`, and `Zoom_Text`, which changes the size of all
-  text at any moment.
+- **Text:** `Smooth_Fonts`, `Run_Without_Xft`, and `Zoom_Text`, which changes
+  the size of all text at any moment.
 - **Installation:** `Missing_Tkinter_Hint` and `Missing_Fonts_Hint` print what
   the Python or the machine it runs on lacks, instead of opening a window.
 - **Command line:** `Command_Line_Options` (`--help` and `--version` exit before

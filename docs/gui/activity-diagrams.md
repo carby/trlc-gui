@@ -96,8 +96,8 @@ flowchart TD
   trace (`Errors_To_Stderr`).
 - **Smooth text is left to Tk** (`Smooth_Fonts`). With Xft, Tk's own
   default fonts are fontconfig's sans-serif, so the views set no font
-  family. A Tk without Xft draws the same text jagged, by itself, in the
-  X server's own fonts and sizes, so zooming may move in larger steps or,
+  family. A Tk without Xft draws the same text jagged, by itself
+  (`Run_Without_Xft`), in the X server's own fonts and sizes, so zooming may move in larger steps or,
   on a server with only its built-in fonts, not at all. `main()` neither
   asks nor says anything: the README tells how to get smooth text, before
   the install.

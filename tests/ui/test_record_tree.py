@@ -183,6 +183,7 @@ def test_select_scrolls_to_a_listed_record_and_says_if_it_is(tk_root,
 def test_a_record_whose_checks_stopped_says_so(tk_root, project):
     # lobster-trace: TRLC_GUI.Record_Checks_Stopped
     # lobster-trace: TRLC_GUI.Diagnostic_Counts_In_List
+    # lobster-trace: TRLC_GUI.Partial_Results
     # In words, in the Problems column, so it doesn't rely on colour;
     # nothing for a record whose checks all ran, failed or not.
     loaded = ProjectLoader().load(project("check_results"))
