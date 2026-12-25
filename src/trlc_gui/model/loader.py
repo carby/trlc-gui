@@ -3,6 +3,17 @@
 This is the only module that imports trlc. If trlc's API or AST changes,
 it's the one module to change, and the rest of the application only ever
 sees the Project snapshot.
+
+TrackingSourceManager.perform_checks() is a modified copy of the method of
+the same name of Source_Manager, in trlc/trlc.py of TRLC 4.0.0:
+
+    TRLC - Treat Requirements Like Code
+    Copyright (C) 2022-2026 Bayerische Motoren Werke Aktiengesellschaft
+    (BMW AG)
+
+TRLC is licensed under the GNU General Public License, version 3 or later,
+as trlc-gui is (see LICENSE). Modified since 2026-12-15 for trlc-gui: it
+notes when the checks start and finish, and which record is being checked.
 """
 
 import logging

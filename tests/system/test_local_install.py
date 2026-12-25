@@ -28,6 +28,7 @@ it on one. The whole flow runs once, in the fixture, which records what
 each step gave; each test checks one step. Written against uv 0.14.
 """
 
+import email
 import json
 import os
 import shlex
@@ -259,6 +260,27 @@ def test_the_install_resolves_from_the_index_not_the_lock(flow):
     trlc, = [requirement for requirement in map(Requirement, dependencies)
              if requirement.name == "trlc"]
     assert flow["installed"]["trlc"] in trlc.specifier
+
+
+def test_both_distributions_come_with_the_license(flow):
+    # lobster-trace: TRLC_GUI_Process.License
+    # That the file is there, not what it says.
+    dist = flow["where"] / "dist"
+    wheel, = dist.glob("*.whl")
+    with zipfile.ZipFile(wheel) as archive:
+        info, = {name.split("/")[0] for name in archive.namelist()
+                 if name.split("/")[0].endswith(".dist-info")}
+        assert f"{info}/licenses/LICENSE" in archive.namelist()
+        metadata = [archive.read(f"{info}/METADATA")]
+    sdist, = dist.glob("*.tar.gz")
+    with tarfile.open(sdist) as archive:
+        top = archive.getnames()[0].split("/")[0]
+        assert f"{top}/LICENSE" in archive.getnames()
+        metadata.append(archive.extractfile(f"{top}/PKG-INFO").read())
+    for text in metadata:
+        fields = email.message_from_bytes(text)
+        assert fields["License-Expression"] == "GPL-3.0-or-later"
+        assert fields.get_all("License-File") == ["LICENSE"]
 
 
 def test_the_installed_command_runs_by_name(flow):
