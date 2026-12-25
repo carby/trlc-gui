@@ -40,9 +40,9 @@ work is done. **Close it in the same branch as the code**, so it moves to
 
 *No open item depends on another or on a milestone, so there is no chart.*
 
-### Now (1)
+### Now (0)
 
-1. [Skip the process tests and the application's tests separately in the merge gate](items/separate-process-tests.md) — filed 2026-12-25<br>  **Gate:** tests tagged `# lobster-trace: TRLC_GUI_Process.Skip_Tests_By_Group` pass in CI, and in a throwaway clone a commit that changes only src is seen to skip the process tests, and one that changes only scripts to run them and skip the application's
+*Empty.*
 
 ### Next (0)
 

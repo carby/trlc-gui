@@ -14,8 +14,9 @@ append-only. See [`README.md`](README.md).
 
 - **Minimal release: every Must requirement implemented and tested** — 2026-12-16: 26 shipped, 1 declined
 
-### 2026-12 (63)
+### 2026-12 (64)
 
+- **shipped** [Skip the process tests and the application's tests separately in the merge gate](archive/separate-process-tests.md) — closed 2026-12-25 as `branch separate-process-tests` — changed from the plan
 - **shipped** [A check that is killed is recorded as a failure of the commit](archive/ci-gate-killed-check.md) — closed 2026-12-24 as `branch skip-unaffected-tests`
 - **shipped** [Skip the tests in the merge gate when a commit can't affect them](archive/skip-unaffected-tests.md) — closed 2026-12-24 as `branch skip-unaffected-tests`
 - **shipped** [Install on uv's own Python by default, with no system package](archive/uv-python-by-default.md) — closed 2026-12-24 as `branches checks-follow-python-version and uv-python-by-default` — as planned

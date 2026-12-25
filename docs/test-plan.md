@@ -598,11 +598,11 @@ Inspection (I), Analysis (A) and Demonstration (D, a manual check).
 | `Local_Build_And_Install` | T | System (section 4.5, install from a clone): `uv build` of a clone gives a wheel and an sdist with every module; `uv tool install --managed-python --python 3.13 <clone>` (no `uv.lock` constraints, so it needs the network) gives a `trlc-gui` that runs by name, on that Python and its Tcl/Tk (or those of the Python `scripts/check --python` names), with trlc within `pyproject.toml`'s range; after each of two `git pull`s, `uv tool upgrade --reinstall trlc-gui` installs the change, on the same Python; `uv tool uninstall trlc-gui` removes it |
 | `License` | T, I | System (`tests/system/test_local_install.py`): the wheel and the sdist built from a clone have `LICENSE` and name GPL-3.0-or-later in their metadata. Review: `LICENSE` is the FSF's text, unmodified; `README.md` names the license and the copyright holder; copied code, today only the checks loop in `loader.py`, has its notice |
 | `Continuous_Integration` | I, D | Review of the git hooks; a merge that breaks each check in turn is seen to fail the CI run |
-| `Run_CI_Locally` | I, D, T | Review that the git hooks only call the command; run by hand, the command runs every automated test, UI and system tests included (under Xvfb), and gives the same result as the CI run of the same commit, apart from tests the CI run skips and a test that reads a path in `scripts/unread-paths`, which only the CI run fails (`Skip_Unaffected_Tests`). `tests/process/test_check_script.py` runs the committed script with stand-ins for its tools: what it needs from the machine, its platform line and the variables it unsets |
+| `Run_CI_Locally` | I, D, T | Review that the git hooks only call the command; run by hand, the command runs every automated test, UI and system tests included (under Xvfb), and gives the same result as the CI run of the same commit, apart from tests the CI run skips and a test that reads a path that its group's list says it doesn't, which only the CI run fails (`Skip_Tests_By_Group`). `tests/process/test_check_script.py` runs the committed script with stand-ins for its tools: what it needs from the machine, its platform line and the variables it unsets |
 | `Test_Every_Master_Commit` | I, D | Review of the git hooks; a merge that brings two commits that change `src` onto master is seen to give each of them, and the merge commit, a full test run, with the result in each commit's git note; a merge that could have been a fast-forward is seen to give its merge commit the merged commit's note, with a `taken from:` line |
 | `Merge_Gate` | I, D | Review of the git hooks; a direct commit on master is seen to be refused, and a merge with one failing commit is seen not to complete; a merge that could have been a fast-forward, of a commit with a passing CI note, is seen to complete without a new run |
-| `Skip_Unaffected_Tests` | T, A, I, D | Unit, in small repositories. The key stays the same for a change to each listed folder, to `CLAUDE.md`, to `LICENSE`, for an empty commit and in a clone of depth 1; it changes for `README.md`, `roadmap/roadmap.toml`, `src`, `tests`, a new folder, a listed path removed, a file moved from `src` to `docs`, `docs` replaced by a symlink, the platform, the check command and the list. The tests run when the only note with the key is one whose tests or coverage failed, a taken-over one, a joined one or one for another tree; when a newer run with the key failed; when git fails; with `CI_FULL`; and for a branch that takes `docs` off the list, adds a test that reads it and then breaks it. `tests run on:` names the commit that was run, also through a chain. `scripts/check` moves the listed paths aside only with `--gate`, puts them back, and names them if the tests fail; a test that makes something in their place fails the commit. A commit checked again keeps the record of its own run, and a killed check changes no note. Analysis, once, on 2026-12-24: over the 264 non-merge commits on master with a parent, the listed folders' hashes and the changed paths agree on every one, and pick 124. Review of the git hooks. In a throwaway clone whose master has this gate and one full run: a commit that changes only `docs` is seen to skip its tests, run the other checks and name the commit the tests were run on; one with a broken requirement is still refused |
-| `Skip_Tests_By_Group` | T, D | Unit, in small repositories: each group's key stays the same for a change to what only the other group reads, and changes for a file both read and for a new folder; each group is skipped or run on its own result. In a throwaway clone whose master has this gate and one full run: a commit that changes only `src` is seen to run the application's tests alone, and one that changes only `scripts` the process tests alone |
+| `Skip_Unaffected_Tests` | T, A, I, D | Unit, in small repositories. The key stays the same for a change to each listed folder, to `CLAUDE.md`, to `LICENSE`, for an empty commit and in a clone of depth 1; it changes for a new folder, a listed path removed, a file moved from `src` to `docs`, `docs` replaced by a symlink, the platform, the check command and the group's list. The tests run when the only note with the key is one whose tests or coverage failed, a taken-over one, one from before the groups, a joined one or one for another tree; when a newer run with the key failed; when git fails; with `CI_FULL`; and for a branch that takes `docs` off the lists, adds tests that read it and then breaks it. `taken over from` names the commit that was run, also through a chain. `scripts/check` moves the listed paths aside only with `--gate`, puts them back, and names them if the tests fail; a test that makes something in their place fails the commit. A commit checked again keeps the record of its own run, and a killed check changes no note. Analysis, once, on 2026-12-24: over the 264 non-merge commits on master with a parent, the listed folders' hashes and the changed paths agree on every one, and pick 124. Review of the git hooks. In a throwaway clone whose master has this gate and one full run: a commit that changes only `docs` is seen to skip its tests, run the other checks and name the commit the tests were run on; one with a broken requirement is still refused |
+| `Skip_Tests_By_Group` | T, D | Unit, in small repositories (`tests/process/test_check_script.py`, `test_ci_notes.py`, and `test_ci_gate.py` with the real scripts together). Each group's key stays the same for a change to what only the other group reads, a new file in `tests/` included, and changes for a file both read and for a new folder. While a group runs, every path on its list is gone, and what a `!` names is there; all are put back, also after an interrupt. Each group is skipped or run on its own result: two groups taken over from two commits, one that passed while the other failed, a commit's own earlier run of one group kept while the other runs again, one list missing. Once a path can't be put back, or a process test changed another file, the application's tests don't run and get no result. If git fails, nothing is judged. A result line that a test prints doesn't count. In a throwaway clone whose master has this gate and one full run: a commit that changes only `src` is seen to run the application's tests alone, one that changes only `scripts/check` the process tests alone, and one that changes only `docs` neither; a process test that reads `src` and one of the application's that reads `README.md` are refused, the former also when the commit is reworded |
 | `Rebase_Before_Merge` | I, D | Review of `scripts/merge`, the merge command that is part of the gate, and the git hooks; a merge with `scripts/merge` of a branch based on an older master is seen to rebase the branch, run each rebased commit and complete with the rebased commits on master; one whose rebase conflicts is seen not to complete, with the branch unchanged; a plain `git merge` of an out-of-date branch is seen to be refused |
 | `Update_From_Remote` | T, I, D | Unit (`tests/process/test_ci_upstream.py`): the rule for when master can fast-forward, in small repositories with a hand-set tracking ref: behind by merges; equal, ahead, diverged and a commit that isn't the tip; no upstream, a local branch, another remote branch and a missing tracking ref; a direct commit, named in the output; a tag named master. Review of the git hooks and `scripts/merge`; in throwaway clones with a stand-in remote: `git pull --ff-only` of a master behind the remote's is seen to move it to exactly the remote's tip, with no run and no merge commit; a merge into a master that is behind, with `scripts/merge` and with `git merge`, is seen to be refused before any run; a fast-forward to a local branch, to another remote branch, and to a remote's master with a direct commit on it is seen to be refused, and that direct commit to come in through a gated merge; an update of a diverged master is seen to stop with nothing changed |
 | `Code_Coverage` | I, D | Review of `scripts/check` and the coverage settings; code added without a test is seen to fail the CI run |
@@ -696,16 +696,20 @@ happens in each clone, as a merge gate (`Merge_Gate`):
   with the current master's check command, so a note written by hand or by
   a branch's own check command doesn't skip the run.
 - Tests that would only repeat a passed run are skipped
-  (`Skip_Unaffected_Tests`): `scripts/check --tests-key` makes a key of all
-  that a commit's tests depend on, and if the newest run with that key
-  passed the tests and the coverage, the gate has `scripts/check` leave both
-  out. `scripts/unread-paths` lists what isn't in the key: `docs`,
-  `lobster`, `requirements`, `roadmap`, `CLAUDE.md` and `LICENSE`. The gate
-  moves those paths aside while the tests run, so a test that needs one fails there. The
-  note has the key, and either `tests: pass` or `tests: fail`, or else
-  `tests run on:` with the commit they were run on. `.githooks/ci-notes`
-  says which notes count. `CI_FULL=1 scripts/merge <branch>` runs
-  everything, whatever the notes say.
+  (`Skip_Unaffected_Tests`), for two groups separately
+  (`Skip_Tests_By_Group`): the process tests, in `tests/process/`, and the
+  application's tests, all the others, with the coverage. `scripts/check
+  --tests-keys` makes a key for each group, of all that its tests depend on,
+  and if the newest run with that key passed, the gate has `scripts/check`
+  leave the group out. `scripts/unread-by-process-tests` and
+  `scripts/unread-by-application-tests` list what isn't in the group's key,
+  such as `docs/` for both, `src/` for the process tests and `scripts/` for
+  the application's. The gate moves those paths aside while the group runs,
+  so a test that needs one fails there. The note has each group's key, and
+  its result with the time of the run, or else `taken over from` with the
+  commit it was run on. `.githooks/ci-notes` says which notes count.
+  `CI_FULL=1 scripts/merge <branch>` runs everything, whatever the notes
+  say.
 - A branch is merged with `scripts/merge <branch>`, on master: the merge
   command, which is part of the gate along with the hooks. A branch
   based on an older master is rebased onto master first
@@ -770,21 +774,23 @@ The control flow is in
 Each CI run checks one exact commit, and runs:
 1. `trlc` on `requirements/`, so the requirements themselves stay valid.
 2. `roadmap check`, at the version `roadmap/roadmap.toml` pins.
-3. `uv run pytest tests`, the full suite, under `xvfb-run`, so no UI or system
+3. The tests in two groups, the process tests first and then the
+   application's, each with `pytest` under `xvfb-run`, so no UI or system
    test is skipped and none shares the developer's desktop.
 4. `coverage report`, which fails the run below 98% branch coverage of
-   `trlc_gui` (`Code_Coverage`). Step 3 runs pytest under `coverage run`,
-   except the responsiveness test (section 4.6), which it runs on its own
-   afterwards without coverage: coverage.py slows a load about sixfold,
-   and under it the 100 ms limit measured the tracer rather than the
-   window.
+   `trlc_gui` (`Code_Coverage`). Step 3 runs the application's tests under
+   `coverage run`, except the responsiveness test (section 4.6), which it
+   runs on its own afterwards without coverage: coverage.py slows a load
+   about sixfold, and under it the 100 ms limit measured the tracer rather
+   than the window.
 5. The LOBSTER report, which fails the run for a requirement with no test,
    no `verified_without_test` justification and no open roadmap item, and
    for a test that traces to no requirement (`Requirements_Traceability`).
 
-Steps 3 and 4 are left out together when a run with the same tests key
-passed them. The hooks run these through one command that a developer can also start by
-hand before merging (`Run_CI_Locally`), so the two can't drift apart.
+Each group of step 3 is left out when a run with the same tests key passed
+it, and step 4 along with the application's tests. The hooks run these
+through one command that a developer can also start by hand before merging
+(`Run_CI_Locally`), so the two can't drift apart.
 
 A local gate catches mistakes, but can be got round: `--no-verify` skips
 neither hook, but a clone without `scripts/setup-hooks` has no hooks,
