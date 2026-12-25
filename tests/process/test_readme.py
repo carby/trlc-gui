@@ -3,12 +3,13 @@ checked without running its commands. The rest is reviewed and tried."""
 
 import re
 
-from conftest import (README_INSTALL, README_INSTALL_SYSTEM, README_PREPARE,
-                      README_UNINSTALL, README_UPGRADE, ROOT)
+from conftest import (README_INSTALL, README_INSTALL_SECTION,
+                      README_INSTALL_SYSTEM, README_PREPARE,
+                      README_PROBLEMS_SECTION, README_UNINSTALL,
+                      README_UPGRADE, ROOT)
 
-INSTALL_SECTION = "Install, update and uninstall"
 # The parts that may name a distribution.
-MAY_NAME_DISTRIBUTIONS = {"Known problems", "For developers"}
+MAY_NAME_DISTRIBUTIONS = {README_PROBLEMS_SECTION, "For developers"}
 
 
 def sections():
@@ -40,7 +41,7 @@ def bash_lines(lines):
 
 def test_the_install_section_gives_the_commands():
     # lobster-trace: TRLC_GUI_Process.Getting_Started_Guide
-    commands = bash_lines(sections()[INSTALL_SECTION])
+    commands = bash_lines(sections()[README_INSTALL_SECTION])
     for command in (README_PREPARE, README_INSTALL, README_INSTALL_SYSTEM,
                     README_UPGRADE, README_UNINSTALL):
         assert command in commands
@@ -53,9 +54,17 @@ def test_distributions_are_named_only_with_problems_and_for_developers():
     parts = sections()
     # A renamed heading would otherwise leave its section unchecked, or
     # checked when it may name them.
-    assert MAY_NAME_DISTRIBUTIONS | {INSTALL_SECTION} <= set(parts)
+    assert MAY_NAME_DISTRIBUTIONS | {README_INSTALL_SECTION} <= set(parts)
     named = [line for heading, lines in parts.items()
              if heading not in MAY_NAME_DISTRIBUTIONS
              for line in lines
              if re.search(r"\b(Debian|Ubuntu|Fedora)\b", line, re.IGNORECASE)]
     assert named == []
+
+
+def test_the_sections_that_the_applications_messages_name_are_there():
+    # lobster-trace: TRLC_GUI.Missing_Tkinter_Hint
+    # lobster-trace: TRLC_GUI.Missing_Fonts_Hint
+    # tests/test_cli.py holds the messages to the same names.
+    assert {README_INSTALL_SECTION, README_PROBLEMS_SECTION} <= set(
+        sections())

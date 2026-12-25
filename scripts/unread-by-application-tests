@@ -1,0 +1,10 @@
+scripts/
+.githooks/
+tests/process/
+README.md
+roadmap/
+docs/
+lobster/
+requirements/
+CLAUDE.md
+LICENSE

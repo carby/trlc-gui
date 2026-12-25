@@ -2,45 +2,53 @@
 # Run every check the CI run performs: the one command (Run_CI_Locally).
 #
 #   scripts/check [--python <python>]
-#   scripts/check [--python <python>] --tests-key
-#   scripts/check [--python <python>] --gate [--tests-passed-for <key>]
+#   scripts/check [--python <python>] --tests-keys
+#   scripts/check [--python <python>] --gate [--tests-passed-for <key>]...
 #
 # The tests run on the Python that .python-version names, or on the one
 # --python names instead. Either is the path of an interpreter, if it has a
 # / in it, or else a version of which uv has downloaded a build of its own.
 #
-# The other options are for a CI run (Skip_Unaffected_Tests). --tests-key
-# prints the tests key, a hash of all that the tests of this commit depend
-# on, and runs nothing; it exits 2 if it can't make one. --gate says that
-# the checkout is the CI run's own, so the paths that scripts/unread-paths
-# lists may be moved aside while the tests run. With --tests-passed-for, the
-# tests and the coverage are skipped, if <key> is the tests key: they passed
-# for it before. A run by hand gives none of these and runs everything.
-# --gate isn't for a developer's own checkout: it moves their files, and a
-# run that is killed, or a test that writes where one was, leaves some of
-# them under build/.
+# The tests are two groups (Skip_Tests_By_Group): the process tests, in
+# tests/process, and the application's tests, all the others, with the
+# coverage.
+#
+# The other options are for a CI run (Skip_Unaffected_Tests). --tests-keys
+# prints each group's tests key, a hash of all that the group's tests of this
+# commit depend on, and runs nothing; it exits 2 if it can't make both.
+# --gate says that the checkout is the CI run's own, so the paths that
+# scripts/unread-by-process-tests and scripts/unread-by-application-tests
+# list may be moved aside while that group runs. With --tests-passed-for,
+# which can be given once for each group, the group whose tests key is <key>
+# is skipped, the application's with the coverage: its tests passed for that
+# key before. A run by hand gives none of these and runs everything. --gate
+# isn't for a developer's own checkout: it moves their files, and a run that
+# is killed, or a test that writes where one was, leaves some of them under
+# build/.
 #
 # Runs each step, even after one fails, prints each step's result, and
 # exits 1 if any step failed (Continuous_Integration). With --gate, a test
-# that writes where a listed path was moved from fails the tests step, and no
-# step after the coverage runs. Exits 2 if the commit wasn't judged, and the
-# git hooks then record nothing against it: before any step, if this machine
-# lacks what the steps need, or, with --gate, after some steps have run, if
-# a path can't be moved aside or put back for another reason, or if a run
-# that is stopped can't put one back. The git hooks in .githooks/ run this
-# same script on the commit being merged into master. See
-# docs/process/activity-diagrams.md, diagram 2.
+# that changes the checkout, or writes where a listed path was moved from,
+# fails its group's step, and then neither a later group, with its coverage,
+# nor the traceability runs.
+# Exits 2 if the commit wasn't judged, and the git hooks then record nothing
+# against it: before any step, if this machine lacks what the steps need, or,
+# with --gate, after some steps have run, if a path can't be moved aside or
+# put back for another reason, if git can't tell whether a test changed the
+# checkout, or if a run that is stopped can't put a path back. The git hooks in .githooks/ run this same script on the commit being
+# merged into master. See docs/process/activity-diagrams.md, diagram 2.
 
 # The arguments first, while a relative path still means the caller's.
 usage() {
     echo "usage: scripts/check [--python <version or path>]" >&2
-    echo "           [--tests-key | --gate [--tests-passed-for <key>]]" >&2
+    echo "           [--tests-keys | --gate [--tests-passed-for <key>]...]" >&2
     exit 2
 }
 option=""
-key_only=""
+keys_only=""
 gate=""
-passed_key=""
+passed_one=""
+passed_two=""
 while [ $# -gt 0 ]; do
     case $1 in
         --python)
@@ -53,9 +61,9 @@ while [ $# -gt 0 ]; do
             esac
             shift 2
             ;;
-        --tests-key)
-            [ -z "$key_only" ] || usage
-            key_only=yes
+        --tests-keys)
+            [ -z "$keys_only" ] || usage
+            keys_only=yes
             shift
             ;;
         --gate)
@@ -64,20 +72,24 @@ while [ $# -gt 0 ]; do
             shift
             ;;
         --tests-passed-for)
-            [ -z "$passed_key" ] && [ $# -ge 2 ] || usage
+            [ -z "$passed_two" ] && [ $# -ge 2 ] || usage
             case $2 in
                 "" | -*) usage ;;
             esac
-            passed_key=$2
+            if [ -z "$passed_one" ]; then
+                passed_one=$2
+            else
+                passed_two=$2
+            fi
             shift 2
             ;;
         *) usage ;;
     esac
 done
-[ -z "$key_only" ] || [ -z "$gate$passed_key" ] || usage
-[ -z "$passed_key" ] || [ -n "$gate" ] || usage
+[ -z "$keys_only" ] || [ -z "$gate$passed_one" ] || usage
+[ -z "$passed_one" ] || [ -n "$gate" ] || usage
 
-# This script's own file, which is part of the tests key, found again after
+# This script's own file, which is part of the tests keys, found again after
 # the change of directory.
 case $0 in
     /*) self=$0 ;;
@@ -147,7 +159,7 @@ print(platform.python_version() + free)' 2>/dev/null)
 # distribution, whether it is WSL, what uv says of its version, which names
 # the processor too, and the Python the tests run on, with its path if
 # --python named it, since two builds can have the same version. The git
-# hooks copy it into the note, and it is part of the tests key: the install
+# hooks copy it into the note, and it is part of the tests keys: the install
 # tests run the uv on the PATH.
 platform() {
     desc="$(uname -sr)"
@@ -173,33 +185,110 @@ platform() {
 }
 platform_line=$(platform)
 
-# The top-level paths that can't affect the tests (Skip_Unaffected_Tests),
-# one a line, a folder with a trailing /. It is the commit's own list, and it
-# says both what the tests key leaves out and what is moved aside.
-unread_list=scripts/unread-paths
-have_list() {
-    [ -f "$unread_list" ] && [ ! -h "$unread_list" ] && [ -r "$unread_list" ]
+# What can't affect each group's tests (Skip_Unaffected_Tests): a path a
+# line, from the top, a folder with a trailing /, at most one folder deep. A
+# line with a ! names something in a listed folder that can affect the group
+# after all. They are the commit's own lists, and say both what a tests key
+# leaves out and what is moved aside. Both are read whole, here: scripts/ is
+# moved aside while the application's tests run. A list that isn't a readable
+# plain file names nothing.
+read_list() {
+    [ -f "$1" ] && [ ! -h "$1" ] && [ -r "$1" ] && sed -n p "$1"
 }
-# unread PATH: whether the list names PATH, a top-level name, with a trailing
-# / for a folder. Without a readable list, nothing is named. Nor ever are
-# .git, or build/, which the named paths are moved into.
-unread() {
-    case ${1%/} in
-        "" | . | .. | */* | .git | build) return 1 ;;
+process_list=$(read_list scripts/unread-by-process-tests)
+application_list=$(read_list scripts/unread-by-application-tests)
+# use_list GROUP: the functions below then go by the list of GROUP, process
+# or application.
+use_list() {
+    list_file=scripts/unread-by-$1-tests
+    case $1 in
+        process) list=$process_list ;;
+        *) list=$application_list ;;
     esac
-    have_list && grep -qxF -e "$1" "$unread_list"
+}
+# listed LINE: whether the list has exactly this line. It and names_in are
+# asked for every path, so they start no program.
+nl='
+'
+listed() {
+    case $nl$list$nl in
+        *"$nl$1$nl"*) return 0 ;;
+    esac
+    return 1
+}
+# names_in PREFIX FOLDER: whether a line that starts with PREFIX, "" or !,
+# names something in FOLDER.
+names_in() {
+    case $nl$list$nl in
+        *"$nl$1$2/"[!"$nl"]*) return 0 ;;
+    esac
+    return 1
+}
+# left_out PATH KIND: whether the list leaves out PATH, which is a dir, a
+# file or something else, such as a symlink. The tests keys and the moving
+# both ask here, so a path is left out of a key exactly when it is moved
+# aside. All that is in a listed folder is left out with it, but what a !
+# line names. Never left out are .git, build/, which paths are moved into,
+# and a name that git would print quoted.
+left_out() {
+    case $1 in
+        */ | *//*) return 1 ;;
+        "" | "!"* | /* | . | .. | ./* | ../* | */. | */.. | */*/*) return 1 ;;
+        .git | .git/* | build | build/*) return 1 ;;
+        *\"* | *\\* | *[[:cntrl:]]*) return 1 ;;
+        */*)
+            if listed "${1%/*}/"; then
+                ! listed "!$1" && ! listed "!$1/"
+                return
+            fi
+            ;;
+    esac
+    case $2 in
+        dir) listed "$1/" ;;
+        file) listed "$1" ;;
+        *) return 1 ;;
+    esac
 }
 
-# Prints the tests key: a hash of git's own hashes of the top-level files and
-# folders of HEAD, but of one the list names only its kind and name, so that
-# removing it still gives another key, of roadmap/roadmap.toml, which a test
-# reads, of this script, which in the merge gate is master's, of the platform
-# line, and of when the Python was built, since a rebuilt one of the same
-# version may behave otherwise. A listed name that isn't the folder or plain
-# file it should be, such as a symlink, stays in. Fails, with the reason on
-# stderr and nothing on stdout, if any part can't be had: a key of less than
-# everything could match a run that says nothing about this commit.
+# kind_of META: the kind of an entry that git ls-tree lists with META.
+kind_of() {
+    case $1 in
+        "040000 tree "*) echo dir ;;
+        "100644 blob "* | "100755 blob "*) echo file ;;
+        *) echo other ;;
+    esac
+}
+# key_line META PATH: what a tests key takes of an entry that isn't in a
+# listed folder, or that a ! line names: git's hash of it, but of one left
+# out only its kind and name, so that removing it still gives another key.
+key_line() {
+    if left_out "$2" "$(kind_of "$1")"; then
+        set -- "${1% *}" "$2" # without the hash
+    fi
+    printf '%s\t%s\n' "$1" "$2"
+}
+# key_inside FOLDER: the lines for what is in FOLDER. Of a listed folder,
+# only for what the ! lines name.
+key_inside() {
+    inside=$(git -c core.quotePath=false ls-tree "HEAD:$1") || return 1
+    printf '%s\n' "$inside" | while IFS='	' read -r meta name; do
+        if ! listed "$1/" || ! left_out "$1/$name" "$(kind_of "$meta")"; then
+            key_line "$meta" "$1/$name"
+        fi
+    done
+}
+
+# tests_key GROUP: prints the group's tests key, a hash of the group's name,
+# of git's own hashes of the files and folders of HEAD that the group's list
+# doesn't leave out, of that list, of this script, which in the merge gate is
+# master's, of the platform line, and of when the Python was built, since a
+# rebuilt one of the same version may behave otherwise. A folder with a listed
+# path in it goes in by what it holds. A listed name that isn't the folder or
+# plain file it should be, such as a symlink, stays in. Fails, with the
+# reason on stderr and nothing on stdout, if any part can't be had: a key of
+# less than everything could match a run that says nothing about this commit.
 tests_key() {
+    use_list "$1"
     if [ -z "$python_version" ]; then
         echo "check: no tests key: the Python to test can't be run" >&2
         return 1
@@ -209,51 +298,61 @@ print(platform.python_build())' 2>/dev/null) && [ -n "$python_build" ] || {
         echo "check: no tests key: the Python to test doesn't say its build" >&2
         return 1
     }
-    entries=$(git ls-tree --full-tree HEAD) || return 1
+    entries=$(git -c core.quotePath=false ls-tree --full-tree HEAD) || return 1
     if [ -z "$entries" ]; then
         echo "check: no tests key: git lists nothing in HEAD" >&2
         return 1
     fi
     kept=$(printf '%s\n' "$entries" |
         while IFS='	' read -r meta entry; do
-            case $meta in
-                "040000 tree "*) spelled=$entry/ ;;
-                "100644 blob "* | "100755 blob "*) spelled=$entry ;;
-                *) spelled="" ;;
-            esac
-            if unread "$spelled"; then
-                meta=${meta% *} # without the hash
+            if [ "$(kind_of "$meta")" != dir ]; then
+                key_line "$meta" "$entry"
+            elif left_out "$entry" dir; then
+                key_line "$meta" "$entry"
+                key_inside "$entry" || exit 1
+            elif names_in "" "$entry"; then
+                key_inside "$entry" || exit 1
+            else
+                key_line "$meta" "$entry"
             fi
-            printf '%s\t%s\n' "$meta" "$entry"
-        done)
-    toml_hash=$(git hash-object --no-filters roadmap/roadmap.toml) || return 1
+        done) || return 1
     self_hash=$(git hash-object --no-filters "$self") || return 1
-    printf '%s\nroadmap.toml %s\ncheck %s\nplatform %s\npython %s\n' \
-        "$kept" "$toml_hash" "$self_hash" "$platform_line" "$python_build" |
+    printf 'group %s\n%s\nlist\n%s\ncheck %s\nplatform %s\npython %s\n' \
+        "$1" "$kept" "$list" "$self_hash" "$platform_line" "$python_build" |
         git hash-object --stdin
 }
 
-# Before the look at the machine: the key is made without it.
-if [ -n "$key_only" ]; then
-    key=$(tests_key) || exit 2
-    echo "$key"
+# Before the look at the machine: the keys are made without it.
+if [ -n "$keys_only" ]; then
+    process_key=$(tests_key process) || exit 2
+    application_key=$(tests_key application) || exit 2
+    echo "process $process_key"
+    echo "application $application_key"
     exit 0
 fi
 echo "check: platform: $platform_line"
 echo
 
+# The steps' result lines, printed as each one ends, and all again at the end.
+results=""
+# say_result NAME RESULT
+say_result() {
+    results="${results}check: $1: $2
+"
+    echo "check: $1: $2"
+    echo
+}
 step() {
-    name=$1
+    step_name=$1
     shift
-    echo "==> $name"
+    echo "==> $step_name"
     if "$@"; then
         result="pass"
     else
         result="fail"
-        failed="$failed $name"
+        failed="$failed $step_name"
     fi
-    echo "check: $name: $result"
-    echo
+    say_result "$step_name" "$result"
 }
 
 # The roadmap CLI at the version roadmap/roadmap.toml pins, so the result
@@ -407,43 +506,85 @@ roadmap_check() {
     roadmap_cli check
 }
 
-# With --gate, the listed paths are moved into a new folder under build/
-# while the tests run, so that a test that needs one fails in the commit that
-# adds it, and can't be skipped wrongly later. All of roadmap/ goes but
-# roadmap/roadmap.toml. Nothing is ever moved onto what exists.
+# With --gate, the paths that a group's list leaves out are moved into a new
+# folder under build/ while the group's tests run, so that a test that needs
+# one fails in the commit that adds it, and can't be skipped wrongly later.
+# Whole top-level paths go to top/ in that folder, and what is in a folder to
+# sub/<folder>/. Nothing is ever moved onto what exists.
 aside=""
 moved=""
-move_aside() {
-    have_list || return 0
-    mkdir -p build && aside=$(mktemp -d build/aside.XXXXXX) || return 1
-    while IFS= read -r path || [ -n "$path" ]; do
-        unread "$path" || continue
-        case $path in
-            */) [ -d "${path%/}" ] && [ ! -h "${path%/}" ] ;;
-            *) [ -f "$path" ] && [ ! -h "$path" ] ;;
-        esac || continue
-        if [ "$path" = roadmap/ ]; then
-            mkdir -p "$aside/roadmap" || return 1
-            for entry in roadmap/* roadmap/.[!.]* roadmap/..?*; do
-                [ -e "$entry" ] || [ -h "$entry" ] || continue
-                [ "$entry" != roadmap/roadmap.toml ] || continue
-                mv "$entry" "$aside/roadmap/" || return 1
-            done
-            moved="$moved roadmap/ (all but roadmap.toml)"
-        else
-            mv "${path%/}" "$aside/" || return 1
-            moved="$moved $path"
-        fi
-    done <"$unread_list"
+# is_kind PATH KIND: whether PATH is the folder or plain file that KIND says,
+# and no symlink, nor in a folder that is one.
+is_kind() {
+    case $1 in
+        */*) [ ! -h "${1%/*}" ] || return 1 ;;
+    esac
+    [ ! -h "$1" ] || return 1
+    case $2 in
+        dir) [ -d "$1" ] ;;
+        file) [ -f "$1" ] ;;
+    esac
 }
-# move_back FROM TO: only a test can have made TO since it was moved.
+# move_to PLACE PATH: move PATH into PLACE, in the folder under build/.
+move_to() {
+    mkdir -p "$aside/$1" && mv -- "$2" "$aside/$1/"
+}
+# Of a folder with ! lines, only what git has in HEAD is moved: pytest makes
+# tests/__pycache__ again, and it would be in the way of putting back.
+move_inside() {
+    inside=$(git -c core.quotePath=false ls-tree --name-only "HEAD:$1") ||
+        return 1
+    while IFS= read -r inner; do
+        entry=$1/$inner
+        [ -e "$entry" ] || [ -h "$entry" ] || continue
+        # What the ! lines name stays, whatever kind it is.
+        left_out "$entry" other || continue
+        move_to "sub/$1" "$entry" || return 1
+    done <<EOF
+$inside
+EOF
+}
+move_aside() {
+    moved=""
+    [ -n "$list" ] || return 0
+    mkdir -p build && aside=$(mktemp -d build/aside.XXXXXX) || return 1
+    while IFS= read -r line; do
+        path=${line%/}
+        kind=file
+        [ "$path" = "$line" ] || kind=dir
+        left_out "$path" "$kind" || continue
+        # What is in a listed folder goes with the folder's own line.
+        case $path in
+            */*) ! listed "${path%/*}/" || continue ;;
+        esac
+        is_kind "$path" "$kind" || continue
+        if [ "$kind" = dir ] && names_in "!" "$path"; then
+            move_inside "$path" || return 1
+            moved="$moved $line (all but its ! lines)"
+        else
+            case $path in
+                */*) move_to "sub/${path%/*}" "$path" || return 1 ;;
+                *) move_to top "$path" || return 1 ;;
+            esac
+            moved="$moved $line"
+        fi
+    done <<EOF
+$list
+EOF
+}
+# move_back FROM TO: only a test can have made TO since it was moved, or made
+# a symlink of the folder TO is in.
 move_back() {
-    if [ -e "$2" ] || [ -h "$2" ]; then
+    in_symlink=""
+    case $2 in
+        */*) [ ! -h "${2%/*}" ] || in_symlink=yes ;;
+    esac
+    if [ -e "$2" ] || [ -h "$2" ] || [ -n "$in_symlink" ]; then
         echo "check: a test made $2, where a path had been moved aside from.
 No test may write there, so the commit has to change."
         blocked=yes
     else
-        mv "$1" "$2" || broken=yes
+        mv -- "$1" "$2" || broken=yes
     fi
 }
 # Puts back whatever is in the folder, so it is right however far the move
@@ -453,19 +594,20 @@ restore() {
     [ -n "$aside" ] || return 0
     blocked=""
     broken=""
-    for entry in "$aside"/* "$aside"/.[!.]* "$aside"/..?*; do
+    for entry in "$aside"/top/* "$aside"/top/.[!.]* "$aside"/top/..?*; do
         [ -e "$entry" ] || [ -h "$entry" ] || continue
-        if [ "$entry" = "$aside/roadmap" ] && [ -d "$entry" ]; then
-            for inner in "$entry"/* "$entry"/.[!.]* "$entry"/..?*; do
-                [ -e "$inner" ] || [ -h "$inner" ] || continue
-                move_back "$inner" "roadmap/${inner##*/}"
-            done
-            # Not empty if something had to stay.
-            rmdir "$entry" 2>/dev/null || true
-        else
-            move_back "$entry" "${entry##*/}"
-        fi
+        move_back "$entry" "${entry##*/}"
     done
+    for folder in "$aside"/sub/* "$aside"/sub/.[!.]* "$aside"/sub/..?*; do
+        [ -d "$folder" ] || continue
+        for entry in "$folder"/* "$folder"/.[!.]* "$folder"/..?*; do
+            [ -e "$entry" ] || [ -h "$entry" ] || continue
+            move_back "$entry" "${folder##*/}/${entry##*/}"
+        done
+        # Not empty if something had to stay.
+        rmdir "$folder" 2>/dev/null || true
+    done
+    rmdir "$aside/top" "$aside/sub" 2>/dev/null || true
     left=0
     if ! rmdir "$aside" 2>/dev/null; then
         echo "check: what couldn't be put back is left in $PWD/$aside"
@@ -486,34 +628,66 @@ on_exit() {
     exit "$status"
 }
 
-# The full suite, UI tests included: none is skipped on its own, and the
-# suite is only left out as a whole, when it passed before for the same tests
-# key (Test_Every_Master_Commit, Skip_Unaffected_Tests). Always under Xvfb,
-# even where there is a display: on the developer's own desktop, their clicks
-# and typing take the focus from the test windows and fail tests that check
-# it. It runs under coverage.py, for the coverage step, except the
-# responsiveness test: coverage.py slows a load about sixfold, so under it
+# The full suite, UI tests included: none is skipped on its own, and a group
+# is only left out as a whole, when it passed before for the same tests key
+# (Test_Every_Master_Commit, Skip_Tests_By_Group). Always under Xvfb, even
+# where there is a display: on the developer's own desktop, their clicks and
+# typing take the focus from the test windows and fail tests that check it.
+#
+# The process tests run none of the application's code, so without coverage.
+# With --gate src is moved aside then, and uv run would build the project
+# again and fail: hence --no-sync, on the environment the steps before made.
+# As a module: uv would run any other pytest on the PATH if they had failed to
+# make it.
+process_tests() {
+    xvfb-run -a uv run --no-sync python -m pytest tests/process
+}
+# The application's tests run under coverage.py, for the coverage step, except
+# the responsiveness test: coverage.py slows a load about sixfold, so under it
 # that test measured the tracer, not the window, and its gaps sat at the
 # 100 ms limit. It runs on its own, after the rest, without coverage. Both
 # runs always run; either failing fails the step. pytest is given tests/, not
 # the whole checkout, where it would collect a test file in docs/.
 TIMING_TEST=tests/ui/test_responsiveness.py
-# Set if a test made a path where one had been moved aside from.
+application_tests() {
+    both=0
+    xvfb-run -a uv run --locked coverage run -m pytest tests \
+        --ignore=tests/process --ignore="$TIMING_TEST" || both=1
+    xvfb-run -a uv run --locked pytest "$TIMING_TEST" || both=1
+    return $both
+}
+
+# checkout_state: print what tells whether a test changed the checkout: HEAD,
+# which files differ from it or are new, and a hash of the differences. Files
+# that .gitignore names, as pytest and coverage.py write, don't count. The
+# developer's own diff program stays out: it may print something new each time.
+checkout_state() {
+    git rev-parse HEAD && git status --porcelain --untracked-files=all &&
+        changes=$(git diff --no-ext-diff --no-textconv --binary HEAD) &&
+        printf '%s\n' "$changes" | git hash-object --stdin
+}
+
+cant_tell() {
+    echo "check: git can't tell the state of the checkout" >&2
+    exit 2
+}
+
+# Set if the checkout isn't what it was before a group's tests: a path couldn't
+# be put back, or a test changed a file.
 unrestored=""
-tests() {
+# group_tests GROUP: run the group's tests, with --gate with the paths that
+# can't affect them moved aside meanwhile.
+group_tests() {
+    use_list "$1"
     if [ -n "$gate" ]; then
-        trap on_exit EXIT
-        # In sh, a trapped signal would otherwise run the trap and carry on.
-        trap 'exit 130' INT TERM HUP QUIT PIPE
+        state=$(checkout_state) || cant_tell
         if ! move_aside; then
-            echo "check: can't move aside what $unread_list lists" >&2
+            echo "check: can't move aside what $list_file lists" >&2
             exit 2
         fi
     fi
     ok=0
-    xvfb-run -a uv run --locked coverage run -m pytest tests \
-        --ignore="$TIMING_TEST" || ok=1
-    xvfb-run -a uv run --locked pytest "$TIMING_TEST" || ok=1
+    "$1_tests" || ok=1
     restore
     case $? in
         0) ;;
@@ -523,58 +697,103 @@ tests() {
             ;;
         *) exit 2 ;;
     esac
+    if [ -n "$gate" ] && [ -z "$unrestored" ]; then
+        state_after=$(checkout_state) || cant_tell
+        if [ "$state_after" != "$state" ]; then
+            echo "check: a test changed the checkout, which no test may do, so the
+commit has to change. HEAD, what git status says and a hash of the differences, now:
+$state_after
+And before the tests:
+$state"
+            unrestored=yes
+            ok=1
+        fi
+    fi
     # Such a test passes by hand, where nothing is moved, so say what was.
     if [ $ok -ne 0 ] && [ -z "$unrestored" ] && [ -n "$moved" ]; then
         echo "These paths were moved aside while the tests ran, since
-$unread_list says that no test needs them:$moved
+$list_file says that no test of this group needs them:
+$moved
 A test that does passes when run by hand, and fails here."
     fi
     return $ok
 }
 
-# taken_over NAME: what step prints, for a step whose result is an earlier
-# run's.
-taken_over() {
+# not_run NAME RESULT REASON: what step prints, for a step that isn't run. Its
+# line is printed all the same, so that no text a test printed stands in.
+not_run() {
     echo "==> $1"
-    echo "Passed before with the same tests key, $passed_key: not run."
-    echo "check: $1: taken over"
-    echo
+    echo "$3"
+    say_result "$1" "$2"
 }
 
-skip=""
-if [ -n "$passed_key" ]; then
-    # Without a key, or with another one, the tests run.
-    if key=$(tests_key) && [ "$key" = "$passed_key" ]; then
-        skip=yes
-    else
-        echo "check: $passed_key isn't the tests key here, so the tests run."
-        echo
-    fi
+# A given key skips the group it is the key of. Without a key, or with
+# others, the tests run.
+skip_process=""
+skip_application=""
+if [ -n "$passed_one" ]; then
+    process_key=$(tests_key process) || process_key=""
+    application_key=$(tests_key application) || application_key=""
+    for passed in "$passed_one" "$passed_two"; do
+        case $passed in
+            "") ;;
+            "$process_key") skip_process=$passed ;;
+            "$application_key") skip_application=$passed ;;
+            *)
+                echo "check: $passed is no tests key here, so it skips nothing."
+                echo
+                ;;
+        esac
+    done
+fi
+if [ -n "$gate" ]; then
+    trap on_exit EXIT
+    # In sh, a trapped signal would otherwise run the trap and carry on.
+    trap 'exit 130' INT TERM HUP QUIT PIPE
 fi
 
 step requirements uv run --locked trlc requirements
 step roadmap roadmap_check
-if [ -n "$skip" ]; then
-    taken_over tests
-    taken_over coverage
+if [ -n "$skip_process" ]; then
+    not_run process-tests "taken over" \
+        "Passed before with the same tests key, $skip_process: not run."
 else
-    step tests tests
+    step process-tests group_tests process
+fi
+# A run without some of the files could pass, and that pass would count later,
+# and so could one on files that a test changed, so nothing more is tested
+# then.
+why_not="A test changed the checkout, so not run."
+if [ -n "$unrestored" ]; then
+    not_run application-tests "not run" "$why_not"
+    not_run coverage "not run" "$why_not"
+elif [ -n "$skip_application" ]; then
+    reason="Passed before with the same tests key, $skip_application: not run."
+    not_run application-tests "taken over" "$reason"
+    not_run coverage "taken over" "$reason"
+else
+    step application-tests group_tests application
     # Branch coverage of trlc_gui by that run, at least 98% (Code_Coverage);
     # pyproject.toml sets the threshold.
     step coverage uv run --locked coverage report
 fi
 # Every requirement traced to a test, or justified, or pending on the
 # roadmap; the report goes to build/lobster/ (Requirements_Traceability).
-# It reads listed paths, so not where a test's stand in their place. The
-# coverage has run, so the CI note still records that the tests failed.
+# It reads listed paths, so not where a test's stand in their place.
 if [ -z "$unrestored" ]; then
     step traceability uv run --locked python scripts/traceability.py
 fi
 
 taken=""
-if [ -n "$skip" ]; then
-    taken="; tests and coverage taken over"
+if [ -n "$skip_process" ]; then
+    taken="; process tests taken over"
 fi
+if [ -n "$skip_application" ] && [ -z "$unrestored" ]; then
+    taken="$taken; application's tests and coverage taken over"
+fi
+# After all that the tests printed, which may look like a result too: the git
+# hooks go by the last line for each step.
+printf '%s' "$results"
 if [ -n "$failed" ]; then
     echo "check: FAILED:$failed$taken"
     exit 1

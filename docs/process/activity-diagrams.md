@@ -25,7 +25,8 @@ notation is the same as in `../gui/activity-diagrams.md`:
 ## 1. Gate a commit or merge on master
 
 Covers `Merge_Gate`, `Continuous_Integration`, `Test_Every_Master_Commit`,
-`Rebase_Before_Merge`, `Update_From_Remote` and `Skip_Unaffected_Tests`.
+`Rebase_Before_Merge`, `Update_From_Remote`, `Skip_Unaffected_Tests` and
+`Skip_Tests_By_Group`.
 
 The gate has two parts: the merge command, `scripts/merge`, and the git
 hooks. A branch is merged with `scripts/merge <branch>`, on master. It
@@ -106,13 +107,10 @@ flowchart TD
     subgraph one ["Check one commit"]
         direction TB
         wt("create a clean, detached worktree<br/>at exactly that commit, with<br/>master's check command copied in")
-        wt --> unaffected{"did the newest run of the tests<br/>with the same tests key pass,<br/>and no CI_FULL?"}
-        unaffected -->|"[no]"| suite("run the check command<br/>in the worktree [diagram 2]")
-        unaffected -->|"[yes]"| suite2("run the check command in the<br/>worktree, telling it that the tests<br/>passed for that key [diagram 2]")
-        suite --> m3{" "}
-        suite2 --> m3
-        m3 --> ran{"did it run to its end?<br/>(exit 0 or 1)"}
-        ran -->|"[yes]"| note("record the result as a note on the commit:<br/>pass or fail, the failed steps, its tree,<br/>its tests key, the platform,<br/>whose check command, the date, and, if the<br/>tests were skipped, the commit they were run on")
+        wt --> unaffected("for each group of tests, process and<br/>application, unless CI_FULL is set: look for<br/>its newest run with the same tests key")
+        unaffected --> suite("run the check command in the worktree,<br/>giving it the keys of the groups whose<br/>newest run passed [diagram 2]")
+        suite --> ran{"did it run to its end?<br/>(exit 0 or 1)"}
+        ran -->|"[yes]"| note("record the result as a note on the commit:<br/>pass or fail, the failed steps, its tree,<br/>the platform, whose check command, the date,<br/>and, for each group of tests, its key and its<br/>result, or the commit it was run on")
         note --> rm("remove the worktree")
     end
     noted -->|"[no]"| wt
@@ -202,25 +200,44 @@ flowchart TD
   pass. If the failure wasn't the commit's fault, `CI_FULL=1` runs it again.
   Only exit status 1 is a failure: a check that was killed, or that this
   machine can't run, leaves no note, and any earlier one as it was.
-- **A commit whose tests would only repeat a passed run skips them**
-  (`Skip_Unaffected_Tests`). The other checks still run on it. The check
-  command gives each commit a *tests key*, a hash of all that its tests
-  depend on (diagram 2). The gate records the key in the note. If the tests
-  were run on any commit with the same key and passed, the gate tells the
-  check command so, and it skips them. Most often that commit is the parent,
-  but the gate needn't care: it searches the notes for the key.
-- **Only a real run counts, and the newest one decides.** The gate writes
-  `tests: pass` in a note if the check command's output shows that the tests
-  and the coverage both passed, `tests: fail` if both ran and either failed,
-  and neither line otherwise. A commit that failed only another check still
-  has a passed run of the tests. Of the notes with the
-  key and such a line, it takes the one with the latest `checked:` date, and
-  skips only if that is a pass. So a failure found later, for example by a
-  forced run, isn't outweighed by an older pass. The skipped commit's note
-  has `tests run on: <commit>` instead. A commit checked again that finds its
-  own run keeps that run's line and time. If no such note is found, or
-  something fails, the tests run. If the hooks don't run from master, the
-  gate counts nothing as recorded, so they run then too.
+- **Tests that would only repeat a passed run are skipped**
+  (`Skip_Unaffected_Tests`), for each of two groups on its own
+  (`Skip_Tests_By_Group`): the *process tests*, in `tests/process`, and the
+  *application's tests*, all the others, with the coverage. The other checks
+  still run. The check command gives each commit two *tests keys*, one a
+  group: a hash of all that the group's tests depend on (diagram 2). The
+  gate records both in the note. If a group was run on any commit with the
+  same key and passed, the gate tells the check command so, and it skips
+  that group. Most often that commit is the parent, but the gate needn't
+  care: it searches the notes for the key. The two groups of one commit can
+  have been run on two different commits.
+- **Only a real run counts, and the newest one decides.** The note has two
+  lines for each group, here for one that ran and one that was skipped:
+
+  ```text
+  process tests key: <key>
+  process tests: pass, run at <time>
+  application tests key: <key>
+  application tests: taken over from <commit>
+  ```
+
+  The result is `pass` or `fail`, by what the check command's output shows;
+  for the application's tests it is a pass only if the coverage passed too.
+  The check command calls the steps `process-tests`, `application-tests` and
+  `coverage`, so the names in the note's `failed:` line stay apart. It
+  prints all results again at its end, and the gate goes by the last line
+  for each step, so nothing a test prints can pass for a result.
+  If the output shows neither, there is no result line. A commit that failed
+  only another check, or only the other group, still has a passed run. Of
+  the notes with the group's key and a run of its own, the gate takes the
+  one with the latest time, and skips only if that is a pass. So a failure
+  found later, for example by a forced run, isn't outweighed by an older
+  pass. The time is the group's own, since a commit checked again can run
+  one group and find its own earlier run of the other; it then keeps that
+  run's line as it was. If no such note is found, or something fails, the
+  group runs. If the hooks don't run from master, the gate counts nothing as
+  recorded, so both run then too. A note from before the groups has neither
+  line, so the first commit after this change runs in full.
 - **`CI_FULL=1 scripts/merge <branch>` runs everything**, whatever the notes
   say, and records it. It works with the `git commit` that retries a merge
   too, and is also the way to run a commit with a failed note again: while
@@ -230,9 +247,9 @@ flowchart TD
   so the gate prints that it is on. The gate
   reads it once and unsets it, and `CI_FROM_MASTER`, for the check command,
   or they would steer the tests of the gate itself.
-- **A skip is easy to see.** For each commit the gate prints whether its
-  tests are skipped, and on which commit they were run, or that no passed
-  run has its key. The result line says that the tests weren't run.
+- **A skip is easy to see.** For each commit and group the gate prints
+  whether the tests are skipped, and on which commit they were run, or that
+  no passed run has the key. The result line names the groups not run.
 - **A note counts only for the files it was made for.** Each note has a
   `tree:` line, and the gate uses a note only if that is the tree of the
   commit it is on. With `notes.rewriteRef` set, `git rebase -i` after a
@@ -295,8 +312,8 @@ flowchart TD
     tree, marks a commit as passed without a
     check, and the gate then reuses that note. On the head of a merge that
     could have been a fast-forward, it even skips the run of the merge
-    result, so the code lands with no run at all. With a `tests key:` line
-    too, it skips the tests of every commit with that key;
+    result, so the code lands with no run at all. With a group's key and
+    result too, it skips that group on every commit with that key;
   - the wrappers `scripts/setup-hooks` put in the git directory can be
     edited or replaced;
   - the remote checks nothing, and the gate guards only the local master:
@@ -305,13 +322,13 @@ flowchart TD
   - a remote-tracking branch can be moved by hand, and master then
     fast-forwards to it.
 
-  A note holds one key. If a commit is checked again on another platform, an
+  A note holds one key for each group. If a commit is checked again on another platform, an
   earlier failure there, under the old key, is no longer on record, and an
   older pass with that key counts again. The newest run is told by the clock. If it was ahead when a pass was
   noted, a failure found after it was put right looks older. And one failure
   isn't recorded: that of a merge result with a run of its own,
   since the commit it would be noted on is never made. A retry can then find
-  an older pass with the same tests key and skip the tests. A merge with
+  an older pass with the same key and skip those tests. A merge with
   `scripts/merge` normally takes over the head's note and has no such run.
 
   A hosted merge gate closes these gaps later.
@@ -325,11 +342,11 @@ what differs is only where the passed keys are kept.
 
 | Part | Local merge gate | GitHub Actions |
 |---|---|---|
-| Make the key | `scripts/check --tests-key` | the same, in a step; a clone of depth 1 is enough |
-| Find a passed run | search the notes for the key | `actions/cache/restore` with the key; only `cache-hit == 'true'` counts |
-| Skip or run | `scripts/check --gate`, with `--tests-passed-for <key>` if found | the same |
-| Record a pass | the commit's note | `actions/cache/save`, only after a real run that passed: a small file naming the commit (of a pull request its head, not the temporary merge commit), shown in the job summary of a run that skips. The save and the restore must give the same `path` |
-| Force a full run | `CI_FULL=1` | a manual start with an input for it, which deletes the key's entry if the tests fail |
+| Make the keys | `scripts/check --tests-keys` | the same, in a step; a clone of depth 1 is enough |
+| Find a passed run | search the notes for each key | `actions/cache/restore`, once for each key; only `cache-hit == 'true'` counts |
+| Skip or run | `scripts/check --gate`, with `--tests-passed-for <key>` for each one found | the same |
+| Record a pass | the commit's note | `actions/cache/save` for each group, only after a real run of it that passed, even if the other group failed: a small file naming the commit (of a pull request its head, not the temporary merge commit), shown in the job summary of a run that skips. The save and the restore must give the same `path`, one for each group. The save steps run even if the check step failed, and go by the result it printed for the group |
+| Force a full run | `CI_FULL=1` | a manual start with an input for it, which deletes a group's entry if its tests fail |
 
 - The job always starts, and skips inside `scripts/check`. A required
   workflow that a path filter skips stays pending and blocks the merge.
@@ -357,7 +374,8 @@ what differs is only where the passed keys are kept.
 ## 2. Run the check suite
 
 Covers `Continuous_Integration`, `Run_CI_Locally`, `Requirements_Traceability`,
-`Code_Coverage`, `Test_Every_Master_Commit`, `Skip_Unaffected_Tests` and `Python_With_Tk`. This is the one command.
+`Code_Coverage`, `Test_Every_Master_Commit`, `Skip_Unaffected_Tests`,
+`Skip_Tests_By_Group` and `Python_With_Tk`. This is the one command.
 Diagram 1 runs it in a worktree, and a developer runs it by hand in their
 own working tree.
 
@@ -369,11 +387,20 @@ flowchart TD
     exit2 --> d2(((" "))):::final
     env -->|"[yes]"| s1("trlc on requirements/")
     s1 --> s2("roadmap check, at the version<br/>roadmap.toml pins")
-    s2 --> told{"told that the tests passed<br/>for this same tests key?"}
-    told -->|"[no]"| xpy("xvfb-run uv run pytest tests; in the<br/>gate's worktree, with the paths that can't<br/>affect the tests moved aside meanwhile")
-    told -->|"[yes: only the gate does]"| over("say that the tests and the<br/>coverage are taken over")
-    xpy --> cov("coverage report: branch coverage<br/>of trlc_gui, fails below 98%")
-    cov --> m1{" "}
+    s2 --> toldp{"told that the process tests<br/>passed for their key here?"}
+    toldp -->|"[no]"| proc("run the process tests, under Xvfb; in the<br/>gate's worktree, with the paths that can't<br/>affect them moved aside meanwhile")
+    toldp -->|"[yes: only the gate does]"| overp("say that they are taken over")
+    proc --> back{"is the checkout as before,<br/>and every path back?"}
+    back -->|"[yes]"| m2{" "}
+    back -->|"[no: a test changed it]"| sum
+    overp --> m2
+    m2 --> tolda{"told that the application's tests<br/>passed for their key here?"}
+    tolda -->|"[no]"| app("run the application's tests, under Xvfb<br/>and coverage; in the gate's worktree, with<br/>the paths that can't affect them<br/>moved aside meanwhile")
+    tolda -->|"[yes: only the gate does]"| over("say that they and the<br/>coverage are taken over")
+    app --> cov("coverage report: branch coverage<br/>of trlc_gui, fails below 98%")
+    cov --> back2{"is the checkout as before,<br/>and every path back?"}
+    back2 -->|"[yes]"| m1{" "}
+    back2 -->|"[no]"| sum
     over --> m1
     m1 --> s4("build the LOBSTER report,<br/>which fails for a requirement<br/>with no test, no justification<br/>and no open roadmap item")
     s4 --> sum("print each step's result")
@@ -391,45 +418,92 @@ flowchart TD
   problem in the commit at once, and the note in diagram 1 can name each
   failed step. The command still fails if any step failed
   (`Continuous_Integration`).
-- **`scripts/check --tests-key` prints the tests key** and runs nothing
-  (`Skip_Unaffected_Tests`). The key is a hash of:
+- **Each group of tests has a list of what can't affect it**
+  (`Skip_Tests_By_Group`):
+
+  | `scripts/unread-by-process-tests` | `scripts/unread-by-application-tests` |
+  |---|---|
+  | `src/` | `scripts/` |
+  | `tests/` | `.githooks/` |
+  | `!tests/process/` | `tests/process/` |
+  | `!tests/conftest.py` | `README.md` |
+  | `roadmap/` | `roadmap/` |
+  | `!roadmap/roadmap.toml` | |
+  | `docs/`, `lobster/`, `requirements/`, `CLAUDE.md`, `LICENSE` | the same five |
+
+  A line is a path from the top, with a trailing `/` for a folder. One with
+  a `!` is something directly in a listed folder that can affect the group
+  after all. What no list names, such as `pyproject.toml`, `uv.lock` or a
+  new top-level folder, affects both groups. Something new in `tests/` counts as the
+  application's.
+- **`scripts/check --tests-keys` prints the two tests keys**, each after its
+  group's name, and runs nothing (`Skip_Unaffected_Tests`). A key is a hash
+  of:
+  - the group's name, so that the two never have the same key;
   - the hashes git already has for each top-level file and folder, from `git
-    ls-tree --full-tree HEAD`, without the paths that `scripts/unread-paths`
-    lists: the folders `docs`, `lobster`, `requirements` and `roadmap`, and
-    the files `CLAUDE.md` and `LICENSE`. A listed name that isn't the folder or plain file
-    it should be, such as a symlink, stays in. Of a path left out, its name
-    and kind stay, so that removing it gives another key;
-  - `roadmap/roadmap.toml`, which a test reads;
+    ls-tree --full-tree HEAD`, without the paths on the group's list. Of a
+    path left out, its name and kind stay, so that removing it gives another
+    key, and so do its `!` entries, with their hashes. A folder that isn't
+    listed but has a listed path in it, as `tests` has for the application,
+    is given by its entries. A listed name that isn't the folder or plain
+    file it should be, such as a symlink, stays in;
+  - the group's list, since the application's key leaves `scripts` out;
   - the check command itself, which in the merge gate is master's;
   - the platform line, and which build of Python the tests run on, since
     two builds can have the same version.
 
-  A file moved out of `src`, a new folder, another Python, or a change to
-  the check command or the list therefore all give another key. An empty
-  listing counts as an error. Without a readable list, nothing is left out
-  of the key and nothing is moved aside below: both use the same list.
-- **`scripts/check --tests-passed-for <key>` skips the tests** and the
-  coverage if that is the key it works out itself, and otherwise runs them.
-  Without the option, as in a run by hand, it always runs everything. It is
-  an option for the same reason as `--python` below: nothing left in a shell
-  can skip the tests. The machine must have every tool even so, which keeps
-  one rule for exit 2.
-- **The list is the commit's own, and each commit proves it.** The gate also
-  gives `--gate`, which says that the worktree is the gate's own. The script
-  then moves the listed paths aside while the tests run, to a folder under
-  `build/`, all but `roadmap/roadmap.toml`, and puts them back for the
-  traceability step. If moving them fails, it exits 2. If a
-  test made something where a listed path was, the commit fails, and what was
-  moved stays under `build/`. A test that reads one,
-  checks that it exists or starts a program that does fails in the commit
-  that adds it, and so does a list with a path that a test needs. A branch
-  that takes `docs` off the list gets keys that include `docs`. Only a read
-  through git, such as `git show HEAD:docs/...` or in a clone a test makes,
-  isn't seen. pytest is given `tests/`, not the whole tree, where it would
-  collect a test file in `docs`.
+  A file moved from `src` to a new folder, another Python, or another check
+  command therefore gives two other keys. In the merge gate the check
+  command is master's, so a commit that changes `scripts/check` still skips
+  the application's tests: the new script runs them from the first commit
+  checked after it has landed. An empty listing counts
+  as an error. Without a readable list, nothing is left out of that group's
+  key and nothing is moved aside below: both use the same list.
+- **`scripts/check --tests-passed-for <key>` skips the group** whose key it
+  works out to be that one itself, the application's with the coverage. It
+  can be given twice, once for each group. A key that is neither's skips
+  nothing, and without the option, as in a run by hand, everything runs. It
+  is an option for the same reason as `--python` below: nothing left in a
+  shell can skip the tests. The machine must have every tool even so, which
+  keeps one rule for exit 2.
+- **The lists are the commit's own, and each commit proves them.** The gate
+  also gives `--gate`, which says that the worktree is the gate's own. The
+  script then moves the paths on a group's list aside while that group runs,
+  to a folder under `build/`, all but those with a `!`, and puts them back
+  before the next step. Of a folder with `!` entries it moves only what git
+  has in HEAD, since pytest makes a `tests/__pycache__` again. If moving
+  them fails, it exits 2. If a test made something where a listed path was,
+  the commit fails, what was moved stays under `build/`, and neither a later
+  group, with its coverage, nor the traceability step runs: a run without
+  some of the files could pass, and that pass would count later. The note
+  then has no result for what didn't run. The same goes if a test changed
+  any other file: the script compares what git says of the checkout before
+  and after each group. If git can't say, it exits 2. A test that reads one, checks that it exists or
+  starts a program that does fails in the commit that adds it, and so does a
+  list with a path that a test needs. A branch that takes `docs` off a list
+  gets keys that include `docs`. Only a read through git, such as `git show
+  HEAD:docs/...` or in a clone a test makes, isn't seen.
+- **The script moves its own folder aside** while the application's tests
+  run. The shell has the file open and reads on from it, but nothing may be
+  looked up in `scripts/` until it is back, so the whole list is read before
+  the first path is moved. Otherwise the rest of it would seem empty, and
+  nothing would say that those paths weren't moved.
+- **The process tests run with `uv run --no-sync`.** `uv run` would build the
+  project again once `src` is gone, and fail. pytest is run as a Python
+  module, since uv would take any pytest on the PATH if the environment had
+  none. The steps before have made the
+  environment. They run without coverage, as they run none of the
+  application's code.
+- **A test that checks both sides is split in two.** The README has to have
+  the headings that the application's messages name. As for its commands,
+  `tests/conftest.py`, which affects both groups, says what they are: a
+  process test holds `README.md` to it, and one of the application's tests
+  holds the messages to it. The test that builds the wheel copies what the
+  build needs, with a stand-in for `LICENSE`, and leaves `README.md` out as
+  long as the package's metadata doesn't name it.
 - **A test that reads a listed path passes by hand and fails in the gate**,
-  since a run by hand never moves the developer's files. So when the tests
-  fail with `--gate`, the script says which paths were moved aside and why.
+  since a run by hand never moves the developer's files. So when a group
+  fails with `--gate`, the script says which paths were moved aside and why.
 - **The platform line includes all that `uv --version` prints**, since the
   install tests run the uv on the PATH. It also names the processor
   architecture, which nothing else in the line does. What it leaves out, such as fonts, Xvfb and the
@@ -515,13 +589,14 @@ flowchart TD
     the old build again.
 - **No test is skipped for lack of a display, and none shares the
   developer's.** pytest always runs under `xvfb-run`, so the UI and system
-  tests run too and the suite, when it runs, is the full one (`Test_Every_Master_Commit`).
+  tests run too, and a group that runs, runs in full
+  (`Test_Every_Master_Commit`).
   Xvfb is used even where there is a display: on the developer's desktop,
   their clicks and typing would take the focus from the test windows.
 - **Nothing here needs a CI service** (`Run_CI_Locally`). The hooks in
-  diagram 1 and a developer at the terminal run the same command. Only a CI run, the gate's or a
-  hosted one, may have it leave out the tests and the coverage, or move paths aside. A
-  later hosted merge gate would call this command too.
+  diagram 1 and a developer at the terminal run the same command. Only a CI
+  run, the gate's or a hosted one, may have it leave out a group of tests,
+  or move paths aside. A later hosted merge gate would call this command too.
 - **A requirement isn't required to have a test until its roadmap item
   closes** (`Requirements_Traceability`). The open item records that the
   requirement isn't implemented yet, so the report can be strict from the
@@ -817,8 +892,8 @@ flowchart TD
 
 | Diagram | Requirements |
 |---|---|
-| 1. Gate a commit or merge on master | `Merge_Gate`, `Continuous_Integration`, `Test_Every_Master_Commit`, `Rebase_Before_Merge`, `Update_From_Remote`, `Skip_Unaffected_Tests` |
-| 2. Run the check suite | `Python_With_Tk`, `Continuous_Integration`, `Run_CI_Locally`, `Requirements_Traceability`, `Code_Coverage`, `Test_Every_Master_Commit`, `Skip_Unaffected_Tests` |
+| 1. Gate a commit or merge on master | `Merge_Gate`, `Continuous_Integration`, `Test_Every_Master_Commit`, `Rebase_Before_Merge`, `Update_From_Remote`, `Skip_Unaffected_Tests`, `Skip_Tests_By_Group` |
+| 2. Run the check suite | `Python_With_Tk`, `Continuous_Integration`, `Run_CI_Locally`, `Requirements_Traceability`, `Code_Coverage`, `Test_Every_Master_Commit`, `Skip_Unaffected_Tests`, `Skip_Tests_By_Group` |
 | 3. Install trlc-gui from a clone | `Local_Build_And_Install`, `Getting_Started_Guide`, `Python_With_Tk`, `Missing_Fonts_Hint`, `Missing_Tkinter_Hint`, `Smooth_Fonts`, `Run_Without_Xft`, `Command_Line_Launch` |
 | 4. Set up a clone for development | `Developer_Guide`, `Merge_Gate`, `Run_CI_Locally` |
 | 5. Update master from the remote | `Update_From_Remote`, `Merge_Gate`, `Test_Every_Master_Commit` |
@@ -847,11 +922,13 @@ flowchart TD
 | Where does the rebase happen? | In a clean worktree detached at the branch's tip, so the developer's working tree isn't touched and a conflict leaves the branch as it was. | Diagram 1 |
 | Merge a commit, or several branches at once, that are out of date? | Refused by the gate: there is no single branch to move. Rebase by hand, then merge. | Diagram 1 |
 | Reuse a brought-in commit's note made with another master's check command? | No: the commit is run again. Such a note may have been copied by a rebase from the commit's pre-rebase original, which was checked against an older master. Found in the DevOps review of `Rebase_Before_Merge`. | `Rebase_Before_Merge`, diagram 1 |
-| Which commits skip the tests? | One with the same tests key as a passed run: most often because it changes only top-level paths that no test reads. The list names what is safe, so a new folder means a full run. Rejected: working out which tests a change in `src` affects, where a mistake lets a broken commit through. | `Skip_Unaffected_Tests`, diagram 1 |
+| Which commits skip a group of tests? | One with the same key for the group as a passed run: most often because it changes only paths that the group doesn't read. The list names what is safe, so a new top-level folder means a full run. Rejected: working out which tests a change in `src` affects, where a mistake lets a broken commit through. | `Skip_Unaffected_Tests`, diagram 1 |
 | Can a note land on a commit it wasn't made for? | Yes: `git rebase -i` after a stopped merge can copy it there, if the clone's git is set to copy notes. So each note names its tree, and counts only for that tree. Found in the architecture review; the gap was there before the tests could be skipped. | `Test_Every_Master_Commit`, diagram 1 |
-| Compare the changed paths with the parent, or a key? | A key, made of git's own hashes of the top-level entries. It needs no care with moved files and merge commits, and it needs only the commit itself, so it works in a hosted CI, whose clones have neither the parent nor the notes. On the 265 commits so far it skips the same 124. | `Skip_Unaffected_Tests`, diagrams 1 and 2 |
+| Compare the changed paths with the parent, or a key? | A key, made of git's own hashes of the top-level entries, and of the entries of `tests` and `roadmap` where a list needs them. It needs no care with moved files and merge commits, and it needs only the commit itself, so it works in a hosted CI, whose clones have neither the parent nor the notes. On the 265 commits so far it skips the same 124. | `Skip_Unaffected_Tests`, diagrams 1 and 2 |
 | Whose list of safe paths? | The commit's own, which is part of its key. With master's list, a branch that took `docs` off it and added a test that reads `docs` could land broken: found in the CI review. | `Skip_Unaffected_Tests`, diagram 2 |
 | What if a test starts reading a listed path? | It fails in the gate, where those paths are moved aside while the tests run. Rejected: an audit hook in the tests, which misses existence checks and other programs. Found in both reviews. | `Skip_Unaffected_Tests`, diagrams 1 and 2 |
+| One key for all tests, or one a group? | One for the process tests and one for the application's, since 2026-12-25. Neither group reads what the other tests, and each is in a folder of its own. Of the 282 commits until then, 89 changed, apart from documents, only `src` and its tests, and 36 only what the process tests read. Rejected: a key for each test, or for each folder under `tests/`, which needs a reliable list for each and joined coverage results. | `Skip_Tests_By_Group`, diagrams 1 and 2 |
+| One list of safe paths, or one a group? | One a group. In one file, each line would need to say which group it is for. The `!` lines keep the lists short, where naming every file in `tests/` would be forgotten for the next one. | `Skip_Tests_By_Group`, diagram 2 |
 | Who makes the key? | `scripts/check`, which works the platform out anyway and is the one command that the local gate and a hosted CI share. | `Skip_Unaffected_Tests`, diagram 2 |
 | Check old history? | No. Only the commits a merge brings onto master are checked. | Diagram 1 |
 | A check that can't run on this machine? | Exit 2 before any step, and the gate records nothing and stops the merge. Found in the first architecture review: a missing tool was noted as the commit's failure, and the gate reuses notes. | Diagram 2 |

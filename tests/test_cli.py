@@ -14,7 +14,8 @@ from pathlib import Path
 
 import pytest
 
-from conftest import wait_for_load
+from conftest import (README_INSTALL_SECTION, README_PROBLEMS_SECTION,
+                      wait_for_load)
 
 from trlc_gui import cli
 from trlc_gui.model.loader import ProjectLoader
@@ -719,10 +720,9 @@ def test_without_a_stderr_an_error_does_not_go_to_stdout(monkeypatch,
     assert capsys.readouterr().out == ""
 
 
-def test_the_readme_has_the_sections_the_messages_name():
+def test_the_messages_name_sections_of_the_readme():
     # lobster-trace: TRLC_GUI.Missing_Tkinter_Hint
     # lobster-trace: TRLC_GUI.Missing_Fonts_Hint
-    readme = Path(__file__).resolve().parent.parent / "README.md"
-    headings = readme.read_text().splitlines()
-    assert f"## {cli.INSTALL_SECTION}" in headings
-    assert f"## {cli.PROBLEMS_SECTION}" in headings
+    # tests/process/test_readme.py holds README.md to the same names.
+    assert cli.INSTALL_SECTION == README_INSTALL_SECTION
+    assert cli.PROBLEMS_SECTION == README_PROBLEMS_SECTION

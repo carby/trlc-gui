@@ -29,7 +29,7 @@ The main branch is `master`. Local git hooks, turned on once per clone with `scr
 - Merge with `scripts/merge <branch>`, from a clean checkout of master. It rebases a branch that is behind, then merges with `--no-ff`.
 - Update master from the remote's with `git pull --ff-only`: no run and no merge commit. Merges are refused while master can be updated this way. If the update is refused, see "For developers" in `README.md`.
 - The gate runs master's `scripts/check` on **every commit** the merge brings in, so each commit must pass on its own, not just the last. Results are git notes: `git log --notes=ci`.
-- The gate skips the tests of a commit if they passed before with the same content, for example when only `docs/` changed. `scripts/unread-paths` lists the top-level paths that no test may read; a test that reads one passes by hand and fails in the gate. `CI_FULL=1 scripts/merge <branch>` runs everything.
+- The gate runs two groups of tests, the process tests in `tests/process/` and the application's, all the others, and skips a group that passed before with the same content: both when only `docs/` changed, the process tests when only `src/` did, the application's when only `scripts/` did. `scripts/unread-by-process-tests` and `scripts/unread-by-application-tests` list what each group may not read; a test that reads it anyway passes by hand and fails in the gate. `CI_FULL=1 scripts/merge <branch>` runs everything.
 
 ## Working on a roadmap item
 
@@ -68,7 +68,7 @@ Data flows one way: a directory goes to `ProjectLoader`, which runs trlc and ret
 
 ## Writing tests
 
-- Tests of anything but the application, such as `scripts/`, `.githooks/`, `README.md` and `pyproject.toml`, go in `tests/process/`. The rest of `tests/` tests `src/`.
+- Tests of anything but the application, such as `scripts/`, `.githooks/`, `README.md` and `pyproject.toml`, go in `tests/process/`. The rest of `tests/` tests `src/`. A test that needs both sides is split in two, with what they share in `tests/conftest.py`.
 - `tests/projects/` holds small TRLC projects. The `project("name")` fixture copies one and fails the test if anything in the copy changes.
 - UI tests use the `tk_root` fixture and a real `BackgroundLoader` around a scripted `ProjectLoader`, plus `FakeWatcher`. Wait with `wait_for_load(app)` rather than sleeping: time-dependent code takes its clock and sleep as parameters.
 - Don't assume font widths in UI tests. If text must fit, set the font size in pixels.
