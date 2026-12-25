@@ -192,7 +192,7 @@ flowchart LR
 | Measure the code coverage | `Code_Coverage` |
 | Learn what trlc-gui is and why it uses Tkinter | `Getting_Started_Guide` |
 | Install trlc-gui from a clone | `Local_Build_And_Install`, `Getting_Started_Guide`, `Command_Line_Launch` |
-| Build the wheel and sdist | `Local_Build_And_Install` |
+| Build the wheel and sdist | `Local_Build_And_Install`, `License` |
 | Install on uv's own Python | `Local_Build_And_Install`, `Python_With_Tk` |
 | Install on the system's Python | `Local_Build_And_Install`, `Python_With_Tk` |
 | Update or uninstall trlc-gui | `Local_Build_And_Install`, `Getting_Started_Guide` |

@@ -389,3 +389,17 @@ Where things are:
   the development process, both as diagrams.
 - **Working on a roadmap item**: `docs/process/roadmap-item-workflow.md`,
   the steps, reviews and approvals from requirement to merge.
+
+## License
+
+Copyright (C) 2026 Tommy Derngren
+
+trlc-gui is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option)
+any later version. It comes without any warranty. The full text is in
+`LICENSE`.
+
+Part of `src/trlc_gui/model/loader.py` is copied from
+[TRLC](https://github.com/bmw-software-engineering/trlc), copyright
+BMW AG, under the same license.

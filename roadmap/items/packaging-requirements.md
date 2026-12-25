@@ -4,8 +4,8 @@ title = "Write requirements for packaging, installation, CI deployment and getti
 bucket = "later"
 rank = 4
 filed = 2026-12-15
-updated = 2026-12-22
-blocked_on = "the repository being published on GitHub: PyPI is chosen (decisions.md, 2026-12-18), and publishing needs the public repository, a hosted CI to publish from, and a license"
+updated = 2026-12-25
+blocked_on = "the repository being published on GitHub: PyPI is chosen (decisions.md, 2026-12-18), and publishing needs the public repository and a hosted CI to publish from"
 
 [refs]
 files = ["requirements/gui.trlc", "requirements/process.trlc", "docs/gui/package-diagrams.md", "docs/process/use-cases.md", "docs/process/activity-diagrams.md"]
@@ -28,9 +28,8 @@ The purpose is to write requirements, with their verification in the test plan, 
 
 A plain `pip install` outside a virtual environment is refused there (`externally-managed-environment`). `uv-python-by-default` makes the global install need uv alone.
 
-Decided on 2026-12-18 (decisions.md): trlc-gui is published on PyPI, once the repository is on GitHub. Until then, `Local_Build_And_Install` covers building and installing from a clone, and `Getting_Started_Guide` the end-user guidance; what is left here is publishing, installing from PyPI, and deployment in CI. Publishing needs, found in the DevOps review of the branch that made the decision:
-- the license: GPLv3-compatible, since the loader copies part of trlc 4, which is GPLv3; today there is no LICENSE file, and the sdist has neither it nor the README;
-- package metadata in pyproject.toml: `description`, `license`, `readme = "README.md"` (so PyPI shows the README), project URLs and Python version classifiers;
+Decided on 2026-12-18 (decisions.md): trlc-gui is published on PyPI, once the repository is on GitHub. Until then, `Local_Build_And_Install` covers building and installing from a clone, and `Getting_Started_Guide` the end-user guidance; what is left here is publishing, installing from PyPI, and deployment in CI. Publishing needs, found in the DevOps review of the branch that made the decision (the license, also found there, is chosen: `License`):
+- package metadata in pyproject.toml: `description`, `readme = "README.md"` (so PyPI shows the README, and the sdist has it), project URLs and Python version classifiers;
 - a versioning and release-tag policy: the version is a static 0.1.0, and PyPI accepts each version only once;
 - PyPI trusted publishing from the hosted CI;
 - reserving the name trlc-gui on PyPI early, rather than relying on it being free.

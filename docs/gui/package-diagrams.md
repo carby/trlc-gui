@@ -172,6 +172,7 @@ flowchart TB
 
 ```text
 trlc-gui/
+├── LICENSE                  GPLv3, in the wheel and the sdist too
 ├── pyproject.toml
 ├── uv.lock
 ├── .python-version

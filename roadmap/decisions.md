@@ -44,3 +44,7 @@ On a Tk without Xft, trlc-gui starts with text that isn't smoothed and prints no
 ## 2026-12-24: Debian is the reference, and README.md talks of Python versions, not distributions
 
 README.md says which Python versions trlc-gui works on and gives one set of instructions, held to working on Debian and tested in the official Python container images, which run it. uv brings the Python, so which distribution ships which version no longer matters to a user. Other distributions aren't tested or listed: Debian's derivatives are close to it, and the further from Debian a user has chosen to go, the more they are used to working such things out. Package names appear only in the known problems. Rejected: a table of distributions, and containers of each.
+
+## 2026-12-25: trlc-gui is licensed under GPLv3 or later
+
+The loader has a copy of part of trlc, and trlc-gui runs on trlc, which is GPLv3 or later, so trlc-gui has to be passed on under the GPL's terms; the same "or later" lets code move both ways (License). The copyright line names Tommy Derngren. Rejected: MIT or Apache-2.0, which could cover only the parts not from trlc, while what users get would still fall under the GPL; a license header in every source file, since LICENSE, the package metadata and README.md say it.

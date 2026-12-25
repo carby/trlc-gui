@@ -2,6 +2,10 @@
 name = "trlc-gui"
 version = "0.1.0"
 requires-python = ">=3.11"
+# License: GPLv3 or later, as trlc is, whose code the loader has some of. The
+# build fails without the file.
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
 # Supported_Platforms: Linux only, WSL included.
 classifiers = [
     "Operating System :: POSIX :: Linux",

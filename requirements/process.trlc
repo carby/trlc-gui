@@ -118,4 +118,12 @@ section "Packaging and installation" {
     rationale   = "trlc-gui will be published on PyPI, but not until the repository is on GitHub (roadmap decision of 2026-12-18), so until then a clone is the only way to get it, for users as well as developers. uv tool install ignores the project's own uv settings, so the install command itself must say which Python: left to choose, uv can take the distribution's, which may lack Tkinter or be too old or too new, or a free-threaded one, which trlc's cvc5 dependency has no wheels for. The version named is 3.13, not the newest: asked for 3.14, uv takes a free-threaded 3.14 if it is the one the machine has (seen on 2026-12-24). The dependencies come from the index, not from uv.lock, as they will for an install from PyPI, so the local install tries out the published one; uv.lock holds only the project's own environment. Building the same wheel that PyPI will later get keeps the two the same. Offline and air-gapped installs are not covered."
     derived_from = [TRLC_GUI.Command_Line_Launch, TRLC_GUI.Python_With_Tk]
   }
+
+  TRLC_GUI.Requirement License {
+    description = "trlc-gui shall be licensed under the GNU General Public License, version 3 or later. The repository shall have the license's unmodified text in a file LICENSE at its root, and README.md shall name the license and the copyright holder. The wheel and the source distribution shall each contain that file and name the license in their metadata. Code copied from another project shall name that project, its copyright holder and its license, and say that it was changed, and since when."
+    kind        = TRLC_GUI.Kind.Constraint
+    priority    = TRLC_GUI.Priority.Must
+    rationale   = "Without a license nobody else may use or pass on trlc-gui. The loader has a copy of part of trlc, and the application runs on trlc (Use_TRLC_API), which is licensed under the GPL, version 3 or later, so trlc-gui has to be passed on under that license's terms. The same version, or later, as trlc lets code move both ways. The GPL asks for its text to go with every copy, and for changed code to say that it was changed, and when. The source files have no license header each: the file, the metadata and README.md say it once."
+    derived_from = [TRLC_GUI.Use_TRLC_API, Local_Build_And_Install]
+  }
 }
