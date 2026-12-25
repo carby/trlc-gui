@@ -538,7 +538,8 @@ tkinter.font.nametofont = lambda name: Font()
 # The tests key, the skip and the paths moved aside (Skip_Unaffected_Tests).
 
 # The top-level paths the committed list names.
-LISTED = ["docs", "lobster", "requirements", "roadmap", "CLAUDE.md"]
+LISTED = ["docs", "lobster", "requirements", "roadmap", "CLAUDE.md",
+          "LICENSE"]
 
 
 class Checkout:
@@ -556,7 +557,8 @@ class Checkout:
             self.write(path, committed(path))
         self.write(".python-version", "3.13\n")
         self.write(".gitignore", "build/\n")
-        for path in ("CLAUDE.md", "README.md", "docs/a.md", "docs/.hidden",
+        for path in ("CLAUDE.md", "LICENSE", "README.md", "docs/a.md",
+                     "docs/.hidden",
                      "lobster/trlc.yaml", "requirements/a.trlc",
                      "roadmap/README.md", "roadmap/.hidden",
                      "roadmap/items/a.md", "src/a.py", "tests/test_a.py"):
@@ -654,9 +656,9 @@ def test_asking_for_the_key_prints_it_alone_and_runs_nothing(checkout):
 
 @pytest.mark.parametrize("path", [
     "docs/a.md", "docs/new.md", "lobster/trlc.yaml", "requirements/a.trlc",
-    "roadmap/items/a.md", "roadmap/README.md", "CLAUDE.md", None,
+    "roadmap/items/a.md", "roadmap/README.md", "CLAUDE.md", "LICENSE", None,
 ], ids=["docs", "docs-new", "lobster", "requirements", "roadmap-item",
-        "roadmap-index", "claude-md", "empty-commit"])
+        "roadmap-index", "claude-md", "license", "empty-commit"])
 def test_the_key_stays_for_what_cant_affect_the_tests(checkout, path):
     # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
     before = checkout.key()

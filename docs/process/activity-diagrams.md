@@ -396,7 +396,7 @@ flowchart TD
   - the hashes git already has for each top-level file and folder, from `git
     ls-tree --full-tree HEAD`, without the paths that `scripts/unread-paths`
     lists: the folders `docs`, `lobster`, `requirements` and `roadmap`, and
-    the file `CLAUDE.md`. A listed name that isn't the folder or plain file
+    the files `CLAUDE.md` and `LICENSE`. A listed name that isn't the folder or plain file
     it should be, such as a symlink, stays in. Of a path left out, its name
     and kind stay, so that removing it gives another key;
   - `roadmap/roadmap.toml`, which a test reads;
