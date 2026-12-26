@@ -30,6 +30,7 @@ dev = [
     "bmw-lobster-tool-trlc>=1.1.2",
     "coverage>=7.18.0",
     "pytest",
+    "pyyaml>=6.0.4",
 ]
 
 [tool.uv]

@@ -678,6 +678,8 @@ variables, so a mistake can't reach the developer's login or the network.
   own, whether or not the machine has one.
 - **LOBSTER** (`bmw-lobster-tool-trlc`, `bmw-lobster-tool-python`) for the
   traceability report that `Requirements_Traceability` requires.
+- **PyYAML** reads the GitHub workflows for the process tests that hold them
+  to the design.
 - All of them are dev-only, in a uv dependency group, so they never become
   runtime dependencies (`Minimal_Dependencies`):
 
@@ -689,6 +691,7 @@ dev = [
     "bmw-lobster-tool-trlc",
     "coverage",
     "pytest",
+    "pyyaml",
 ]
 ```
 

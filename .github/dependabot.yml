@@ -1,0 +1,8 @@
+# Pull requests for new versions of the actions, which are pinned to commits
+# (Gate_Isolation). Only those: see docs/process/merge-gate.md.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

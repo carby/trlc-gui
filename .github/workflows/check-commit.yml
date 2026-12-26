@@ -1,0 +1,67 @@
+# The checks of one commit, for the check pipeline and the merge gate alike,
+# so the two can't drift apart (Check_Pipeline, Hosted_Merge_Gate). It runs
+# the commit's code, so it gets no secret, a token that can only read, and no
+# cache (Gate_Isolation). See docs/process/merge-gate.md.
+name: check commit
+
+on:
+  workflow_call:
+    inputs:
+      commit:
+        description: The commit to check
+        required: true
+        type: string
+      masters-check:
+        description: Run the scripts/check of the caller's commit, not this one's
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    # A named version, so that another image is a commit.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.commit }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      # Nothing that the commit has there, such as a link, may decide which
+      # file is copied below.
+      - if: inputs.masters-check
+        run: rm -rf build
+
+      # checkout refuses a path outside the workspace; git ignores build/.
+      - if: inputs.masters-check
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: build/master
+          fetch-depth: 1
+          persist-credentials: false
+
+      # Before anything of the commit's runs.
+      - if: inputs.masters-check
+        run: rm -f scripts/check && cp build/master/scripts/check scripts/check
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+          enable-cache: false
+
+      # The version that .python-version names.
+      - run: uv python install
+
+      - run: |
+          if ! command -v xvfb-run >/dev/null || ! command -v fc-match >/dev/null
+          then
+              sudo apt-get update
+              sudo apt-get install --yes xvfb fontconfig
+          fi
+
+      - run: scripts/check

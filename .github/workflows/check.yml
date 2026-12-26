@@ -1,0 +1,35 @@
+# The check pipeline (Check_Pipeline): the newest commit of a branch, or of a
+# pull request from a fork. See docs/process/merge-gate.md.
+name: check
+
+on:
+  push:
+    branches-ignore:
+      - master
+  # For pull requests from forks, whose pushes happen elsewhere.
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+# A called workflow gets no more than its caller.
+permissions:
+  contents: read
+
+# A new push stops the run for the commit before it. The event is part of the
+# group, since a skipped run for a pull request would stop the run for a push.
+concurrency:
+  group: >-
+    ${{ github.workflow }}-${{ github.event_name }}-${{
+    github.event.pull_request.head.repo.full_name || github.repository }}-${{
+    github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    # A pull request from this repository was checked when it was pushed.
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name != github.repository
+    uses: ./.github/workflows/check-commit.yml
+    with:
+      # The pull request's own commit, not GitHub's trial merge.
+      commit: ${{ github.event.pull_request.head.sha || github.sha }}
