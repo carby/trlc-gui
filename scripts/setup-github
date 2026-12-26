@@ -9,6 +9,9 @@ notices when one changes. The settings, and why each has its value, are listed
 in docs/process/activity-diagrams.md, diagram 6. Needs gh, logged in as an
 admin of the repository.
 
+One thing the script can only look for: whether the merge gate's environment
+has the App's private key. The key is put there by hand.
+
 Exits 0 if every setting matches. Exits 1 if one differs (with --check, or
 still after changing), or if something failed once a change had been tried.
 Exits 2 if something failed before that, so nothing was changed.
@@ -20,7 +23,7 @@ import sys
 import traceback
 from typing import Any, Callable, NamedTuple
 
-from github_api import Failed, api, write_tried
+from github_api import Failed, api, pages, write_tried
 
 # Named here: left to work it out from the clone's remotes, gh could choose a
 # fork.
@@ -28,28 +31,35 @@ REPOSITORY = "repos/carby/trlc-gui"
 RULESET_NAME = "master"
 MERGE_METHODS = ("allow_merge_commit", "allow_squash_merge",
                  "allow_rebase_merge")
+ENVIRONMENT = "gate"
+ENVIRONMENT_PATH = f"{REPOSITORY}/environments/{ENVIRONMENT}"
+POLICIES_PATH = f"{ENVIRONMENT_PATH}/deployment-branch-policies"
+# The environment lists what may use it, instead of GitHub's protected
+# branches or every branch.
+LISTED_POLICIES = {"protected_branches": False, "custom_branch_policies": True}
+SECRET = "GATE_APP_KEY"
 
-PULL_REQUEST = {
-    "required_approving_review_count": 1,
-    "dismiss_stale_reviews_on_push": True,
-    "require_last_push_approval": True,
-    "require_code_owner_review": False,
-    "required_review_thread_resolution": False,
-    "allowed_merge_methods": ["merge"],
-}
+# Role 5 is the admin role, which only the owner has.
+OWNER = {"actor_id": 5, "actor_type": "RepositoryRole",
+         "bypass_mode": "always"}
+# The App that the merge gate signs in as, carby-merge-gate.
+APP = {"actor_id": 6410044, "actor_type": "Integration",
+       "bypass_mode": "always"}
 RULESET = {
     "name": RULESET_NAME,
     "target": "branch",
     "enforcement": "active",
     "conditions": {"ref_name": {"include": ["refs/heads/master"],
                                 "exclude": []}},
-    # Role 5 is the admin role, which only the owner has.
-    "bypass_actors": [{"actor_id": 5, "actor_type": "RepositoryRole",
-                       "bypass_mode": "always"}],
-    "rules": [{"type": "deletion"},
+    # The owner is an exception only until the last step of the changeover in
+    # docs/process/merge-gate.md.
+    "bypass_actors": [APP, OWNER],
+    "rules": [{"type": "update"},
+              {"type": "deletion"},
               {"type": "non_fast_forward"},
-              {"type": "pull_request", "parameters": PULL_REQUEST}],
+              {"type": "required_linear_history"}],
 }
+
 
 class Setting(NamedTuple):
     name: str
@@ -58,10 +68,14 @@ class Setting(NamedTuple):
 
 
 class Group(NamedTuple):
-    """Settings that are read together and changed by one request."""
+    """Settings of one object, read together and changed together."""
+    what: str  # the object, as named when it is missing
     settings: tuple
-    read: Callable[[], Any]  # None only for a ruleset that isn't there
-    write: Callable[[Any, list], None]  # what was read, names that differ
+    read: Callable[[], Any]  # None if the object isn't there
+    # Given what was read and the names that differ. None if the script can
+    # only report, and then by_hand says what to do.
+    write: Callable[[Any, list], None] | None
+    by_hand: str = ""
     # Read again just before changing: an earlier change may affect it.
     read_again: bool = False
 
@@ -74,44 +88,40 @@ def read_ruleset():
     return None
 
 
-def pull_request_parameters(ruleset):
-    for rule in ruleset["rules"]:
-        if rule["type"] == "pull_request":
-            return rule["parameters"]
-    return {}
-
-
 def write_ruleset(ruleset, differing):
     if ruleset is None:
         api("POST", f"{REPOSITORY}/rulesets", RULESET)
-        return
-    # Parameters that GitHub has and the script doesn't keep their values.
-    parameters = {**pull_request_parameters(ruleset), **PULL_REQUEST}
-    rules = [{**rule, "parameters": parameters}
-             if rule["type"] == "pull_request" else rule
-             for rule in RULESET["rules"]]
-    api("PUT", f"{REPOSITORY}/rulesets/{ruleset['id']}",
-        {**RULESET, "rules": rules})
+    else:
+        api("PUT", f"{REPOSITORY}/rulesets/{ruleset['id']}", RULESET)
+
+
+def rule_types(rules):
+    return sorted(rule["type"] for rule in rules)
+
+
+def in_one_order(actors):
+    """GitHub's order of the exceptions says nothing."""
+    return sorted(actors or [],
+                  key=lambda actor: json.dumps(actor, sort_keys=True))
 
 
 def ruleset_group():
-    def setting(what, value, wanted):
-        return Setting(f"ruleset {RULESET_NAME}, {what}", value, wanted)
+    what = f"ruleset {RULESET_NAME}"
 
-    def rule_types(rules):
-        return sorted(rule["type"] for rule in rules)
+    def setting(name, value, wanted):
+        return Setting(f"{what}, {name}", value, wanted)
 
     settings = [
         setting(key, lambda ruleset, key=key: ruleset.get(key), RULESET[key])
-        for key in ("target", "enforcement", "conditions", "bypass_actors")]
+        for key in ("target", "enforcement", "conditions")]
+    settings.append(setting(
+        "bypass_actors",
+        lambda ruleset: in_one_order(ruleset.get("bypass_actors")),
+        in_one_order(RULESET["bypass_actors"])))
     settings.append(setting(
         "rules", lambda ruleset: rule_types(ruleset["rules"]),
         rule_types(RULESET["rules"])))
-    settings += [
-        setting(key, lambda ruleset, key=key:
-                pull_request_parameters(ruleset).get(key), wanted)
-        for key, wanted in PULL_REQUEST.items()]
-    return Group(tuple(settings), read_ruleset, write_ruleset)
+    return Group(what, tuple(settings), read_ruleset, write_ruleset)
 
 
 def repository_group():
@@ -126,8 +136,8 @@ def repository_group():
 
     fields = (
         plain("default_branch", "master"),
-        plain("allow_merge_commit", True),
-        plain("allow_squash_merge", False),
+        plain("allow_merge_commit", False),
+        plain("allow_squash_merge", True),
         plain("allow_rebase_merge", False),
         plain("allow_update_branch", False),
         plain("allow_auto_merge", False),
@@ -152,15 +162,16 @@ def repository_group():
             body["security_and_analysis"] = analysis
         api("PATCH", REPOSITORY, body)
 
-    return Group(fields + scanning, lambda: api("GET", REPOSITORY), write)
+    return Group("repository", fields + scanning,
+                 lambda: api("GET", REPOSITORY), write)
 
 
 def switch_group(name, path, read, read_again=False):
     """A feature that a PUT without a body turns on."""
     return Group(
-        (Setting(name, lambda on: on, True),), read,
+        name, (Setting(name, lambda on: on, True),), read,
         lambda on, differing: api("PUT", f"{REPOSITORY}/{path}"),
-        read_again)
+        read_again=read_again)
 
 
 def alerts_on():
@@ -182,7 +193,7 @@ def private_reports_on():
 def object_group(path, settings, body):
     """Settings with an address of their own, read by GET, changed by PUT."""
     return Group(
-        settings, lambda: api("GET", f"{REPOSITORY}/{path}"),
+        path, settings, lambda: api("GET", f"{REPOSITORY}/{path}"),
         lambda read, differing: api("PUT", f"{REPOSITORY}/{path}", body(read)))
 
 
@@ -198,11 +209,77 @@ def pinning_body(read):
     return body
 
 
-# In the order they are changed: the ruleset first, and Dependabot's alerts
-# before its pull requests, which need them.
+def lists_policies(environment):
+    rules = environment.get("deployment_branch_policy") or {}
+    return rules.get("custom_branch_policies", False)
+
+
+def read_environment():
+    environment = api("GET", ENVIRONMENT_PATH, may_be_absent=True)
+    if environment is None:
+        return None
+    # GitHub has no list to give unless the environment keeps one.
+    policies = (pages(POLICIES_PATH, "branch_policies")
+                if lists_policies(environment) else [])
+    return {"environment": environment, "policies": policies}
+
+
+def may_use(read):
+    environment = read["environment"]
+    if not environment.get("deployment_branch_policy"):
+        return "every branch and tag"
+    if not lists_policies(environment):
+        return "the protected branches"
+    # A policy for tags named master would let a tag use the environment.
+    return sorted(f"{policy.get('type')} {policy['name']}"
+                  for policy in read["policies"])
+
+
+def write_environment(read, differing):
+    if read is None or not lists_policies(read["environment"]):
+        api("PUT", ENVIRONMENT_PATH,
+            {"deployment_branch_policy": LISTED_POLICIES})
+    present = False
+    for policy in pages(POLICIES_PATH, "branch_policies"):
+        if not present and (policy.get("type"), policy["name"]) == (
+                "branch", "master"):
+            present = True
+        else:
+            api("DELETE", f"{POLICIES_PATH}/{policy['id']}")
+    if not present:
+        api("POST", POLICIES_PATH, {"name": "master", "type": "branch"})
+
+
+def environment_group():
+    what = f"environment {ENVIRONMENT}"
+    return Group(
+        what, (Setting(f"{what}, what may use it", may_use,
+                       ["branch master"]),),
+        read_environment, write_environment)
+
+
+def secret_group():
+    """GitHub never gives a secret's value, so only that it is there can be
+    seen, and only the one who has the key can put it there."""
+    repository = REPOSITORY.removeprefix("repos/")
+    return Group(
+        f"secret {SECRET} in environment {ENVIRONMENT}", (),
+        lambda: api("GET", f"{ENVIRONMENT_PATH}/secrets/{SECRET}",
+                    may_be_absent=True),
+        write=None,
+        by_hand="The script can't set it. With the App's private key in "
+        f"key.pem, run: gh secret set {SECRET} --repo {repository} "
+        f"--env {ENVIRONMENT} < key.pem")
+
+
+# In the order they are changed. The repository's merge methods come before
+# the ruleset, since GitHub's documentation wants squash or rebase merging
+# allowed before linear history is required. Dependabot's alerts come before
+# its pull requests, which need them, and the environment before the secret in
+# it.
 GROUPS = (
-    ruleset_group(),
     repository_group(),
+    ruleset_group(),
     switch_group("Dependabot alerts", "vulnerability-alerts", alerts_on),
     switch_group("Dependabot security updates", "automated-security-fixes",
                  security_updates_on, read_again=True),
@@ -226,6 +303,8 @@ GROUPS = (
         (field("approval of workflows from forks", "approval_policy",
                "all_external_contributors"),),
         lambda read: {"approval_policy": "all_external_contributors"}),
+    environment_group(),
+    secret_group(),
 )
 
 
@@ -236,8 +315,10 @@ def shown(value):
 def differences(group, read):
     """The group's settings that differ, each name with a line about it."""
     if read is None:
-        name = f"ruleset {RULESET_NAME}"
-        return {name: f"{name}: is missing, should be present"}
+        line = f"{group.what}: is missing, should be present"
+        if group.by_hand:
+            line += f". {group.by_hand}"
+        return {group.what: line}
     return {
         setting.name: f"{setting.name}: is {shown(setting.value(read))}, "
         f"should be {shown(setting.wanted)}"
@@ -271,7 +352,7 @@ def setup(check_only):
         if group.read_again:
             read = group.read()
             differing = differences(group, read)
-        if differing:
+        if differing and group.write:
             group.write(read, list(differing))
             for name in differing:
                 print(f"changed: {name}", flush=True)
