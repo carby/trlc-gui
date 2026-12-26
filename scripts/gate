@@ -1,0 +1,372 @@
+#!/usr/bin/env python3
+"""The merge gate's decisions, for .github/workflows/gate.yml
+(Hosted_Merge_Gate). The design is in docs/process/merge-gate.md.
+
+    scripts/gate admit    may the checks start? Remembers title and description
+    scripts/gate merge    after the checks: decide again, then squash and merge
+    scripts/gate report   say on the pull request how it went
+
+They are in a script rather than the workflow so that tests can cover them
+without GitHub. All input comes from the environment, since a title or a
+description must never be part of a command, and what the workflow needs next
+goes to GITHUB_OUTPUT. Requests use the job's token in GH_TOKEN, all but the
+merge itself, which uses the App's in APP_TOKEN.
+
+A refusal exits 0: GitHub shows a gate run on master's commit, so it would
+mark a good commit as failed. Exit 1 means that something failed, and whatever
+couldn't be read never counts as permission.
+"""
+
+import argparse
+import os
+import re
+import secrets
+import sys
+import time
+from urllib.parse import quote
+
+from github_api import Failed, api, pages
+
+# Seconds before each look at a merge request that failed: GitHub may have
+# merged all the same, and not shown it yet. Ten in all.
+MERGE_LOOKS = (0, 1, 2, 3, 4)
+
+NUMBER = re.compile(r"[0-9]+")
+COMMIT = re.compile(r"[0-9a-f]{40}")
+
+
+def repository():
+    return f"repos/{os.environ['GITHUB_REPOSITORY']}"
+
+
+def owner():
+    return os.environ["GITHUB_REPOSITORY_OWNER"]
+
+
+def run_link():
+    return (f"https://github.com/{os.environ['GITHUB_REPOSITORY']}"
+            f"/actions/runs/{os.environ['GITHUB_RUN_ID']}")
+
+
+def login(user):
+    """GitHub gives null for a user who is gone."""
+    return (user or {}).get("login")
+
+
+def output(name, value):
+    # A title or a description can hold any line, so each value ends at a
+    # delimiter that nobody can guess.
+    end = f"end-{secrets.token_hex(16)}"
+    with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8",
+              newline="") as file:
+        file.write(f"{name}<<{end}\n{value}\n{end}\n")
+
+
+def started_by_owner():
+    return (os.environ["GITHUB_ACTOR"] == owner()
+            and os.environ["GITHUB_TRIGGERING_ACTOR"] == owner())
+
+
+def wrong_start():
+    """Why this run may not admit or merge anything, or None."""
+    if not started_by_owner():
+        return f"Only {owner()}, the owner, may start the gate."
+    if os.environ["GITHUB_REF"] != "refs/heads/master":
+        return "The gate runs only from master."
+    if os.environ["GITHUB_RUN_ATTEMPT"] != "1":
+        return "A re-run doesn't count."
+    return None
+
+
+def inputs():
+    """The pull request's number and the commit, or why they are unusable."""
+    number, sha = os.environ["PR"], os.environ["SHA"].lower()
+    if not NUMBER.fullmatch(number):
+        return None, None, "The pull request has to be given by its number."
+    if not COMMIT.fullmatch(sha):
+        return None, None, "The commit has to be given by its full hash."
+    return int(number), sha, None
+
+
+def earlier_run():
+    """The link to an earlier gate run that is still going, or None
+    (One_Merge_At_A_Time). A run of a branch's own gate.yml, or one started
+    by someone else, is numbered in the same series and doesn't count."""
+    mine = int(os.environ["GITHUB_RUN_NUMBER"])
+    for run in pages(f"{repository()}/actions/workflows/gate.yml/runs",
+                     "workflow_runs"):
+        if (run["run_number"] < mine
+                and run["status"] != "completed"
+                and run["event"] == "workflow_dispatch"
+                and run["head_branch"] == "master"
+                and login(run["actor"]) == owner()):
+            return run["html_url"]
+    return None
+
+
+def pushed_by_owner(pull, sha):
+    """From the repository's activity: the author that a commit names can be
+    anyone."""
+    head = pull["head"]
+    # A fork's pushes aren't in it, and a deleted fork is null.
+    if (head["repo"] or {}).get("full_name") != os.environ[
+            "GITHUB_REPOSITORY"]:
+        return False
+    ref = f"refs/heads/{quote(head['ref'])}"
+    # Newest first.
+    for push in pages(f"{repository()}/activity?ref={ref}"):
+        if push["after"] == sha:
+            return login(push["actor"]) == owner()
+    return False
+
+
+def approved_by_owner(number, sha):
+    """Whether the owner's latest verdict is an approval of this commit. A
+    review that only comments changes nothing."""
+    verdicts = [
+        review for review in pages(f"{repository()}/pulls/{number}/reviews")
+        if login(review["user"]) == owner()
+        and review["state"] in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED")]
+    return bool(verdicts) and (
+        verdicts[-1]["state"], verdicts[-1]["commit_id"]) == ("APPROVED", sha)
+
+
+def may_be_merged(number, sha):
+    """Why the commit may not be merged, or None, and the pull request as it
+    was read. The conditions are in the order of the design's table."""
+    pull = api("GET", f"{repository()}/pulls/{number}", may_be_absent=True)
+    if pull is None:
+        return f"There is no pull request #{number}.", None
+
+    def refuse(reason):
+        return reason, pull
+
+    if pull["state"] != "open":
+        done = "merged" if pull["merged"] else "closed"
+        return refuse(f"The pull request is {done} already.")
+    if pull["draft"]:
+        return refuse("The pull request is a draft. Mark it as ready for "
+                      "review.")
+    base = pull["base"]
+    if (base["ref"] != "master" or base["repo"]["full_name"]
+            != os.environ["GITHUB_REPOSITORY"]):
+        return refuse(f"The pull request is into `{base['ref']}`, not this "
+                      "repository's master. Change its base.")
+    if pull["head"]["sha"] != sha:
+        return refuse(f"`{sha[:12]}` isn't the pull request's newest commit. "
+                      "Review the new one, and start again with it.")
+    started_from = os.environ["GITHUB_SHA"]
+    tip = api("GET", f"{repository()}/git/ref/heads/master")["object"]["sha"]
+    if tip != started_from or api(
+            "GET", f"{repository()}/compare/{started_from}...{sha}")[
+            "behind_by"] != 0:
+        return refuse("The branch is behind master, or master has moved. "
+                      "Rebase onto master, push, and start again.")
+    if not (pull["body"] or "").strip():
+        return refuse("The description is empty. Write one: it becomes the "
+                      "commit message.")
+
+    opened = login(pull["user"]) == owner()
+    if opened and pushed_by_owner(pull, sha):
+        return None, pull
+    if approved_by_owner(number, sha):
+        return None, pull
+    if opened:
+        # GitHub lets nobody approve their own pull request.
+        return refuse(f"{owner()} didn't push `{sha[:12]}`, and can't "
+                      "approve their own pull request. Push a commit of the "
+                      "owner's own on top, and start again with it.")
+    return refuse(f"{owner()} has to approve `{sha[:12]}`, then start again.")
+
+
+def comment(number, text):
+    api("POST", f"{repository()}/issues/{number}/comments", {"body": text})
+
+
+def admit():
+    reason = wrong_start()
+    if reason is None:
+        number, sha, reason = inputs()
+    if reason is None:
+        other = earlier_run()
+        if other is not None:
+            reason = (f"The gate is busy with [another run]({other}). Try "
+                      "again when it is done, after a rebase if master has "
+                      "moved.")
+    if reason is None:
+        reason, pull = may_be_merged(number, sha)
+    if reason is not None:
+        print(f"Not admitted: {reason}")
+        output("admitted", "false")
+        output("reason", reason)
+        return 0
+
+    comment(number, f"Merge gate: started for `{sha[:12]}`. "
+            f"[The run]({run_link()}).")
+    output("title", pull["title"])
+    output("message", pull["body"])
+    output("admitted", "true")
+    print("Admitted.")
+    return 0
+
+
+def not_merged(reason):
+    print(f"Not merged: {reason}")
+    output("merged", "")
+    output("reason", reason)
+
+
+def merged_after_all(number):
+    """The commit on master if the pull request got merged, else None."""
+    for wait in MERGE_LOOKS:
+        time.sleep(wait)
+        try:
+            pull = api("GET", f"{repository()}/pulls/{number}")
+        except (Failed, ValueError) as error:
+            print(f"gate: {error}", file=sys.stderr)
+            continue
+        # Before the merge, merge_commit_sha is GitHub's trial merge.
+        if pull["merged"]:
+            return pull["merge_commit_sha"]
+    return None
+
+
+def wrong_result(merged, sha):
+    """What the new commit on master has that it shouldn't, or None."""
+    commit = api("GET", f"{repository()}/git/commits/{merged}")
+    checked = api("GET", f"{repository()}/git/commits/{sha}")
+    parents = [parent["sha"] for parent in commit["parents"]]
+    if parents != [os.environ["GITHUB_SHA"]]:
+        return (f"its parents are {parents}, not only the commit that was "
+                "master's tip")
+    if commit["tree"]["sha"] != checked["tree"]["sha"]:
+        return "its content isn't the content that was checked"
+    return None
+
+
+def merge():
+    reason = wrong_start()
+    if reason is None:
+        number, sha, reason = inputs()
+    if reason is None:
+        reason, _ = may_be_merged(number, sha)
+    if reason is not None:
+        not_merged(reason)
+        return 0
+
+    # As they were when the gate was started, not as they are now.
+    title, message = os.environ["TITLE"], os.environ["MESSAGE"]
+    token = os.environ["APP_TOKEN"]
+    # With an empty token gh would look for another login.
+    if not (title and message.strip() and token):
+        raise Failed("TITLE, MESSAGE or APP_TOKEN is empty")
+    try:
+        merged = api("PUT", f"{repository()}/pulls/{number}/merge", {
+            "merge_method": "squash",
+            "sha": sha,
+            "commit_title": f"{title} (#{number})",
+            "commit_message": message.replace("\r\n", "\n"),
+        }, token=token)["sha"]
+    except (Failed, ValueError) as error:
+        print(f"gate: {error}", file=sys.stderr)
+        merged = merged_after_all(number)
+        if merged is None:
+            not_merged(f"GitHub didn't merge it: {error}")
+            return 1
+
+    # Before the checks below: whatever they say, it is on master.
+    output("merged", merged)
+    print(f"Merged as {merged}.", flush=True)
+    wrong = wrong_result(merged, sha)
+    if wrong is not None:
+        print(f"::error::MASTER IS NOT AS EXPECTED after the merge: in "
+              f"{merged}, {wrong}. Look at master before anything else is "
+              "merged.")
+        return 1
+    return 0
+
+
+def outcome(pull, sha):
+    """What to say about a first attempt of the owner's on master."""
+    env = os.environ.get
+    merged, merge_result = env("MERGED", ""), env("MERGE_RESULT", "")
+    again = (f"Start the gate again: `gh workflow run gate.yml --ref master "
+             f"-f pr={pull['number']} -f sha={sha}`")
+
+    def unexpected(commit):
+        return (f"merged as {commit}, but the run didn't end well: master may "
+                "not be as expected. Look at the run and at master before "
+                "anything else is merged.")
+
+    if merged:
+        if merge_result == "success":
+            return f"merged as {merged}."
+        return unexpected(merged)
+    if env("ADMIT_RESULT") != "success":
+        return ("not merged. The gate itself failed, or was stopped, before "
+                f"the checks. See the run. {again}")
+    if env("ADMITTED") != "true":
+        return f"refused. {env('REASON', '')}"
+    check_result = env("CHECK_RESULT")
+    if check_result == "failure":
+        return ("not merged: the checks failed. Fix what the run shows, push, "
+                "and start the gate with the new commit.")
+    if check_result != "success":
+        return f"not merged: the checks were stopped or timed out. {again}"
+    if merge_result == "success":
+        return f"refused after the checks. {env('MERGE_REASON', '')}"
+    if merge_result in ("failure", "cancelled") and pull["merged"]:
+        return unexpected(pull["merge_commit_sha"])
+    if merge_result == "failure":
+        why = env("MERGE_REASON") or "The gate itself failed. See the run."
+        return f"not merged, though the checks passed. {why} {again}"
+    return ("not merged: stopped or timed out after the checks passed. "
+            f"{again}")
+
+
+def report():
+    # A re-run hands this job the outputs of the attempt before, so who
+    # started it, from where and which attempt it is are looked at first.
+    if not started_by_owner():
+        print(f"Not started by the owner: {wrong_start()}")
+        return 0
+    number, sha = os.environ["PR"], os.environ["SHA"].lower()
+    pull = None
+    if NUMBER.fullmatch(number):
+        pull = api("GET", f"{repository()}/pulls/{int(number)}",
+                   may_be_absent=True)
+    if pull is None:
+        print(f"No pull request to tell: {os.environ.get('REASON', '')}")
+        return 0
+    if not COMMIT.fullmatch(sha):
+        sha = "<commit>"
+
+    wrong = wrong_start()
+    if wrong is None:
+        said = outcome(pull, sha)
+    else:
+        said = (f"nothing done. {wrong} Start the gate again, from master: "
+                f"`gh workflow run gate.yml --ref master -f pr={int(number)} "
+                f"-f sha={sha}`")
+    text = f"Merge gate: {said}\n\n[The run]({run_link()})."
+    print(text)
+    comment(int(number), text)
+    return 0
+
+
+def main():
+    commands = {"admit": admit, "merge": merge, "report": report}
+    parser = argparse.ArgumentParser(
+        prog="scripts/gate", allow_abbrev=False,
+        description="The merge gate's decisions, for gate.yml.")
+    parser.add_argument("command", choices=commands)
+    args = parser.parse_args()
+    try:
+        return commands[args.command]()
+    except Failed as error:
+        print(f"gate: {error}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
