@@ -15,6 +15,7 @@ xvfb-run -a uv run --locked pytest tests/ui/test_app.py -k <name>   # UI tests: 
 uv run --locked trlc requirements                    # validate the requirements
 uv run --locked python scripts/traceability.py       # requirement-to-test report, in build/lobster/
 roadmap check                                        # validate the roadmap
+scripts/setup-github --check                         # compare the GitHub repository's settings with the script's; needs gh, logged in as the owner
 ```
 
 - `scripts/check` exits 1 if a step failed, and 2 if a tool is missing and nothing was checked, or if the gate's `--gate` couldn't move files. There is no linter.
