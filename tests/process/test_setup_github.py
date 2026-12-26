@@ -346,6 +346,24 @@ CASES = {
             "include": ["refs/heads/master"],
             "exclude": ["refs/heads/master"]}}),
         "ruleset master, conditions", PUT_RULESET),
+    "no branch included": (
+        in_ruleset(conditions={"ref_name": {"include": [], "exclude": []}}),
+        "ruleset master, conditions", PUT_RULESET),
+    "another branch included": (
+        in_ruleset(conditions={"ref_name": {
+            "include": ["refs/heads/main"], "exclude": []}}),
+        "ruleset master, conditions", PUT_RULESET),
+    "no bypass actor": (
+        in_ruleset(bypass_actors=[]),
+        "ruleset master, bypass_actors", PUT_RULESET),
+    "force pushes allowed": (
+        in_ruleset(rules=[rule for rule in RULESET["rules"]
+                          if rule["type"] != "non_fast_forward"]),
+        "ruleset master, rules", PUT_RULESET),
+    "deletion allowed": (
+        in_ruleset(rules=[rule for rule in RULESET["rules"]
+                          if rule["type"] != "deletion"]),
+        "ruleset master, rules", PUT_RULESET),
     "extra bypass actor": (
         in_ruleset(bypass_actors=[OWNER, {**OWNER, "actor_id": 4}]),
         "ruleset master, bypass_actors", PUT_RULESET),
@@ -541,14 +559,16 @@ def test_without_gh_nothing_is_done(github, tmp_path, args):
                     "isn't installed")
 
 
+@pytest.mark.parametrize("args", [[], ["--check"]])
 @pytest.mark.parametrize("change, words", [
     ({"logged_in": False}, "gh auth login"),
     ({"admin": False}, "admin of repos/carby/trlc-gui"),
 ])
-def test_a_login_that_cannot_do_it_stops_the_script(github, change, words):
+def test_a_login_that_cannot_do_it_stops_the_script(
+        github, change, words, args):
     # lobster-trace: TRLC_GUI_Process.Repository_Settings
     github.save({**github_defaults(), **change})
-    nothing_changed(github.run(), words)
+    nothing_changed(github.run(*args), words)
 
 
 @pytest.mark.parametrize("args", [["--chek"], ["--che"], ["now"]])
@@ -571,6 +591,7 @@ def test_help_names_the_option(github):
     ("GET rulesets/7", 404, "status 404"),
     ("GET vulnerability-alerts", "network", "error connecting"),
     ("GET automated-security-fixes", 500, "status 500"),
+    ("GET private-vulnerability-reporting", 404, "status 404"),
     ("GET actions/permissions", "garbage", "JSONDecodeError"),
 ])
 def test_a_read_that_fails_is_not_a_difference(github, request_, fault, words):
@@ -590,6 +611,16 @@ def test_a_write_that_fails_stops_the_script(github):
     assert [method for method, _, _ in done.writes] == ["POST", "PATCH"]
     assert "changed: ruleset master\n" in done.stdout
     assert "changed: has_wiki" not in done.stdout
+
+
+def test_a_first_write_without_an_answer_may_have_changed_something(github):
+    # lobster-trace: TRLC_GUI_Process.Repository_Settings
+    github.save({**github_defaults(), "fail": {"POST rulesets": "network"}})
+    done = github.run()
+    assert done.returncode == 1
+    assert "POST repos/carby/trlc-gui/rulesets failed" in done.stderr
+    assert "may have taken effect" in done.stderr
+    assert "changed:" not in done.stdout
 
 
 @pytest.mark.parametrize("request_", [

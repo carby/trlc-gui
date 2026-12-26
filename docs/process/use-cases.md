@@ -215,12 +215,14 @@ flowchart LR
   to get a change into master (`Protected_Remote_Master`).
 - **Take in a pull request** is the owner's part. GitHub runs no checks
   yet, and its merge button would skip the gate, so nobody uses it:
-  1. Fetch it to a local branch: `git fetch github pull/<n>/head:pr-<n>`,
+  1. Fetch it to a local branch: `git fetch github +pull/<n>/head:pr-<n>`,
      where `github` is the remote for this repository. That leaves the
-     working tree alone, and works for a fork too.
+     working tree alone, and works for a fork too. The `+` lets it replace
+     an earlier fetch if the contributor has rewritten the branch.
   2. Read every commit that was fetched, with
-     `git log -p --reverse master..pr-<n>`, before running anything. The
-     gate runs the contributor's code on the owner's machine, with the
+     `git log -p -m --reverse master..pr-<n>`, before running anything,
+     and again after each fetch. Without `-m`, git shows no changes for a
+     merge commit, which can hold some of its own. The gate runs the contributor's code on the owner's machine, with the
      owner's files and logins. Reading them on GitHub isn't enough: the
      contributor may push again before the fetch.
   3. On master, run `scripts/merge pr-<n>`.

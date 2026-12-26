@@ -962,6 +962,10 @@ The settings, which the script holds as data:
   the table are compared, so one that GitHub adds later isn't a difference,
   and it keeps its value when the script changes the rule.
 - **Any other setting, and any other ruleset, is left alone.**
+- **GitHub may turn on Dependabot's alerts a little after it says so.** Then
+  the script can fail at the next setting or name one that is left, and
+  running it again puts that right. It doesn't notice if GitHub has paused
+  the security updates.
 - **The merge gate doesn't run this check.** It needs the network and the
   owner's login, which `scripts/check` must not depend on
   (`Run_CI_Locally`).

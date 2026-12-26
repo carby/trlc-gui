@@ -209,6 +209,8 @@ The project lives in
 owner changes its master directly. Everyone else is a contributor, who
 proposes changes in pull requests. Steps 5 to 7 say where the two differ.
 
+As a contributor, fork the repository on GitHub first, and clone your fork.
+
 To work on trlc-gui, in a fresh clone:
 
 1. **Install the tools**: uv 0.14.0 or newer, and its Python 3.13, which
@@ -238,6 +240,16 @@ To work on trlc-gui, in a fresh clone:
 
    ```bash
    git switch master
+   ```
+
+   Master has to track the one in carby/trlc-gui. In a clone of that
+   repository it already does. In a clone of a fork, make it do so, or it
+   follows the fork's master, which may be old:
+
+   ```bash
+   git remote add github https://github.com/carby/trlc-gui.git
+   git fetch github
+   git branch -u github/master master
    ```
 
 3. **Turn on the merge gate**, once per clone. Git doesn't copy hooks or
@@ -273,8 +285,8 @@ To work on trlc-gui, in a fresh clone:
 
 5. **Work on a branch.** How it gets into master depends on who you are.
 
-   **As a contributor**, fork the repository on GitHub and clone your fork.
-   Commit on a branch, run every check, and push the branch to your fork:
+   **As a contributor**, update master (step 6), commit on a branch from it,
+   run every check, and push the branch to your fork:
 
    ```bash
    git switch -c <branch>
@@ -322,18 +334,9 @@ To work on trlc-gui, in a fresh clone:
    [the use cases](docs/process/use-cases.md#3-github-repository), and read
    the commits before anything runs them.
 
-6. **Update master from the remote**, which is carby/trlc-gui. Master has
-   to track it. In a clone of carby/trlc-gui it already does; in a clone of
-   a fork, add the repository and make master track it, once:
-
-   ```bash
-   git remote add github https://github.com/carby/trlc-gui.git
-   git fetch github
-   git branch -u github/master master
-   ```
-
-   Only the owner can push master to it, or move it back. To update, on
-   master, with your changes committed or stashed:
+6. **Update master from the remote**, which is carby/trlc-gui. Only
+   the owner can push master to it, or move it back. To update, on master,
+   with your changes committed or stashed:
 
    ```bash
    git pull --ff-only
