@@ -40,9 +40,9 @@ work is done. **Close it in the same branch as the code**, so it moves to
 
 *No open item depends on another or on a milestone, so there is no chart.*
 
-### Now (1)
+### Now (0)
 
-1. [Set up and protect the GitHub repository](items/github-repo-setup.md) — filed 2026-12-26<br>  **Gate:** tests tagged `# lobster-trace: TRLC_GUI_Process.Repository_Settings` pass in CI, scripts/setup-github has been applied to carby/trlc-gui, and scripts/setup-github --check then finds no difference
+*Empty.*
 
 ### Next (0)
 
