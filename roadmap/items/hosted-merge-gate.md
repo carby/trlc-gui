@@ -36,11 +36,20 @@ Decided by the user on 2026-12-26:
 
 To decide in the design:
 - **Whether the gate makes a branch of its own.** It isn't needed while old branches are refused, as long as the gate leaves everything as it was after a failure. It becomes useful with gate-side rebasing, and in a merge queue.
-- **How master advances**: the gate pushes its commit, or has GitHub squash the pull request, which gives another commit with the same content but marks the pull request as merged. And with which login, given `Gate_Isolation`: the token of GitHub Actions is available to every workflow, so probably a GitHub App of the project's own, whose key only master's workflows can use. Try first, in a throwaway repository, which logins a ruleset of a user's repository can except.
+- **How master advances**: GitHub's own squash merge, asked for by a GitHub App of the project's own, as tried below.
 - **How one at a time is kept**, also after a run that was stopped half-way. GitHub's own setting for it makes a second run wait instead of refusing it.
 - **What `scripts/setup-github` changes**: squash merges only, a linear history, the gate's check required, no approval required by GitHub itself.
 - **The order of the change**: the last merge through the local gate brings in the hosted one, and the local one is removed after the hosted one is seen to work. The hooks refuse an update of master to a squashed commit (`Update_From_Remote`), also the one that removes them, so each clone has to turn them off first; `README.md` has to say so.
 - **How actions stay up to date.** They have to be pinned to a commit hash, and Dependabot gives no alerts for those, so perhaps its pull requests for new versions, for GitHub Actions only.
+
+**Tried on 2026-12-26** in a throwaway repository of the owner's, `carby/gate-trial`, with the App `carby-merge-gate` (ID 6410044; contents, pull requests, commit statuses and workflows: write):
+- A ruleset whose only exception is the App, with the rules `update`, `deletion`, `non_fast_forward` and `required_linear_history`, refused the owner's push, force push, change through the API and merge button. Deleting master was refused too, as it is the default branch.
+- The App merged two pull requests with the merge API, method `squash`, giving title, message and expected commit. Each became one commit with one parent, with the author of the pull request as author, GitHub as committer and a valid signature, and GitHub marked the pull request as merged. One of them changed a workflow, which needs the workflows permission.
+- **The merge API accepted a branch that was behind master**, so the gate has to check that itself.
+- The key of the App is a secret of an environment that only master may use. A workflow on another branch didn't get it, and its own token, with contents: write, was refused by the ruleset.
+- Not tried: a second account, two attempts at once, and a run that is stopped.
+
+Before the App is installed on carby/trlc-gui it gets a new key, and the trial's key is revoked.
 
 Not part of it: the other Python versions (`test-every-python-version`, which builds on this) and publishing to PyPI (`packaging-requirements`).
 
