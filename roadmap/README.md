@@ -52,8 +52,8 @@ work is done. **Close it in the same branch as the code**, so it moves to
 
 2. [Implement and test Supports_Python_3_15](items/python-3-15.md) — filed 2026-12-15<br>  **Blocked on:** trlc installing on CPython 3.15: trlc 4.0.0 declares requires-python <3.15 and pins PyVCG[api]==1.0.12, which pins cvc5==1.3.4, which has no cp315 wheels
 3. [Installable with uv's default Python](items/installable-with-default-python.md) — filed 2026-12-15<br>  **Blocked on:** cvc5 wheels for free-threaded CPython: no cvc5 release has one, and trlc pins cvc5 1.3.4 through PyVCG
-4. [Write requirements for packaging, installation, CI deployment and getting started](items/packaging-requirements.md) — filed 2026-12-15<br>  **Blocked on:** the repository being published on GitHub: PyPI is chosen (decisions.md, 2026-12-18), and publishing needs the public repository and a hosted CI to publish from
-6. [Test every supported Python version in a hosted CI](items/test-every-python-version.md) — filed 2026-12-22<br>  **Blocked on:** the repository being published on GitHub (packaging-requirements), which a hosted CI needs<br>  **Depends on:** [Run the checks on any supported Python version](archive/checks-on-any-python.md) (shipped)
+4. [Write requirements for packaging, installation, CI deployment and getting started](items/packaging-requirements.md) — filed 2026-12-15<br>  **Blocked on:** a hosted CI to publish from: PyPI is chosen (decisions.md, 2026-12-18), and the repository is on GitHub since 2026-12-26, but runs no CI yet
+6. [Test every supported Python version in a hosted CI](items/test-every-python-version.md) — filed 2026-12-22<br>  **Blocked on:** how the merge gate runs on GitHub, which isn't designed yet: the repository is there since 2026-12-26, but runs no CI<br>  **Depends on:** [Run the checks on any supported Python version](archive/checks-on-any-python.md) (shipped)
 
 <!-- END INDEX -->
 

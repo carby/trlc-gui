@@ -5,7 +5,7 @@ bucket = "later"
 rank = 4
 filed = 2026-12-15
 updated = 2026-12-25
-blocked_on = "the repository being published on GitHub: PyPI is chosen (decisions.md, 2026-12-18), and publishing needs the public repository and a hosted CI to publish from"
+blocked_on = "a hosted CI to publish from: PyPI is chosen (decisions.md, 2026-12-18), and the repository is on GitHub since 2026-12-26, but runs no CI yet"
 
 [refs]
 files = ["requirements/gui.trlc", "requirements/process.trlc", "docs/gui/package-diagrams.md", "docs/process/use-cases.md", "docs/process/activity-diagrams.md"]

@@ -34,11 +34,10 @@ trlc-gui works with Python 3.11 to 3.14. Free-threaded versions, such as
 ## Install, update and uninstall
 
 trlc-gui isn't on PyPI yet, so you install it from a clone of its
-repository. Ask whoever pointed you to trlc-gui for the repository's URL
-or path, and clone it:
+repository:
 
 ```bash
-git clone <repository> trlc-gui
+git clone https://github.com/carby/trlc-gui.git
 cd trlc-gui
 ```
 
@@ -181,9 +180,12 @@ Under WSL, the display is WSLg, which needs Windows 11, or Windows 10
 21H2 or later, and an up-to-date WSL: in Windows, run `wsl --update`,
 then `wsl --shutdown`, and start the Linux terminal again.
 
-If something else goes wrong, report it to whoever pointed you to
-trlc-gui, with the whole error output and what `trlc-gui --version` and
-`uv --version` print.
+If something else goes wrong, report it in the repository's
+[issues](https://github.com/carby/trlc-gui/issues), with the whole error
+output and what `trlc-gui --version` and `uv --version` print. Don't
+report a security vulnerability there, where everyone can read it: use
+[GitHub's private report
+form](https://github.com/carby/trlc-gui/security/advisories/new).
 
 ## Why Python and Tkinter
 
@@ -201,6 +203,13 @@ Python's standard library, so trlc is the only package trlc-gui depends
 on.
 
 ## For developers
+
+The project lives in
+[carby/trlc-gui](https://github.com/carby/trlc-gui) on GitHub. Only its
+owner changes its master directly. Everyone else is a contributor, who
+proposes changes in pull requests. Steps 5 to 7 say where the two differ.
+
+As a contributor, fork the repository on GitHub first, and clone your fork.
 
 To work on trlc-gui, in a fresh clone:
 
@@ -231,6 +240,16 @@ To work on trlc-gui, in a fresh clone:
 
    ```bash
    git switch master
+   ```
+
+   Master has to track the one in carby/trlc-gui. In a clone of that
+   repository it already does. In a clone of a fork, make it do so, or it
+   follows the fork's master, which may be old:
+
+   ```bash
+   git remote add github https://github.com/carby/trlc-gui.git
+   git fetch github
+   git branch -u github/master master
    ```
 
 3. **Turn on the merge gate**, once per clone. Git doesn't copy hooks or
@@ -264,11 +283,31 @@ To work on trlc-gui, in a fresh clone:
    scripts/check --python /usr/bin/python3
    ```
 
-5. **Work on a branch, and merge it** from a checkout of master that has
-   no uncommitted changes:
+5. **Work on a branch.** How it gets into master depends on who you are.
+
+   **As a contributor**, update master (step 6), commit on a branch from it,
+   run every check, and push the branch to your fork:
+
+   ```bash
+   git switch -c <branch>
+   git commit
+   scripts/check
+   git push -u origin <branch>
+   ```
+
+   Then open a pull request against master of carby/trlc-gui. The merge
+   gate checks every commit, so each one has to pass on its own, not only
+   the last. Don't merge the branch into your own master, which follows the
+   repository's. The pull request needs an approving review of its latest
+   commits, by someone other than whoever pushed them last, and the owner
+   takes it in.
+
+   **As the owner**, merge the branch from a checkout of master that has no
+   uncommitted changes, then push the result:
 
    ```bash
    scripts/merge <branch>
+   git push
    ```
 
    It rebases a branch that is behind master, then merges it with the
@@ -290,8 +329,14 @@ To work on trlc-gui, in a fresh clone:
    CI_FULL=1 git commit
    ```
 
-6. **Update master from the remote**, on master, with your changes
-   committed or stashed:
+   To take in a pull request, don't use GitHub's merge button, which skips
+   the merge gate: follow
+   [the use cases](docs/process/use-cases.md#3-github-repository), and read
+   the commits before anything runs them.
+
+6. **Update master from the remote**, which is carby/trlc-gui. Only
+   the owner can push master to it, or move it back. To update, on master,
+   with your changes committed or stashed:
 
    ```bash
    git pull --ff-only
@@ -332,9 +377,10 @@ To work on trlc-gui, in a fresh clone:
    `git branch <name> <merge commit>^2` for its merge in that list.
 
    **`Refused: the remote's master has commits that were made directly on
-   it`.** Merge the remote's master through the gate, then push. This runs
-   the checks on every commit your clone lacks, not only the direct one.
-   The reset drops changes you had staged:
+   it`.** Only the owner can fix this: as a contributor, report it in an
+   issue. The owner merges the remote's master through the gate, then
+   pushes. This runs the checks on every commit the clone lacks, not only
+   the direct one. The reset drops changes you had staged:
 
    ```bash
    git reset --merge
@@ -342,9 +388,9 @@ To work on trlc-gui, in a fresh clone:
    git push
    ```
 
-   If the checks fail, don't push. Run `git merge --abort`, agree with the
-   others to move the remote's master back, and bring the change in again
-   on a branch.
+   If the checks fail, don't push. Run `git merge --abort`, move the
+   remote's master back, which only the owner can, and bring the change in
+   again on a branch.
 
    **The refusal says master `must track the remote's master`**, or git
    says `There is no tracking information`. Make master track it, then
@@ -375,6 +421,22 @@ To work on trlc-gui, in a fresh clone:
    ```bash
    git -c core.hooksPath=/dev/null pull --ff-only
    ```
+
+7. **Set up the GitHub repository**, as the owner. This needs `python3`
+   3.11 or newer, and [GitHub's CLI](https://cli.github.com/), `gh`, logged
+   in as the owner (`gh auth login`):
+
+   ```bash
+   scripts/setup-github
+   scripts/setup-github --check
+   ```
+
+   The first gives carby/trlc-gui the settings listed in
+   [diagram 6](docs/process/activity-diagrams.md#6-apply-the-github-settings),
+   changing only those that differ. The second changes nothing: it names
+   each setting that differs, and fails if any does, so it also shows what
+   was changed on the web page. Run the first again when the settings in
+   the script change.
 
 To build the wheel and the source distribution into `dist/`, run
 `uv build`. Installing doesn't need it.

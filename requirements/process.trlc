@@ -77,6 +77,23 @@ section "Development process" {
     verified_without_test = "Inspection and demonstration: the git hooks and scripts/merge are reviewed; in a throwaway clone, a master behind the remote's is seen to move to exactly its tip with no CI run and no merge commit, a merge into a master that is behind is seen to be refused, and a fast-forward to a local branch, to another remote branch, and to a remote's master that a direct commit was pushed to is seen to be refused; that direct commit is seen to come in through a merge that the gate checked, and an update of a master that has diverged from the remote's is seen to stop with nothing changed."
   }
 
+  TRLC_GUI.Requirement Protected_Remote_Master {
+    description = "For everyone except the repository's owner, the project's GitHub repository shall accept a change to its master branch only through a pull request that has an approving review of its latest commits, by someone other than whoever pushed them last, and is merged with a merge commit, and shall refuse a force push to master and the deletion of master."
+    kind        = TRLC_GUI.Kind.Constraint
+    priority    = TRLC_GUI.Priority.Must
+    rationale   = "The merge gate lives in each clone, so it can't stop a push to the remote's master from a clone without it. A merge commit for each change is what Update_From_Remote recognises a gated change by, so squashed and rebased merges are ruled out. Without the review, anyone with write access could open a pull request and merge it at once, unread. The owner is excepted because GitHub runs no checks yet: a merge made there would skip Merge_Gate, so until a hosted gate exists the owner merges with scripts/merge and pushes the result. The exception for force pushes and deletion is to be reconsidered when the project gets more contributors."
+    derived_from = [Merge_Gate, Update_From_Remote]
+    verified_without_test = "Inspection: after scripts/setup-github has been run, scripts/setup-github --check finds no difference, and the rules that GitHub reports as active for master are reviewed. Only a second account with write access could be seen to be refused."
+  }
+
+  TRLC_GUI.Requirement Repository_Settings {
+    description = "A single command, scripts/setup-github, shall give the project's GitHub repository the settings listed in docs/process/activity-diagrams.md, diagram 6, changing only those that differ. With the option --check it shall change nothing, name each of those settings that differs, and fail if any does."
+    kind        = TRLC_GUI.Kind.Constraint
+    priority    = TRLC_GUI.Priority.Should
+    rationale   = "Settings made by hand on a web page can't be reviewed or repeated, and nobody notices when one changes. A command in the repository solves all three."
+    derived_from = [Protected_Remote_Master]
+  }
+
   TRLC_GUI.Requirement Requirements_Traceability {
     description = "The CI run shall produce a traceability report that links every requirement to the tests that verify it, and shall fail if a requirement has no test and no recorded justification for being verified another way."
     kind        = TRLC_GUI.Kind.Constraint
@@ -108,11 +125,11 @@ section "Getting started" {
   }
 
   TRLC_GUI.Requirement Developer_Guide {
-    description = "README.md shall tell a developer how to start working on trlc-gui from a fresh clone: the tools to install, that the clone needs a local master branch, the command that turns on the merge gate in the clone, the command that runs every check (scripts/check), the command that merges a branch into master (scripts/merge), the command that updates master from the remote (git pull --ff-only) and what to do when it is refused, and where the requirements, the test plan and the roadmap are."
+    description = "README.md shall tell a developer how to start working on trlc-gui from a fresh clone: the tools to install, that the clone needs a local master branch, the command that turns on the merge gate in the clone, the command that runs every check (scripts/check), the command that merges a branch into master (scripts/merge), the command that updates master from the remote (git pull --ff-only) and what to do when it is refused, how someone other than the repository's owner proposes a change, the command that applies and checks the settings of the GitHub repository (scripts/setup-github), and where the requirements, the test plan and the roadmap are."
     kind        = TRLC_GUI.Kind.Constraint
     priority    = TRLC_GUI.Priority.Should
     rationale   = "The merge gate only works in a clone where scripts/setup-hooks has been run, and scripts/check stops before any step when uv, Xvfb or the pinned roadmap CLI is missing; the roadmap CLI comes from npm, so Node.js is needed as well as git. The checks run on a Python that uv provides, which must be downloaded first, by a uv new enough that it smooths text. Without a local master branch, which a clone whose default branch is another one lacks, the git hooks treat the clone as having nothing to protect and do nothing. These are easy to miss without being told, and a developer who misses them commits to master unchecked or can't run the checks at all."
-    derived_from = [Run_CI_Locally, Merge_Gate, Rebase_Before_Merge, Update_From_Remote]
+    derived_from = [Run_CI_Locally, Merge_Gate, Rebase_Before_Merge, Update_From_Remote, Protected_Remote_Master, Repository_Settings]
     verified_without_test = "Inspection and demonstration: README.md is reviewed against this list, and on a fresh clone, following it is seen to turn on the merge gate and give a passing scripts/check."
   }
 }
@@ -123,7 +140,7 @@ section "Packaging and installation" {
     description = "From a clone of the repository, on a machine with uv, git and network access to the package index and to uv's Python builds: a single uv command shall build trlc-gui into a wheel and a source distribution; a single uv tool install command, naming the clone and the version of a Python that uv provides, shall install the trlc-gui command on that Python, as Python_With_Tk requires; the same command, naming another Python interpreter that Python_With_Tk allows instead, shall install it on that one; a single uv command shall update the installed command to the clone's current code, on the same Python; and a single uv command shall uninstall it. The install shall take the dependencies from the package index, within the version ranges in pyproject.toml."
     kind        = TRLC_GUI.Kind.Constraint
     priority    = TRLC_GUI.Priority.Must
-    rationale   = "trlc-gui will be published on PyPI, but not until the repository is on GitHub (roadmap decision of 2026-12-18), so until then a clone is the only way to get it, for users as well as developers. uv tool install ignores the project's own uv settings, so the install command itself must say which Python: left to choose, uv can take the distribution's, which may lack Tkinter or be too old or too new, or a free-threaded one, which trlc's cvc5 dependency has no wheels for. The version named is 3.13, not the newest: asked for 3.14, uv takes a free-threaded 3.14 if it is the one the machine has (seen on 2026-12-24). The dependencies come from the index, not from uv.lock, as they will for an install from PyPI, so the local install tries out the published one; uv.lock holds only the project's own environment. Building the same wheel that PyPI will later get keeps the two the same. Offline and air-gapped installs are not covered."
+    rationale   = "trlc-gui will be published on PyPI (roadmap decision of 2026-12-18), but not until a hosted CI can publish it, so until then a clone is the only way to get it, for users as well as developers. uv tool install ignores the project's own uv settings, so the install command itself must say which Python: left to choose, uv can take the distribution's, which may lack Tkinter or be too old or too new, or a free-threaded one, which trlc's cvc5 dependency has no wheels for. The version named is 3.13, not the newest: asked for 3.14, uv takes a free-threaded 3.14 if it is the one the machine has (seen on 2026-12-24). The dependencies come from the index, not from uv.lock, as they will for an install from PyPI, so the local install tries out the published one; uv.lock holds only the project's own environment. Building the same wheel that PyPI will later get keeps the two the same. Offline and air-gapped installs are not covered."
     derived_from = [TRLC_GUI.Command_Line_Launch, TRLC_GUI.Python_With_Tk]
   }
 

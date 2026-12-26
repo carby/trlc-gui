@@ -1,0 +1,355 @@
+#!/usr/bin/env python3
+"""Give the project's GitHub repository its settings (Repository_Settings).
+
+    scripts/setup-github            change the settings that differ
+    scripts/setup-github --check    change nothing, only name them
+
+Settings made by hand on a web page can't be reviewed or repeated, and nobody
+notices when one changes. The settings, and why each has its value, are listed
+in docs/process/activity-diagrams.md, diagram 6. Needs gh, logged in as an
+admin of the repository.
+
+Exits 0 if every setting matches. Exits 1 if one differs (with --check, or
+still after changing), or if something failed once a change had been tried.
+Exits 2 if something failed before that, so nothing was changed.
+"""
+
+import argparse
+import json
+import subprocess
+import sys
+import traceback
+from typing import Any, Callable, NamedTuple
+
+# Named here: left to work it out from the clone's remotes, gh could choose a
+# fork.
+REPOSITORY = "repos/carby/trlc-gui"
+RULESET_NAME = "master"
+MERGE_METHODS = ("allow_merge_commit", "allow_squash_merge",
+                 "allow_rebase_merge")
+
+PULL_REQUEST = {
+    "required_approving_review_count": 1,
+    "dismiss_stale_reviews_on_push": True,
+    "require_last_push_approval": True,
+    "require_code_owner_review": False,
+    "required_review_thread_resolution": False,
+    "allowed_merge_methods": ["merge"],
+}
+RULESET = {
+    "name": RULESET_NAME,
+    "target": "branch",
+    "enforcement": "active",
+    "conditions": {"ref_name": {"include": ["refs/heads/master"],
+                                "exclude": []}},
+    # Role 5 is the admin role, which only the owner has.
+    "bypass_actors": [{"actor_id": 5, "actor_type": "RepositoryRole",
+                       "bypass_mode": "always"}],
+    "rules": [{"type": "deletion"},
+              {"type": "non_fast_forward"},
+              {"type": "pull_request", "parameters": PULL_REQUEST}],
+}
+
+# Set by the first request that isn't a GET, whether or not it succeeds.
+write_tried = False
+
+
+class Failed(Exception):
+    pass
+
+
+def api(method, path, body=None, may_be_absent=False):
+    """One request through gh. The response's JSON, {} if it has none, or
+    None for a 404 that may_be_absent allows."""
+    global write_tried
+    request = f"{method} {path}"
+    command = ["gh", "api", "--hostname", "github.com", "-i",
+               "-X", method, path]
+    if body is not None:
+        command += ["--input", "-"]
+    if method != "GET":
+        write_tried = True
+    try:
+        done = subprocess.run(
+            command, input="" if body is None else json.dumps(body),
+            capture_output=True, encoding="utf-8", timeout=60)
+    except FileNotFoundError:
+        raise Failed("gh, the GitHub CLI, isn't installed") from None
+    except subprocess.TimeoutExpired:
+        raise Failed(f"{request}: gh didn't answer within a minute") from None
+    # -i puts the status line and the headers before the body.
+    head, _, text = done.stdout.partition("\n\n")
+    words = head.split()
+    if len(words) < 2 or not words[0].startswith("HTTP/"):
+        raise Failed(f"{request} failed: {done.stderr.strip()}")
+    status = int(words[1])
+    if status == 404 and may_be_absent:
+        return None
+    if not 200 <= status < 300:
+        raise Failed(f"{request} failed with status {status}: "
+                     f"{done.stderr.strip()}")
+    return json.loads(text) if text.strip() else {}
+
+
+class Setting(NamedTuple):
+    name: str
+    value: Callable[[Any], Any]  # from what its group read
+    wanted: Any
+
+
+class Group(NamedTuple):
+    """Settings that are read together and changed by one request."""
+    settings: tuple
+    read: Callable[[], Any]  # None only for a ruleset that isn't there
+    write: Callable[[Any, list], None]  # what was read, names that differ
+    # Read again just before changing: an earlier change may affect it.
+    read_again: bool = False
+
+
+def read_ruleset():
+    listed = api("GET", f"{REPOSITORY}/rulesets?includes_parents=false")
+    for ruleset in listed:
+        if ruleset["name"] == RULESET_NAME:
+            return api("GET", f"{REPOSITORY}/rulesets/{ruleset['id']}")
+    return None
+
+
+def pull_request_parameters(ruleset):
+    for rule in ruleset["rules"]:
+        if rule["type"] == "pull_request":
+            return rule["parameters"]
+    return {}
+
+
+def write_ruleset(ruleset, differing):
+    if ruleset is None:
+        api("POST", f"{REPOSITORY}/rulesets", RULESET)
+        return
+    # Parameters that GitHub has and the script doesn't keep their values.
+    parameters = {**pull_request_parameters(ruleset), **PULL_REQUEST}
+    rules = [{**rule, "parameters": parameters}
+             if rule["type"] == "pull_request" else rule
+             for rule in RULESET["rules"]]
+    api("PUT", f"{REPOSITORY}/rulesets/{ruleset['id']}",
+        {**RULESET, "rules": rules})
+
+
+def ruleset_group():
+    def setting(what, value, wanted):
+        return Setting(f"ruleset {RULESET_NAME}, {what}", value, wanted)
+
+    def rule_types(rules):
+        return sorted(rule["type"] for rule in rules)
+
+    settings = [
+        setting(key, lambda ruleset, key=key: ruleset.get(key), RULESET[key])
+        for key in ("target", "enforcement", "conditions", "bypass_actors")]
+    settings.append(setting(
+        "rules", lambda ruleset: rule_types(ruleset["rules"]),
+        rule_types(RULESET["rules"])))
+    settings += [
+        setting(key, lambda ruleset, key=key:
+                pull_request_parameters(ruleset).get(key), wanted)
+        for key, wanted in PULL_REQUEST.items()]
+    return Group(tuple(settings), read_ruleset, write_ruleset)
+
+
+def repository_group():
+    """The settings in the repository itself, changed by one PATCH."""
+    def plain(name, wanted):
+        return Setting(name, lambda read: read.get(name), wanted)
+
+    def security(name):
+        return Setting(
+            name, lambda read: read.get("security_and_analysis", {})
+            .get(name, {}).get("status"), "enabled")
+
+    fields = (
+        plain("default_branch", "master"),
+        plain("allow_merge_commit", True),
+        plain("allow_squash_merge", False),
+        plain("allow_rebase_merge", False),
+        plain("allow_update_branch", False),
+        plain("allow_auto_merge", False),
+        plain("delete_branch_on_merge", True),
+        plain("has_issues", True),
+        plain("has_wiki", False),
+        plain("has_projects", False),
+    )
+    scanning = (security("secret_scanning"),
+                security("secret_scanning_push_protection"))
+
+    def write(read, differing):
+        body = {setting.name: setting.wanted for setting in fields
+                if setting.name in differing}
+        # GitHub refuses some combinations unless it gets all three.
+        if any(name in body for name in MERGE_METHODS):
+            body.update({setting.name: setting.wanted for setting in fields
+                         if setting.name in MERGE_METHODS})
+        analysis = {setting.name: {"status": setting.wanted}
+                    for setting in scanning if setting.name in differing}
+        if analysis:
+            body["security_and_analysis"] = analysis
+        api("PATCH", REPOSITORY, body)
+
+    return Group(fields + scanning, lambda: api("GET", REPOSITORY), write)
+
+
+def switch_group(name, path, read, read_again=False):
+    """A feature that a PUT without a body turns on."""
+    return Group(
+        (Setting(name, lambda on: on, True),), read,
+        lambda on, differing: api("PUT", f"{REPOSITORY}/{path}"),
+        read_again)
+
+
+def alerts_on():
+    return api("GET", f"{REPOSITORY}/vulnerability-alerts",
+               may_be_absent=True) is not None
+
+
+def security_updates_on():
+    answer = api("GET", f"{REPOSITORY}/automated-security-fixes",
+                 may_be_absent=True)
+    return answer is not None and answer["enabled"]
+
+
+def private_reports_on():
+    return api("GET", f"{REPOSITORY}/private-vulnerability-reporting")[
+        "enabled"]
+
+
+def object_group(path, settings, body):
+    """Settings with an address of their own, read by GET, changed by PUT."""
+    return Group(
+        settings, lambda: api("GET", f"{REPOSITORY}/{path}"),
+        lambda read, differing: api("PUT", f"{REPOSITORY}/{path}", body(read)))
+
+
+def field(name, key, wanted):
+    return Setting(name, lambda read: read.get(key), wanted)
+
+
+def pinning_body(read):
+    # GitHub requires "enabled", so what was read goes back as it was.
+    body = {"enabled": read["enabled"], "sha_pinning_required": True}
+    if "allowed_actions" in read:
+        body["allowed_actions"] = read["allowed_actions"]
+    return body
+
+
+# In the order they are changed: the ruleset first, and Dependabot's alerts
+# before its pull requests, which need them.
+GROUPS = (
+    ruleset_group(),
+    repository_group(),
+    switch_group("Dependabot alerts", "vulnerability-alerts", alerts_on),
+    switch_group("Dependabot security updates", "automated-security-fixes",
+                 security_updates_on, read_again=True),
+    switch_group("private vulnerability reporting",
+                 "private-vulnerability-reporting", private_reports_on),
+    object_group(
+        "actions/permissions/workflow",
+        (field("workflow token permissions", "default_workflow_permissions",
+               "read"),
+         field("workflows can approve pull requests",
+               "can_approve_pull_request_reviews", False)),
+        lambda read: {"default_workflow_permissions": "read",
+                      "can_approve_pull_request_reviews": False}),
+    object_group(
+        "actions/permissions",
+        (field("actions pinned to a commit hash", "sha_pinning_required",
+               True),),
+        pinning_body),
+    object_group(
+        "actions/permissions/fork-pr-contributor-approval",
+        (field("approval of workflows from forks", "approval_policy",
+               "all_external_contributors"),),
+        lambda read: {"approval_policy": "all_external_contributors"}),
+)
+
+
+def shown(value):
+    return value if isinstance(value, str) else json.dumps(value)
+
+
+def differences(group, read):
+    """The group's settings that differ, each name with a line about it."""
+    if read is None:
+        name = f"ruleset {RULESET_NAME}"
+        return {name: f"{name}: is missing, should be present"}
+    return {
+        setting.name: f"{setting.name}: is {shown(setting.value(read))}, "
+        f"should be {shown(setting.wanted)}"
+        for setting in group.settings
+        if setting.value(read) != setting.wanted}
+
+
+def compare():
+    """Each group with what was read and what differs."""
+    states = []
+    for group in GROUPS:
+        read = group.read()
+        states.append((group, read, differences(group, read)))
+    return states
+
+
+def setup(check_only):
+    permissions = api("GET", REPOSITORY).get("permissions", {})
+    if not permissions.get("admin"):
+        raise Failed(f"gh isn't logged in as an admin of {REPOSITORY}")
+    states = compare()
+    found = [line for _, _, differing in states for line in differing.values()]
+    if not found:
+        print("All settings match.")
+        return 0
+    print(*found, sep="\n", flush=True)
+    if check_only:
+        return 1
+
+    for group, read, differing in states:
+        if group.read_again:
+            read = group.read()
+            differing = differences(group, read)
+        if differing:
+            group.write(read, list(differing))
+            for name in differing:
+                print(f"changed: {name}", flush=True)
+
+    left = [line for _, _, differing in compare()
+            for line in differing.values()]
+    for line in left:
+        print(f"still differs: {line}")
+    if left:
+        return 1
+    print("All settings match.")
+    return 0
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        prog="scripts/setup-github", allow_abbrev=False,
+        description="Give the project's GitHub repository its settings, "
+        "changing only those that differ.")
+    parser.add_argument(
+        "--check", action="store_true",
+        help="change nothing, name each setting that differs")
+    args = parser.parse_args()
+    # Python's own exit status for an exception is 1, which here would say
+    # that a setting differs, or that something may have been changed.
+    try:
+        return setup(args.check)
+    except (Exception, KeyboardInterrupt) as error:
+        if isinstance(error, Failed):
+            print(f"setup-github: {error}", file=sys.stderr)
+        else:
+            traceback.print_exc()
+        if not write_tried:
+            return 2
+        print("setup-github: the change may have taken effect. Run the "
+              "script again.", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

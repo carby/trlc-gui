@@ -5,7 +5,7 @@ bucket = "later"
 rank = 6
 filed = 2026-12-22
 gate = "a requirement says that every supported Python version is tested; the hosted CI runs scripts/check on CPython 3.11, 3.12, 3.13 and 3.14 for every change, each result names the version it really ran on, and a failure on any of them stops the merge"
-blocked_on = "the repository being published on GitHub (packaging-requirements), which a hosted CI needs"
+blocked_on = "how the merge gate runs on GitHub, which isn't designed yet: the repository is there since 2026-12-26, but runs no CI"
 depends_on = ["checks-on-any-python"]
 
 [refs]
