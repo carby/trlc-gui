@@ -949,7 +949,7 @@ The settings, which the script holds as data:
 | Auto-merge | off | GitHub runs no checks that it could wait for |
 | Issues | on | The way in for users |
 | Wiki, projects | off | The documents and the roadmap are in the repository |
-| Dependabot | alerts on, pull requests for security updates off | A dependency update is work like any other, through the gate |
+| Dependabot | alerts on, and pull requests for security updates on | It opens one only when a dependency has a known vulnerability and a fix, and the pull request goes through review and the gate like any other. Pull requests for every new version wait for the hosted CI, since each has to be checked by hand until then |
 | Private vulnerability reports | on | A public issue would tell everyone first |
 | Secret scanning, with push protection | on | GitHub's default for a public repository, held on |
 | Workflows' token | read only, and can't approve pull requests | A workflow asks for what more it needs |
