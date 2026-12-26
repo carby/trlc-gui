@@ -117,6 +117,10 @@ def answer(state, method, path, body):
             state["private"] = True
             done()
         done(200, {"enabled": state["private"]})
+    if what.startswith("actions/secrets/"):
+        name = what.removeprefix("actions/secrets/")
+        done(200 if name in state["repository_secrets"] else 404,
+             {"name": name})
     if what.startswith("environments/gate"):
         answer_environment(state, method, what, body)
 
@@ -246,6 +250,7 @@ WANTED = {
     "environment": {"name": "gate", "deployment_branch_policy": MASTER_ONLY},
     "policies": [MASTER_POLICY],
     "secrets": ["GATE_APP_KEY"],
+    "repository_secrets": [],
 }
 
 
@@ -671,6 +676,19 @@ def test_a_missing_key_is_named_and_cannot_be_set(github, secrets):
     done = github.run()
     assert (done.returncode, done.writes) == (1, [])
     assert done.stdout == f"{SECRET_LINE}still differs: {SECRET_LINE}"
+
+
+def test_a_key_that_every_branch_can_read_is_named(github):
+    # lobster-trace: TRLC_GUI_Process.Repository_Settings
+    # lobster-trace: TRLC_GUI_Process.Gate_Isolation
+    github.save({**github.state, "repository_secrets": ["GATE_APP_KEY"]})
+    for args in [], ["--check"]:
+        done = github.run(*args)
+        assert (done.returncode, done.writes) == (1, [])
+        assert ("secret GATE_APP_KEY outside the environment: is true, "
+                "should be false. ") in done.stdout
+        assert "gh secret delete GATE_APP_KEY --repo carby/trlc-gui" in (
+            done.stdout)
 
 
 def test_the_order_of_the_exceptions_is_no_difference(github):

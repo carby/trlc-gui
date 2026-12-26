@@ -272,6 +272,20 @@ def secret_group():
         f"--env {ENVIRONMENT} < key.pem")
 
 
+def exposed_secret_group():
+    """The same secret set without --env is one that a workflow on any branch
+    can read."""
+    repository = REPOSITORY.removeprefix("repos/")
+    name = f"secret {SECRET} outside the environment"
+    return Group(
+        name, (Setting(name, lambda there: there, False),),
+        lambda: api("GET", f"{REPOSITORY}/actions/secrets/{SECRET}",
+                    may_be_absent=True) is not None,
+        write=None,
+        by_hand="Workflows on every branch can read it there. Run: gh secret "
+        f"delete {SECRET} --repo {repository}, and give the App a new key")
+
+
 # In the order they are changed. The repository's merge methods come before
 # the ruleset, since GitHub's documentation wants squash or rebase merging
 # allowed before linear history is required. Dependabot's alerts come before
@@ -305,6 +319,7 @@ GROUPS = (
         lambda read: {"approval_policy": "all_external_contributors"}),
     environment_group(),
     secret_group(),
+    exposed_secret_group(),
 )
 
 
@@ -314,14 +329,13 @@ def shown(value):
 
 def differences(group, read):
     """The group's settings that differ, each name with a line about it."""
+    advice = f". {group.by_hand}" if group.by_hand else ""
     if read is None:
-        line = f"{group.what}: is missing, should be present"
-        if group.by_hand:
-            line += f". {group.by_hand}"
-        return {group.what: line}
+        return {group.what:
+                f"{group.what}: is missing, should be present{advice}"}
     return {
         setting.name: f"{setting.name}: is {shown(setting.value(read))}, "
-        f"should be {shown(setting.wanted)}"
+        f"should be {shown(setting.wanted)}{advice}"
         for setting in group.settings
         if setting.value(read) != setting.wanted}
 

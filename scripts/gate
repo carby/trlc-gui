@@ -31,6 +31,10 @@ from github_api import Failed, api, pages
 # merged all the same, and not shown it yet. Ten in all.
 MERGE_LOOKS = (0, 1, 2, 3, 4)
 
+# Linux takes at most 128 KiB in one environment variable, which is how the
+# title and the description reach the job that merges.
+TEXT_LIMIT = 120_000
+
 NUMBER = re.compile(r"[0-9]+")
 COMMIT = re.compile(r"[0-9a-f]{40}")
 
@@ -97,6 +101,8 @@ def earlier_run():
                      "workflow_runs"):
         if (run["run_number"] < mine
                 and run["status"] != "completed"
+                # A re-run of an old one can't merge, so it blocks nothing.
+                and run["run_attempt"] == 1
                 and run["event"] == "workflow_dispatch"
                 and run["head_branch"] == "master"
                 and login(run["actor"]) == owner()):
@@ -165,6 +171,10 @@ def may_be_merged(number, sha):
     if not (pull["body"] or "").strip():
         return refuse("The description is empty. Write one: it becomes the "
                       "commit message.")
+    if any(len(pull[text].encode()) > TEXT_LIMIT
+           for text in ("title", "body")):
+        return refuse("The title or the description is too long for a commit "
+                      "message. Shorten it.")
 
     opened = login(pull["user"]) == owner()
     if opened and pushed_by_owner(pull, sha):
@@ -231,10 +241,23 @@ def merged_after_all(number):
     return None
 
 
+def read_commit(sha):
+    """A commit, asked for again for a while if GitHub doesn't give it: a
+    single failure right after the merge must not raise a false alarm."""
+    for wait in MERGE_LOOKS:
+        if wait:
+            time.sleep(wait)
+        try:
+            return api("GET", f"{repository()}/git/commits/{sha}")
+        except (Failed, ValueError) as error:
+            print(f"gate: {error}", file=sys.stderr)
+    raise Failed(f"the commit {sha} couldn't be read")
+
+
 def wrong_result(merged, sha):
     """What the new commit on master has that it shouldn't, or None."""
-    commit = api("GET", f"{repository()}/git/commits/{merged}")
-    checked = api("GET", f"{repository()}/git/commits/{sha}")
+    commit = read_commit(merged)
+    checked = read_commit(sha)
     parents = [parent["sha"] for parent in commit["parents"]]
     if parents != [os.environ["GITHUB_SHA"]]:
         return (f"its parents are {parents}, not only the commit that was "
@@ -277,7 +300,12 @@ def merge():
     # Before the checks below: whatever they say, it is on master.
     output("merged", merged)
     print(f"Merged as {merged}.", flush=True)
-    wrong = wrong_result(merged, sha)
+    try:
+        wrong = wrong_result(merged, sha)
+    except Failed as error:
+        print(f"::error::Merged as {merged}, but whether that is what was "
+              f"checked couldn't be verified: {error}.")
+        return 1
     if wrong is not None:
         print(f"::error::MASTER IS NOT AS EXPECTED after the merge: in "
               f"{merged}, {wrong}. Look at master before anything else is "
@@ -344,6 +372,9 @@ def report():
     wrong = wrong_start()
     if wrong is None:
         said = outcome(pull, sha)
+    elif pull["merged"]:
+        said = (f"nothing done. {wrong} The pull request is merged already, "
+                f"as {pull['merge_commit_sha']}.")
     else:
         said = (f"nothing done. {wrong} Start the gate again, from master: "
                 f"`gh workflow run gate.yml --ref master -f pr={int(number)} "

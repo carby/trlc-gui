@@ -961,6 +961,7 @@ The settings, which the script holds as data:
 | Workflows on pull requests from forks | wait for approval, for everyone outside the project | They run code that nobody has read |
 | Environment `gate` | only the branch `master` may use it: one policy of its own, and none for a tag | A workflow on another branch, or on a tag named `master`, doesn't get what is in it (`Gate_Isolation`) |
 | Secret `GATE_APP_KEY` in that environment | present, put there by the owner | The App's private key. The script can't set it: GitHub never gives a secret's value, and the key isn't in the repository |
+| Secret `GATE_APP_KEY` in the repository itself | absent | Workflows on every branch could read it there, so a key that has been there has to be replaced. The script only reports it |
 
 - **The ruleset is found by its name**, and made if there is none. Its
   state, branches, exceptions and list of rules have to match exactly, so an

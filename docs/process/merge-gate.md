@@ -187,6 +187,10 @@ flowchart LR
   requests for new versions of actions only, once a month.
 - **Master is always `refs/heads/master`** in full, since a tag can have the
   name master too.
+- **Write access is a matter of trust.** Someone who has it can't change
+  master, but a workflow on their own branch can comment under the same name
+  as the gate, and stop the gate's runs. What is on master is the proof, not
+  the comment.
 - **What this doesn't stop**: tests weakened by the pull request, or code in
   it that fakes a pass, which is for the review to find; a title or
   description edited in the seconds between `scripts/merge` showing it and

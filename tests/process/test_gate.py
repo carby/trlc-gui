@@ -102,6 +102,9 @@ what, _, query = path[len(REPO) + 1:].partition("?")
 query = dict(pair.split("=", 1) for pair in query.split("&") if pair)
 
 fault = state["fail"].get(f"{method} {what}")
+if isinstance(fault, list):  # one for each request, then none
+    faults, fault = fault, fault and fault.pop(0)
+    save()
 if fault == "network":
     no_answer()
 if fault == "garbage":
@@ -203,7 +206,7 @@ def review(state="APPROVED", commit=HEAD, by=OWNER):
 def gate_run(number, status="in_progress", **changes):
     return {"run_number": number, "status": status,
             "event": "workflow_dispatch", "head_branch": "master",
-            "actor": {"login": OWNER},
+            "run_attempt": 1, "actor": {"login": OWNER},
             "html_url": f"https://github.com/carby/trlc-gui/runs/{number}",
             **changes}
 
@@ -441,6 +444,10 @@ PULLS = [
     decision("diverged from master", BEHIND, top(behind_by=2, ahead_by=3)),
     decision("no description", EMPTY, in_pull(body=None)),
     decision("a blank description", EMPTY, in_pull(body=" \r\n\t ")),
+    # More than fits in the environment of the job that merges, in bytes.
+    decision("a description too long", "too long",
+             in_pull(body="\u8981" * 50_000)),
+    decision("a long description", None, in_pull(body="a" * 65_536)),
     # The first condition that fails is the one named.
     decision("a draft behind master", "is a draft",
              both(in_pull(draft=True), top(behind_by=1))),
@@ -558,6 +565,8 @@ RUNS = [
                number="11"),
     other_runs("an earlier one stopped", False,
                gate_run(10, "completed", conclusion="cancelled")),
+    other_runs("an old one re-run", False, gate_run(
+        10, run_attempt=2, triggering_actor={"login": "guest"})),
     other_runs("on a branch", False, gate_run(10, head_branch="topic")),
     other_runs("by someone else", False,
                gate_run(10, actor={"login": "guest"})),
@@ -712,6 +721,17 @@ scenario("no answer and no reads", "merge", both(
     top(merge="lost"), top(fail={"GET git/commits/" + MERGED: 500})))
 
 
+scenario("commit shown late", "merge", top(
+    fail={"GET git/commits/" + MERGED: [404, "network"]}))
+
+
+def test_a_commit_that_github_shows_late_is_no_alarm(runs):
+    # lobster-trace: TRLC_GUI_Process.Hosted_Merge_Gate
+    done = runs["commit shown late"]
+    check_merged(done)
+    assert "::error::" not in done.printed
+
+
 def test_a_merge_without_an_answer_counts_if_it_happened(runs):
     # lobster-trace: TRLC_GUI_Process.Hosted_Merge_Gate
     done = runs["merge: lost answer"]
@@ -757,6 +777,8 @@ def test_the_commit_is_told_even_if_it_cannot_be_looked_at(runs):
     done = runs["no answer and no reads"]
     assert done.status == 1
     assert done.outputs == {"merged": MERGED}
+    assert "couldn't be verified" in done.printed
+    assert "NOT AS EXPECTED" not in done.printed
 
 
 # --- a read that fails ------------------------------------------------------
@@ -855,6 +877,8 @@ report("merge lost, merged", f"merged as {MERGED}, but", merge="cancelled",
        change=WAS_MERGED)
 report("owner re-runs", "A re-run doesn't count", merged=MERGED,
        GITHUB_RUN_ATTEMPT="2")
+report("re-run after a merge", f"merged already, as {MERGED}.", merged=MERGED,
+       change=WAS_MERGED, GITHUB_RUN_ATTEMPT="2")
 report("from a branch", "only from master", merged=MERGED,
        GITHUB_REF="refs/heads/topic")
 
