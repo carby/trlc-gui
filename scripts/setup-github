@@ -16,10 +16,11 @@ Exits 2 if something failed before that, so nothing was changed.
 
 import argparse
 import json
-import subprocess
 import sys
 import traceback
 from typing import Any, Callable, NamedTuple
+
+from github_api import Failed, api, write_tried
 
 # Named here: left to work it out from the clone's remotes, gh could choose a
 # fork.
@@ -49,47 +50,6 @@ RULESET = {
               {"type": "non_fast_forward"},
               {"type": "pull_request", "parameters": PULL_REQUEST}],
 }
-
-# Set by the first request that isn't a GET, whether or not it succeeds.
-write_tried = False
-
-
-class Failed(Exception):
-    pass
-
-
-def api(method, path, body=None, may_be_absent=False):
-    """One request through gh. The response's JSON, {} if it has none, or
-    None for a 404 that may_be_absent allows."""
-    global write_tried
-    request = f"{method} {path}"
-    command = ["gh", "api", "--hostname", "github.com", "-i",
-               "-X", method, path]
-    if body is not None:
-        command += ["--input", "-"]
-    if method != "GET":
-        write_tried = True
-    try:
-        done = subprocess.run(
-            command, input="" if body is None else json.dumps(body),
-            capture_output=True, encoding="utf-8", timeout=60)
-    except FileNotFoundError:
-        raise Failed("gh, the GitHub CLI, isn't installed") from None
-    except subprocess.TimeoutExpired:
-        raise Failed(f"{request}: gh didn't answer within a minute") from None
-    # -i puts the status line and the headers before the body.
-    head, _, text = done.stdout.partition("\n\n")
-    words = head.split()
-    if len(words) < 2 or not words[0].startswith("HTTP/"):
-        raise Failed(f"{request} failed: {done.stderr.strip()}")
-    status = int(words[1])
-    if status == 404 and may_be_absent:
-        return None
-    if not 200 <= status < 300:
-        raise Failed(f"{request} failed with status {status}: "
-                     f"{done.stderr.strip()}")
-    return json.loads(text) if text.strip() else {}
-
 
 class Setting(NamedTuple):
     name: str
@@ -344,7 +304,7 @@ def main():
             print(f"setup-github: {error}", file=sys.stderr)
         else:
             traceback.print_exc()
-        if not write_tried:
+        if not write_tried():
             return 2
         print("setup-github: the change may have taken effect. Run the "
               "script again.", file=sys.stderr)
