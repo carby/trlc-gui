@@ -43,7 +43,15 @@ The design is in `docs/process/merge-gate.md`, with the order of the changeover.
 - The key of the App is a secret of an environment that only master may use. A workflow on another branch didn't get it, and its own token, with contents: write, was refused by the ruleset.
 - Not tried: a second account, two attempts at once, and a run that is stopped.
 
-Before the App is installed on carby/trlc-gui it gets a new key, and the trial's key is revoked.
+**Rehearsed on 2026-12-27** in `carby/gate-trial`, with this item's code and only the repository's name changed:
+- `scripts/setup-github`, from the settings that carby/trlc-gui had then: GitHub took every change, and `--check` found no difference.
+- Refused, each with its reason on the pull request: the second of two gates started together, an empty description, and a branch behind master.
+- Not merged: a pull request with a failing test that also replaced `scripts/check` with one that always passes; a run stopped during the checks, one stopped after them, and one past its time limit. A re-run of failed jobs did nothing. The next attempt always worked.
+- Merged: a pull request with quotes, commands and line endings in its title and description, which reached the commit message as plain text; and one that changed a workflow, and whose test found no login and couldn't push.
+- A gate started by a workflow on another branch was refused: GitHub names `github-actions[bot]` as who started it.
+- Not seen: a pull request that changes `gate.yml` itself, though GitHub runs master's; and what needs a second account, which is approvals and a start by someone else.
+
+Before the App is installed on carby/trlc-gui it gets a new key, the trial's key is revoked, and it loses the permission to write commit statuses, which the gate doesn't use.
 
 Not part of it: the other Python versions (`test-every-python-version`, which builds on this) and publishing to PyPI (`packaging-requirements`).
 
