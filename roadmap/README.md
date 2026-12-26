@@ -48,29 +48,32 @@ flowchart LR
     i_installable_with_default_python["3 · Installable with uv's default Python"]
     i_packaging_requirements["4 · Write requirements for packaging…"]
     i_test_every_python_version["6 · Test every supported Python version in…"]
+    i_separate_agent_login["7 · Give agents a GitHub login of their own"]
   end
   b_now ~~~ b_later
   i_hosted_merge_gate --> i_test_every_python_version
+  i_hosted_merge_gate --> i_separate_agent_login
   classDef ready stroke-width: 3px
   class i_hosted_merge_gate ready
   classDef later stroke-dasharray: 5 5
-  class i_python_3_15,i_installable_with_default_python,i_packaging_requirements,i_test_every_python_version later
+  class i_python_3_15,i_installable_with_default_python,i_packaging_requirements,i_test_every_python_version,i_separate_agent_login later
 ```
 
 ### Now (1)
 
-1. [Run the merge gate on GitHub](items/hosted-merge-gate.md) — filed 2026-12-26<br>  **Gate:** requirements say what the hosted gate does, and their tests pass; on carby/trlc-gui, a pull request with one failing commit is seen to be refused, also when its last commit passes, and one whose commits all pass to be merged; `scripts/setup-github --check` finds no difference with the checks required on master
+1. [Run the merge gate on GitHub](items/hosted-merge-gate.md) — filed 2026-12-26<br>  **Gate:** the requirements named below are verified as the test plan says, on carby/trlc-gui where it needs GitHub; the requirements they replace are removed with their code; and `scripts/setup-github --check` finds no difference with master changed only by the gate
 
 ### Next (0)
 
 *Empty.*
 
-### Later (4)
+### Later (5)
 
 2. [Implement and test Supports_Python_3_15](items/python-3-15.md) — filed 2026-12-15<br>  **Blocked on:** trlc installing on CPython 3.15: trlc 4.0.0 declares requires-python <3.15 and pins PyVCG[api]==1.0.12, which pins cvc5==1.3.4, which has no cp315 wheels
 3. [Installable with uv's default Python](items/installable-with-default-python.md) — filed 2026-12-15<br>  **Blocked on:** cvc5 wheels for free-threaded CPython: no cvc5 release has one, and trlc pins cvc5 1.3.4 through PyVCG
 4. [Write requirements for packaging, installation, CI deployment and getting started](items/packaging-requirements.md) — filed 2026-12-15<br>  **Blocked on:** a hosted CI to publish from: PyPI is chosen (decisions.md, 2026-12-18), and the repository is on GitHub since 2026-12-26, but runs no CI yet
 6. [Test every supported Python version in a hosted CI](items/test-every-python-version.md) — filed 2026-12-22<br>  **Blocked on:** how the merge gate runs on GitHub, which hosted-merge-gate is to design<br>  **Depends on:** [Run the checks on any supported Python version](archive/checks-on-any-python.md) (shipped), [Run the merge gate on GitHub](items/hosted-merge-gate.md)
+7. [Give agents a GitHub login of their own](items/separate-agent-login.md) — filed 2026-12-26<br>  **Blocked on:** whether it is worth setting up, and which kind of login: the user wants it eventually, but on 2026-12-26 it wasn't pressing<br>  **Depends on:** [Run the merge gate on GitHub](items/hosted-merge-gate.md)
 
 <!-- END INDEX -->
 

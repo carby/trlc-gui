@@ -48,3 +48,7 @@ README.md says which Python versions trlc-gui works on and gives one set of inst
 ## 2026-12-25: trlc-gui is licensed under GPLv3 or later
 
 The loader has a copy of part of trlc, and trlc-gui runs on trlc, which is GPLv3 or later, so trlc-gui has to be passed on under the GPL's terms; the same "or later" lets code move both ways (License). The copyright line names Tommy Derngren. Rejected: MIT or Apache-2.0, which could cover only the parts not from trlc, while what users get would still fall under the GPL; a license header in every source file, since LICENSE, the package metadata and README.md say it.
+
+## 2026-12-26: Master is linear: each pull request is squashed into one commit by a gate on GitHub
+
+The hosted merge gate checks one squashed commit for each pull request, one pull request at a time, and refuses a branch that is not based on the newest master. This is to replace the gate in each clone, its merge commits, its check of every commit of a branch and its skipping of tests. The old merge commits stay in the history. Rejected: a merge queue, since there are too few pull requests; checking every commit of a branch, which only merge commits need. If pull requests become more frequent, the gate first does the rebasing and accepts branches based on an older master, so that it runs without anyone trying again, and much later a merge queue takes over.

@@ -4,25 +4,42 @@ title = "Run the merge gate on GitHub"
 bucket = "now"
 rank = 1
 filed = 2026-12-26
-gate = "requirements say what the hosted gate does, and their tests pass; on carby/trlc-gui, a pull request with one failing commit is seen to be refused, also when its last commit passes, and one whose commits all pass to be merged; `scripts/setup-github --check` finds no difference with the checks required on master"
+gate = "the requirements named below are verified as the test plan says, on carby/trlc-gui where it needs GitHub; the requirements they replace are removed with their code; and `scripts/setup-github --check` finds no difference with master changed only by the gate"
 
 [refs]
 files = ["requirements/process.trlc", "docs/process/activity-diagrams.md", "docs/process/use-cases.md", "docs/test-plan.md", "scripts/check", "scripts/setup-github", "README.md"]
 +++
 
-Run the whole merge gate in GitHub Actions, make its checks required on master, and simplify the local setup to match.
+Run the merge gate in GitHub Actions, one pull request at a time, squash each into one commit on a linear master, and take the gate out of the clones.
+
+- Implement and verify `TRLC_GUI_Process.Check_Pipeline`
+- Implement and verify `TRLC_GUI_Process.Hosted_Merge_Gate`
+- Implement and verify `TRLC_GUI_Process.One_Merge_At_A_Time`
+- Implement and verify `TRLC_GUI_Process.Up_To_Date_Branch`
+- Implement and verify `TRLC_GUI_Process.Linear_Master`
+- Implement and verify `TRLC_GUI_Process.Owner_Starts_Gate`
+- Implement and verify `TRLC_GUI_Process.Gate_Isolation`
+- Implement and verify `TRLC_GUI_Process.Only_Gate_Changes_Master`
 
 What is wrong: GitHub protects master since 2026-12-26 (`github-repo-setup`, archived) but runs no checks. Its merge button would skip the gate, so the owner merges with `scripts/merge` on their own computer and pushes past the protection.
 
 Why it matters: a local gate can be got round, by the ways that diagram 1 in `docs/process/activity-diagrams.md` lists; each merge keeps the developer's computer busy; and a contributor's code runs there, with the owner's files and logins.
 
+Decided by the user on 2026-12-26:
+- **Two pipelines with the same checks**: one on each push, for the newest commit, and the gate, which may add checks that are too costly for the first.
+- **One merge at a time, no queue.** The gate refuses a second attempt, and a branch that isn't based on the newest master.
+- **Squashed commits and a linear master**, with the pull request's title and description as the message.
+- **The owner starts the gate**, and approves the pull requests of others. Once the gate has proved itself, all the owner's own changes to master are refused too, force pushes and deletion included. To repair master or the gate, the owner suspends the rule and restores it with `scripts/setup-github`.
+- **Replaced, and removed with their code**: `Test_Every_Master_Commit`, `Merge_Gate`, `Skip_Unaffected_Tests`, `Skip_Tests_By_Group`, `Rebase_Before_Merge`, `Update_From_Remote` and `Protected_Remote_Master`. That is `scripts/merge`, the hooks, the CI notes, the tests keys and their tests. `scripts/check` stays. `Continuous_Integration`, `Run_CI_Locally`, `Code_Coverage`, `Repository_Settings` and `Developer_Guide` refer to these or to the local gate, and change at the same time.
+
+**If pull requests become more frequent**, the gate has to change, in two steps, neither part of this item: first it rebases branches itself and accepts those based on an older master, so that it runs continuously without anyone trying again; then, far off, a proper merge queue.
+
 To decide in the design:
-- **How every commit is checked** (`Test_Every_Master_Commit`), not only the last, without making pull requests slow.
-- **Where the passed tests keys are kept.** The same diagram, "The same scheme on GitHub Actions", has a sketch.
-- **What a branch that is behind master does.** `Rebase_Before_Merge` rebases it locally; the merged result has to be checked too.
-- **Whose checks run**: the local gate runs master's script on the commits of a branch, so that a branch can't change its own gate.
-- **What is left of the local gate**: `scripts/merge`, the hooks, the CI notes, and `Update_From_Remote`. `Run_CI_Locally` stays: one command for the checks, by hand and hosted.
-- **The owner's exception** in the ruleset: whether it can be narrowed or go. For force pushes and deletion, the owner chose to keep it until there are more contributors.
+- **Whether the gate makes a branch of its own.** It isn't needed while old branches are refused, as long as the gate leaves everything as it was after a failure. It becomes useful with gate-side rebasing, and in a merge queue.
+- **How master advances**: the gate pushes its commit, or has GitHub squash the pull request, which gives another commit with the same content but marks the pull request as merged. And with which login, given `Gate_Isolation`: the token of GitHub Actions is available to every workflow, so probably a GitHub App of the project's own, whose key only master's workflows can use. Try first, in a throwaway repository, which logins a ruleset of a user's repository can except.
+- **How one at a time is kept**, also after a run that was stopped half-way. GitHub's own setting for it makes a second run wait instead of refusing it.
+- **What `scripts/setup-github` changes**: squash merges only, a linear history, the gate's check required, no approval required by GitHub itself.
+- **The order of the change**: the last merge through the local gate brings in the hosted one, and the local one is removed after the hosted one is seen to work. The hooks refuse an update of master to a squashed commit (`Update_From_Remote`), also the one that removes them, so each clone has to turn them off first; `README.md` has to say so.
 - **How actions stay up to date.** They have to be pinned to a commit hash, and Dependabot gives no alerts for those, so perhaps its pull requests for new versions, for GitHub Actions only.
 
 Not part of it: the other Python versions (`test-every-python-version`, which builds on this) and publishing to PyPI (`packaging-requirements`).
