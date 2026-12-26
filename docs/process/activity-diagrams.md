@@ -24,6 +24,9 @@ notation is the same as in `../gui/activity-diagrams.md`:
 | empty diamond | merge |
 | box around a part | partition: a guarded region |
 
+The hosted merge gate that is to replace diagrams 1 and 5 is designed in
+[`merge-gate.md`](merge-gate.md).
+
 ## 1. Gate a commit or merge on master
 
 Covers `Merge_Gate`, `Continuous_Integration`, `Test_Every_Master_Commit`,

@@ -7,7 +7,7 @@ filed = 2026-12-26
 gate = "the requirements named below are verified as the test plan says, on carby/trlc-gui where it needs GitHub; the requirements they replace are removed with their code; and `scripts/setup-github --check` finds no difference with master changed only by the gate"
 
 [refs]
-files = ["requirements/process.trlc", "docs/process/activity-diagrams.md", "docs/process/use-cases.md", "docs/test-plan.md", "scripts/check", "scripts/setup-github", "README.md"]
+files = ["requirements/process.trlc", "docs/process/activity-diagrams.md", "docs/process/use-cases.md", "docs/process/merge-gate.md", "docs/test-plan.md", "scripts/check", "scripts/setup-github", "README.md"]
 +++
 
 Run the merge gate in GitHub Actions, one pull request at a time, squash each into one commit on a linear master, and take the gate out of the clones.
@@ -34,13 +34,7 @@ Decided by the user on 2026-12-26:
 
 **If pull requests become more frequent**, the gate has to change, in two steps, neither part of this item: first it rebases branches itself and accepts those based on an older master, so that it runs continuously without anyone trying again; then, far off, a proper merge queue.
 
-To decide in the design:
-- **Whether the gate makes a branch of its own.** It isn't needed while old branches are refused, as long as the gate leaves everything as it was after a failure. It becomes useful with gate-side rebasing, and in a merge queue.
-- **How master advances**: GitHub's own squash merge, asked for by a GitHub App of the project's own, as tried below.
-- **How one at a time is kept**, also after a run that was stopped half-way. GitHub's own setting for it makes a second run wait instead of refusing it.
-- **What `scripts/setup-github` changes**: squash merges only, a linear history, the gate's check required, no approval required by GitHub itself.
-- **The order of the change**: the last merge through the local gate brings in the hosted one, and the local one is removed after the hosted one is seen to work. The hooks refuse an update of master to a squashed commit (`Update_From_Remote`), also the one that removes them, so each clone has to turn them off first; `README.md` has to say so.
-- **How actions stay up to date.** They have to be pinned to a commit hash, and Dependabot gives no alerts for those, so perhaps its pull requests for new versions, for GitHub Actions only.
+The design is in `docs/process/merge-gate.md`, with the order of the changeover.
 
 **Tried on 2026-12-26** in a throwaway repository of the owner's, `carby/gate-trial`, with the App `carby-merge-gate` (ID 6410044; contents, pull requests, commit statuses and workflows: write):
 - A ruleset whose only exception is the App, with the rules `update`, `deletion`, `non_fast_forward` and `required_linear_history`, refused the owner's push, force push, change through the API and merge button. Deleting master was refused too, as it is the default branch.

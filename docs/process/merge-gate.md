@@ -1,0 +1,277 @@
+# The merge gate on GitHub
+
+How a change gets from a branch to master once the merge gate runs on
+GitHub: the two pipelines, the gate's decisions, who may do what, and how
+the gate in each clone is retired. It covers the section "Hosted merge
+gate" of [`requirements/process.trlc`](../../requirements/process.trlc).
+Until the changeover below is done, the gate in each clone is the one in
+use: diagrams 1 and 5 in [`activity-diagrams.md`](activity-diagrams.md),
+whose notation this document shares.
+
+## 1. From a branch to master
+
+```mermaid
+flowchart TD
+    start((" ")):::initial --> push("the author pushes to a branch<br/>and opens a pull request")
+    push --> pipe("check pipeline: check<br/>the newest commit")
+    pipe --> ok{"passed?"}
+    ok -->|"[no]"| fix("the author fixes it")
+    fix --> push
+    ok -->|"[yes]"| look("the owner reviews it, and approves it<br/>if it is someone else's")
+    look --> gate("the owner starts the gate for that commit:<br/>scripts/merge &lt;number&gt; [diagram 2]")
+    gate --> res{"result?"}
+    res -->|"[merged]"| done(((" "))):::final
+    res -->|"[refused: busy]"| wait("wait for the other merge")
+    wait --> rebase("rebase onto master and push")
+    res -->|"[refused: behind master]"| rebase
+    rebase --> pipe
+    res -->|"[failed]"| fix
+
+    classDef initial fill:#000,stroke:#000
+    classDef final fill:#000,stroke:#000
+```
+
+- **One definition of the checks.** `check-commit.yml` is a workflow that
+  other workflows call: it checks out one commit, installs the tools and
+  runs `scripts/check`, within a time limit. The check pipeline and the gate
+  both call it, so they can't drift apart (`Check_Pipeline`,
+  `Hosted_Merge_Gate`). The pipeline runs the `scripts/check` of the commit;
+  the gate has master's copied over it first. A check that is too costly for
+  each push becomes another job in the gate.
+- **The check pipeline**, `check.yml`, runs on a push to any branch but
+  master, and on a pull request from a fork, whose pushes happen elsewhere,
+  on its newest commit rather than GitHub's trial merge. A new push stops
+  the run for the commit before it. Pushes and pull requests are kept apart
+  in this: a skipped run for the one was seen to stop the real run for the
+  other.
+- **`scripts/merge <number>`** is all that is left of the local command. It
+  shows the title, description and newest commit of the pull request,
+  starts the gate for that commit, waits, and says how it went. It warns if
+  the check pipeline hasn't passed for the commit: a pull request that
+  breaks `scripts/check` or a workflow passes the gate, which uses
+  master's, and would break the next one. It decides nothing: the gate
+  checks everything again.
+
+## 2. The gate
+
+`gate.yml` is started by hand (`workflow_dispatch`) with the number of the
+pull request and the commit. It has four jobs. The decisions are in a
+script, `scripts/gate`, so that tests can cover them without GitHub.
+
+| Job | Runs | Does |
+|---|---|---|
+| `admit` | always first | decides whether to go on, and remembers the title and description |
+| `check` | if admitted | the checks, by `check-commit.yml` |
+| `merge` | only if `check` passed and the run wasn't stopped | decides again, and merges |
+| `report` | whatever happened | says how it went on the pull request |
+
+```mermaid
+flowchart TD
+    start((" ")):::initial --> free{"started by the owner, on refs/heads/master,<br/>and not a re-run?"}
+    free -->|"[no]"| refuse("admit nothing")
+    free -->|"[yes]"| busy{"is an earlier gate run<br/>still going?"}
+    busy -->|"[yes]"| refuse
+    busy -->|"[no]"| admit{"may this commit be merged?<br/>[table below]"}
+    admit -->|"[no]"| refuse
+    admit -->|"[yes]"| note("remember the title<br/>and the description")
+    note --> check("run the checks on the commit,<br/>with master's scripts/check")
+    check --> passed{"passed?"}
+    passed -->|"[no, stopped or timed out]"| report
+    passed -->|"[yes]"| again{"still the owner's first attempt,<br/>and may the commit still be merged?"}
+    again -->|"[no]"| report
+    again -->|"[yes]"| merge("have GitHub squash and merge that commit,<br/>with the title and description remembered")
+    merge --> report("report: say on the pull request how it went,<br/>why, and what to do, with a link to the run")
+    refuse --> report
+    report --> e1(((" "))):::final
+
+    classDef initial fill:#000,stroke:#000
+    classDef final fill:#000,stroke:#000
+```
+
+The commit may be merged if all of these hold (`Up_To_Date_Branch`,
+`Owner_Starts_Gate`, `Linear_Master`). They are checked at the start, and
+again just before the merge:
+
+| Condition | Told if not |
+|---|---|
+| The pull request is open, not a draft, and into master | what it is instead |
+| The commit is its newest | review the new commit, and start again |
+| Master's tip is the commit that this gate run is from, and the pull request contains it | rebase onto master, push, and start again |
+| The description isn't empty | write one: it becomes the commit message |
+| The owner opened the pull request and pushed the commit, or has approved that very commit | the owner has to approve it; or, for a pull request of the owner's that someone else pushed to, which GitHub doesn't let the owner approve, push a commit of the owner's own on top |
+
+- **Who pushed a commit** is in the repository's activity on GitHub, where
+  the author in the commit itself can be anyone. If it isn't found there, as
+  for a fork, the owner's approval is needed. What counts is the owner's
+  latest review that approves or asks for changes.
+- **One at a time without a lock** (`One_Merge_At_A_Time`). GitHub numbers
+  the runs of a workflow. A run that finds an earlier one that isn't
+  completed refuses, so of two that start together the first one goes on. A
+  run that is stopped or dies is completed to GitHub, so nothing is left
+  behind that blocks the next. Only runs from master, started by the owner,
+  count: runs of a branch's own `gate.yml` are numbered in the same series.
+- **The merging job also has a `concurrency` group**, so that two never
+  merge at the same time, whatever the list of runs says. Alone, it would
+  make a second attempt wait instead of refusing it.
+- **No re-runs.** A re-run keeps its old number, and "Re-run failed jobs"
+  was seen to skip `admit` and reuse its answer. So `merge` itself refuses
+  any attempt but the first, and anyone but the owner.
+- **`merge` has no condition of its own**, so GitHub doesn't start it after
+  a failed check or a stop. A job that always runs was seen to go on after a
+  run had been stopped, which is why merging and reporting are two jobs.
+- **The gate needs no branch of its own** while branches behind master are
+  refused: the pull request's newest commit has exactly the content that
+  the squashed one gets. Seen in the trial of 2026-12-26: for a branch at
+  master's tip the two had the same git tree, for one behind it not.
+- **Nothing to roll back.** The merge is the gate's last change to the
+  repository, and GitHub does it whole or not at all. Everything before it
+  only reads, or writes comments.
+- **A time limit on each job** ends a run that hangs. To GitHub that is the
+  same as a stop, so the report says "stopped or timed out". If GitHub kills
+  the report too, the pull request says nothing, but the next attempt works.
+- **If GitHub doesn't answer the merge request**, the job looks at whether
+  the pull request was merged before it calls that a failure.
+- **GitHub makes the commit**: its author is who opened the pull request,
+  and its message the title with the number, and the description, without the
+  carriage returns that GitHub's web page puts in it. The number leads to the
+  pull request, and a comment there, made before the checks start, to the
+  run.
+- **A refusal isn't a failed run.** GitHub shows a gate run on master's
+  commit, not the pull request's, so a refusal would mark a good commit as
+  failed. Failed checks still do.
+
+## 3. Who can do what
+
+```mermaid
+flowchart LR
+    subgraph prcode [Runs code from the pull request]
+        pipeline("check.yml")
+        check("gate.yml, job check")
+    end
+    subgraph trusted [Runs only what is on master]
+        admit("gate.yml, job admit")
+        merge("gate.yml, job merge")
+        report("gate.yml, job report")
+    end
+    env[("environment gate:<br/>the App's key")]
+    master[("master")]
+    pr[("the pull request")]
+
+    pipeline -->|"token: read"| pr
+    check -->|"token: read"| pr
+    admit -->|"token: read, comment"| pr
+    report -->|"token: comment"| pr
+    env -->|"only for workflows on master"| merge
+    merge ==>|"App: merge"| master
+    check -.->|"passed or not"| merge
+```
+
+- **Only the App changes master.** `carby-merge-gate` is a GitHub App of the
+  owner's, and the one exception in the ruleset (`Only_Gate_Changes_Master`).
+  The token that every workflow gets is refused, whatever permissions a
+  branch's workflow gives itself.
+- **Its key is in the environment `gate`**, which only master may use. Only
+  the step that signs in as the App gets it, in the job that merges, and
+  that job checks out nothing from the pull request (`Gate_Isolation`). The
+  App may write contents, pull requests and workflows, nothing else.
+- **The job that runs the code of the pull request** has a token that can
+  only read, and git isn't left with one. It takes `scripts/check` from
+  master, as the local gate did. The only thing used from it is whether it
+  passed. No workflow uses a cache, also not the one that uv's action has on
+  by default: what is cached from a gate run could be read by every later
+  run. A process test holds the workflows to this.
+- **Title, description and names from a pull request are data**: they reach
+  a script through the environment or a file, never as part of a command.
+- **Actions made by others** are pinned to a commit hash, which
+  `scripts/setup-github` has GitHub demand. `dependabot.yml` asks for pull
+  requests for new versions of actions only, once a month.
+- **Master is always `refs/heads/master`** in full, since a tag can have the
+  name master too.
+- **What this doesn't stop**: tests weakened by the pull request, or code in
+  it that fakes a pass, which is for the review to find; a title or
+  description edited in the seconds between `scripts/merge` showing it and
+  the gate reading it; and someone, or an agent, with the owner's login
+  (`separate-agent-login` in the roadmap).
+
+## 4. Settings
+
+`scripts/setup-github` changes these from diagram 6 in
+[`activity-diagrams.md`](activity-diagrams.md#6-apply-the-github-settings):
+
+| Setting | From | To |
+|---|---|---|
+| Merge methods | merge commits only | squash only |
+| Ruleset `master`: exceptions | the owner | the App, and nobody else |
+| Its rules | pull request with approval, no force push, no deletion | no updates, no force push, no deletion, linear history |
+| Environment `gate` | none | only the branch master may use it |
+
+"No updates" refuses every change that isn't by an exception, so requiring
+pull requests, approvals or checks in GitHub as well would add nothing: the
+gate does all of that. The key itself is put there by hand, and the script
+says if it is missing.
+
+**To repair master or the gate**, the owner turns the ruleset off on the
+web page, repairs, and runs `scripts/setup-github`, which turns it on
+again.
+
+## 5. The changeover
+
+1. **Add the hosted gate**, through the local one, as the last merge
+   commit. The App is installed on carby/trlc-gui with a new key, and
+   uninstalled from the trial repository, whose key is revoked.
+   `scripts/setup-github` gives everything in part 4 its final form, but
+   keeps the owner as a second exception in the ruleset, which lets the last
+   merge commit be pushed. From then on only the hosted gate is used.
+2. **Retire the local gate**, in the first pull request through the hosted
+   one. This removes the hooks, `scripts/setup-hooks`,
+   `scripts/run-hook-from-master`, the old `scripts/merge`, the CI notes,
+   the tests keys and their lists, `--gate` and its companions in
+   `scripts/check`, their tests, and the requirements they came from. The
+   requirements that refer to those, diagrams 1 and 5, `README.md`,
+   `CLAUDE.md` and `roadmap-item-workflow.md` change with it. The new
+   `scripts/merge` comes with this step, so the gate is started for it with
+   `gh workflow run gate.yml --ref master -f pr=<number> -f sha=<commit>`.
+3. **Close the owner's way in**: the owner is no longer an exception. This
+   comes right after pull requests that fail, are behind and come second
+   have been seen to be refused.
+
+Until step 3, the owner can still push to master past the gate.
+
+**Before a clone pulls the first squashed commit, its hooks have to be
+turned off.** `Update_From_Remote` refuses such a commit, and once the hooks
+are gone from master, a clone that still has them turned on refuses every
+commit, on any branch:
+
+```bash
+git config --unset core.hooksPath
+git config --unset branch.master.mergeOptions
+```
+
+## Traceability
+
+| Part | Requirements |
+|---|---|
+| 1. From a branch to master | `Check_Pipeline`, `Up_To_Date_Branch`, `One_Merge_At_A_Time` |
+| 2. The gate | `Hosted_Merge_Gate`, `One_Merge_At_A_Time`, `Up_To_Date_Branch`, `Linear_Master`, `Owner_Starts_Gate` |
+| 3. Who can do what | `Gate_Isolation`, `Only_Gate_Changes_Master` |
+| 4. Settings | `Only_Gate_Changes_Master`, `Repository_Settings` |
+
+## Decisions made while drawing
+
+| Question | Decision |
+|---|---|
+| Who makes the commit on master? | GitHub's squash merge, asked for by the App. A commit pushed by the gate would leave the pull request unmerged on GitHub. |
+| Keep a lock, or look at the other runs? | Look at the runs. A lock, such as a branch, is left behind by a run that dies, and then needs a rule for when it is stale. |
+| Rebase in the gate? | Not now: `Up_To_Date_Branch`. When it does, it needs a branch of its own, and part 2 changes. |
+| Skip tests that passed before? | No. The gate checks one commit for each pull request, not every commit of a branch, and on GitHub's machines. |
+| Start the gate with a command, a label or a comment? | A command. A label or a comment starts a workflow with text from others in it, and names no commit. |
+| Keep the name `scripts/merge`? | Yes. It is still how a change is merged, and agents and people know it. |
+
+## What was tried
+
+In `carby/gate-trial`, on 2026-12-26, besides what the roadmap item
+lists: `scripts/check` passed on GitHub's Ubuntu machine as it is, in two
+minutes; two gate runs started together each saw the other; and a check that
+failed, one that ran too long and a run that was stopped were each reported.
+Not tried, since it needs a second account: approvals, and an attempt by
+someone else.
