@@ -18,9 +18,9 @@ check (`Run_CI_Locally`), and the git hooks that call it. Both live in the
 repository. The Developer is the only actor: the gate runs because the
 developer merges into master, not on its own.
 
-For now there is no CI service: clones share the project through a plain
-remote repository, which checks nothing itself, so git hooks in each clone
-run the merge gate. A hosted merge gate and delivery come later. They would
+For now there is no CI service: clones share the project through a remote
+repository, on GitHub, which protects master (section 3) but runs no checks
+itself, so git hooks in each clone run the merge gate. A hosted merge gate and delivery come later. They would
 call the same command, so the use cases inside the boundary stay the same.
 
 ```mermaid
@@ -101,8 +101,8 @@ and the uv build of the clone. There are two actors. A **User** wants to
 run trlc-gui. A **Developer** wants to work on it, and is also a user:
 everything a user can do, a developer can do too.
 
-trlc-gui will be published on PyPI once the repository is on GitHub
-(`roadmap/decisions.md`, 2026-12-18). Until then a clone is the only way
+trlc-gui will be published on PyPI (`roadmap/decisions.md`, 2026-12-18),
+once a hosted CI can publish it. Until then a clone is the only way
 to get it, so installing means building and installing from a clone. A
 use case for installing from PyPI comes with the `packaging-requirements`
 roadmap item. Starting trlc-gui on a directory, once it is installed, is
@@ -177,6 +177,71 @@ flowchart LR
   hooks, a commit on master isn't refused, so *Turn on the merge gate* is
   the step that matters most.
 
+## 3. GitHub repository
+
+The system is the **project's repository on GitHub**, `carby/trlc-gui`, with
+its settings. The **Owner** is the one account with the admin role. A
+**Contributor** is anyone else, with or without write access.
+
+```mermaid
+flowchart LR
+    contrib((Contributor))
+    owner((Owner))
+
+    subgraph github [GitHub repository]
+        direction TB
+        propose([Propose a change in a pull request])
+        take([Take in a pull request])
+        push([Push a gated master])
+        protect([Refuse other changes to master])
+        report([Report a vulnerability in private])
+        apply([Apply the repository settings])
+        drift([Check the settings for differences])
+    end
+
+    contrib --- propose
+    contrib --- report
+    contrib --- protect
+    owner --- take
+    owner --- push
+    owner --- apply
+    owner --- drift
+
+    take -. "«include»" .-> push
+    apply -. "«include»" .-> drift
+```
+
+- **Propose a change in a pull request** is the only way for a contributor
+  to get a change into master (`Protected_Remote_Master`).
+- **Take in a pull request** is the owner's part. GitHub runs no checks
+  yet, and its merge button would skip the gate, so nobody uses it:
+  1. Fetch it to a local branch: `git fetch github pull/<n>/head:pr-<n>`,
+     where `github` is the remote for this repository. That leaves the
+     working tree alone, and works for a fork too.
+  2. Read every commit that was fetched, with
+     `git log -p --reverse master..pr-<n>`, before running anything. The
+     gate runs the contributor's code on the owner's machine, with the
+     owner's files and logins. Reading them on GitHub isn't enough: the
+     contributor may push again before the fetch.
+  3. On master, run `scripts/merge pr-<n>`.
+  4. Push master to GitHub. GitHub then marks the pull request as merged,
+     unless the branch was rebased or the contributor has pushed to it
+     since. Then close it by hand, with a link to the merge.
+- **Push a gated master** is that push. Only the owner can make it. The
+  owner's master has to track the one on GitHub: `Update_From_Remote` looks
+  only at the remote that master tracks, so with another one it doesn't
+  notice a change on GitHub, and the two masters drift apart.
+- **Refuse other changes to master** is what a contributor meets who pushes
+  to master, forces it, deletes it, or merges a pull request that has no
+  approving review. One gap is left: a contributor with write access can
+  merge an approved pull request on GitHub, without the gate. Nobody but
+  the owner has write access today, and a hosted gate closes it later.
+- **Apply the repository settings** is `scripts/setup-github`, and **Check
+  the settings for differences** is the same command with `--check`
+  ([diagram 6](activity-diagrams.md#6-apply-the-github-settings)).
+- **Report a vulnerability in private** uses GitHub's own form, which the
+  settings turn on.
+
 ## Traceability
 
 | Use case | Requirements |
@@ -204,6 +269,13 @@ flowchart LR
 | Fix a known installation problem | `Getting_Started_Guide`, `Missing_Fonts_Hint`, `Missing_Tkinter_Hint` |
 | Set up a clone for development | `Developer_Guide` |
 | Turn on the merge gate | `Developer_Guide`, `Merge_Gate` |
+| Propose a change in a pull request | `Protected_Remote_Master`, `Merge_Gate` |
+| Take in a pull request | `Merge_Gate`, `Rebase_Before_Merge` |
+| Push a gated master | `Protected_Remote_Master`, `Merge_Gate` |
+| Refuse other changes to master | `Protected_Remote_Master` |
+| Apply the repository settings | `Repository_Settings` |
+| Check the settings for differences | `Repository_Settings` |
+| Report a vulnerability in private | `Repository_Settings` |
 
 How the suite is run, and where, is in section 7 of the
 [test plan](../test-plan.md).

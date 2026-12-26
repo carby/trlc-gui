@@ -680,7 +680,8 @@ dev = [
 
 **Continuous integration** is required by `Continuous_Integration` in
 [`requirements/process.trlc`](../requirements/process.trlc). For now there
-is no CI service, only a plain remote that clones share, so the CI run
+is no CI service, only a remote on GitHub that protects master
+(`Protected_Remote_Master`) but runs no checks, so the CI run
 happens in each clone, as a merge gate (`Merge_Gate`):
 - Work happens on branches. A commit made directly on master is refused.
 - Merges of branches into master never fast-forward
@@ -798,9 +799,10 @@ neither hook, but a clone without `scripts/setup-hooks` has no hooks,
 written by hand with `git notes --ref=ci add`, naming the current master's
 check command, counts as a pass, and on the
 head of a merge that could have been a fast-forward it can even skip the
-run of the merge result. The remote checks nothing, and the gate
-guards only the local master, so any clone can push a merge that was never
-checked, and other clones then update to it. And a remote-tracking branch
+run of the merge result. The remote runs no checks, and the gate
+guards only the local master, so the owner can push a merge that was never
+checked, a contributor with write access can merge an approved pull request
+on GitHub, and other clones then update to it. And a remote-tracking branch
 can be moved by hand, after which master fast-forwards to it. Process
 diagram 1 lists them all. Closing those gaps is the job of the later hosted
 merge gate.

@@ -3,14 +3,16 @@
 These diagrams show the control flow of the use cases in
 [`use-cases.md`](use-cases.md): how a merge into master is checked before it
 lands, what the one check command does, how a new user installs trlc-gui and
-a new developer sets up a clone, following `README.md`, and how a clone's
-master catches up with the remote's. They cover the requirements in
+a new developer sets up a clone, following `README.md`, how a clone's
+master catches up with the remote's, and how the GitHub repository gets its
+settings. They cover the requirements in
 [`requirements/process.trlc`](../../requirements/process.trlc), the package
 `TRLC_GUI_Process`. The application's own activity diagrams are in
 [`../gui/activity-diagrams.md`](../gui/activity-diagrams.md).
 
-For now there is no CI service, only a plain remote that clones share, so
-git hooks in each clone run the merge gate (test plan, section 7). The
+For now there is no CI service, only a remote on GitHub that clones share
+and that protects master (diagram 6), so git hooks in each clone run the
+merge gate (test plan, section 7). The
 notation is the same as in `../gui/activity-diagrams.md`:
 
 | Symbol | Meaning |
@@ -316,9 +318,10 @@ flowchart TD
     result too, it skips that group on every commit with that key;
   - the wrappers `scripts/setup-hooks` put in the git directory can be
     edited or replaced;
-  - the remote checks nothing, and the gate guards only the local master:
-    any clone can push a merge that was never checked, for example from
-    another branch, and other clones then update to it;
+  - the remote runs no checks, and the gate guards only the local master:
+    the owner can push a merge that was never checked, for example from
+    another branch, a contributor with write access can merge an approved
+    pull request on GitHub, and other clones then update to it;
   - a remote-tracking branch can be moved by hand, and master then
     fast-forwards to it.
 
@@ -337,7 +340,8 @@ flowchart TD
 
 ### The same scheme on GitHub Actions
 
-The repository is to move to GitHub. Skipping tests is made to move with it:
+The repository is on GitHub, and the gate is to follow. Skipping tests is
+made to move with it:
 what differs is only where the passed keys are kept.
 
 | Part | Local merge gate | GitHub Actions |
@@ -607,7 +611,7 @@ flowchart TD
 
 Covers `Local_Build_And_Install` and `Getting_Started_Guide`: the use case
 *Install trlc-gui from a clone*, as the README walks a user through it.
-Until trlc-gui is on PyPI, which waits for the repository to be on GitHub,
+Until trlc-gui is on PyPI, which waits for a hosted CI to publish it,
 this is the only way to install it.
 
 ```mermaid
@@ -827,13 +831,13 @@ flowchart TD
     direct --> reset("git reset --merge<br/>puts master's files back")
     reset --> gated("git merge --no-ff @{upstream}:<br/>the gate checks every commit [diagram 1]")
     gated --> passed{"passed?"}
-    passed -->|"[yes]"| fixed("git push: other clones<br/>can now update to it")
+    passed -->|"[yes]"| fixed("the owner runs git push:<br/>other clones can now update to it")
     fixed --> e3(((" "))):::final
-    passed -->|"[no]"| repair("git merge --abort, then agree with the others<br/>to move the remote's master back, and bring<br/>the change in again on a branch")
+    passed -->|"[no]"| repair("git merge --abort, then have the owner<br/>move the remote's master back, and bring<br/>the change in again on a branch")
     repair --> e6(((" "))):::final
 
     has -->|"[yes]"| only{"is it behind too?"}
-    only -->|"[no]"| push("nothing to update:<br/>git push when ready")
+    only -->|"[no]"| push("nothing to update: the owner<br/>runs git push when ready")
     push --> e4(((" "))):::final
     only -->|"[yes]"| stop("git stops, changing nothing:<br/>not possible to fast-forward")
     stop --> back("move master back to where they parted:<br/>git reset --keep $(git merge-base master @{upstream})")
@@ -854,8 +858,8 @@ flowchart TD
   in through a merge, which checks it. Once that merge is pushed, other
   clones can update to it: on its first-parent line they see only merges.
 - **A direct commit that fails its run blocks every clone's update**, since
-  no merge can leave it out. The remote's master has to be moved back, with a push
-  that the people sharing it have agreed on.
+  no merge can leave it out. The remote's master has to be moved back, with a
+  force push that only the owner can make (`Protected_Remote_Master`).
 - **Master is updated before anything is merged into it.** While master
   could be updated, `scripts/merge` and `ci-gate` refuse a merge of any
   branch. A branch started from the remote's newer master would bring all
@@ -888,6 +892,82 @@ flowchart TD
   this rule too, so the README has the developer look for direct commits
   first.
 
+## 6. Apply the GitHub settings
+
+Covers `Protected_Remote_Master` and `Repository_Settings`: the use cases
+*Apply the repository settings* and *Check the settings for differences*.
+The owner runs `scripts/setup-github` by hand, once, and again when the
+settings in it change.
+
+```mermaid
+flowchart TD
+    start((" ")):::initial --> can{"usage right, gh installed, and logged in<br/>as an admin of carby/trlc-gui?"}
+    can -->|"[no]"| missing("say what is wrong")
+    missing --> e2((("exit 2"))):::final
+    can -->|"[yes]"| read("read the settings and<br/>compare them with the script's")
+    read -->|"[request failed]"| rfail("name the request")
+    rfail --> e2
+    read --> diff{"any difference?"}
+    diff -->|"[no]"| same("say that all settings match")
+    same --> e0((("exit 0"))):::final
+    diff -->|"[yes]"| name("name each setting that differs,<br/>with both values")
+    name --> mode{"--check?"}
+    mode -->|"[yes]"| e1((("exit 1"))):::final
+    mode -->|"[no]"| apply("change those settings, the ruleset first,<br/>printing each one once it is changed")
+    apply -->|"[request failed]"| afail("name the request, and say that it<br/>may have taken effect: run the script again")
+    afail --> e1
+    apply --> again("read and compare again")
+    again -->|"[request failed]"| afail
+    again --> ok{"any difference?"}
+    ok -->|"[no]"| e0
+    ok -->|"[yes]"| left("name what is left")
+    left --> e1
+
+    classDef initial fill:#000,stroke:#000
+    classDef final stroke-width:3px
+```
+
+- **Exit 2 means that nothing was changed**, as in `scripts/check`, where it
+  means that nothing was checked. After a failure half-way, running the
+  script again carries on from there, since it only changes what differs.
+- **Exit 1 from `--check` means only that a setting differs.** Any failure of
+  the script itself, while nothing is changed, is exit 2.
+- **The script names the repository**, `carby/trlc-gui`. Left to work it out
+  from the clone's remotes, `gh` could choose a fork.
+
+The settings, which the script holds as data:
+
+| Setting | Value | Why |
+|---|---|---|
+| Ruleset `master`, on `refs/heads/master` | active; the admin role may always bypass it, and nobody else | In a repository owned by a user, only the owner has the admin role |
+| Its rules | a pull request; no force push; no deletion | `Protected_Remote_Master` |
+| The pull request rule | one approving review, withdrawn by a new push, and not by whoever pushed last; merge commits only; no review by code owners and no resolved threads needed | Nobody can merge code that only they have read. GitHub wants a value for the last two |
+| Default branch | `master` | The ruleset and the README name it |
+| Merge methods | merge commits only | The owner bypasses the ruleset, but not this |
+| Offer to update a pull request's branch | off | It merges master into the branch, and this project rebases instead (`Rebase_Before_Merge`) |
+| Delete a branch when its pull request is merged | on | It has an effect only once pull requests are merged on GitHub, with the hosted CI |
+| Auto-merge | off | GitHub runs no checks that it could wait for |
+| Issues | on | The way in for users |
+| Wiki, projects | off | The documents and the roadmap are in the repository |
+| Dependabot | alerts on, pull requests for security updates off | A dependency update is work like any other, through the gate |
+| Private vulnerability reports | on | A public issue would tell everyone first |
+| Secret scanning, with push protection | on | GitHub's default for a public repository, held on |
+| Workflows' token | read only, and can't approve pull requests | A workflow asks for what more it needs |
+| Actions | only by full commit hash | A tag can be moved to other code. Dependabot gives no alerts for an action named by its hash, so the hosted CI needs another way to keep them up to date |
+| Workflows on pull requests from forks | wait for approval, for everyone outside the project | They run code that nobody has read |
+
+- **The ruleset is found by its name**, and made if there is none. Its
+  state, branches, exceptions and list of rules have to match exactly, so an
+  added exception is a difference. Of a rule's parameters, only those in
+  the table are compared, so one that GitHub adds later isn't a difference,
+  and it keeps its value when the script changes the rule.
+- **Any other setting, and any other ruleset, is left alone.**
+- **The merge gate doesn't run this check.** It needs the network and the
+  owner's login, which `scripts/check` must not depend on
+  (`Run_CI_Locally`).
+- **Required checks aren't here yet.** They come with the hosted CI, and
+  so does the choice of whether the owner's exception can be narrowed.
+
 ## Traceability
 
 | Diagram | Requirements |
@@ -897,6 +977,7 @@ flowchart TD
 | 3. Install trlc-gui from a clone | `Local_Build_And_Install`, `Getting_Started_Guide`, `Python_With_Tk`, `Missing_Fonts_Hint`, `Missing_Tkinter_Hint`, `Smooth_Fonts`, `Run_Without_Xft`, `Command_Line_Launch` |
 | 4. Set up a clone for development | `Developer_Guide`, `Merge_Gate`, `Run_CI_Locally` |
 | 5. Update master from the remote | `Update_From_Remote`, `Merge_Gate`, `Test_Every_Master_Commit` |
+| 6. Apply the GitHub settings | `Repository_Settings`, `Protected_Remote_Master` |
 
 ## Decisions made while drawing
 
@@ -950,3 +1031,6 @@ flowchart TD
 | Does the gate make the developer wait? | Yes. A merge only completes once its checks have passed. | Diagram 1 |
 | Requirements with no test yet, because they aren't implemented? | Pending while their roadmap item is open, read from the item's "Implement and verify `<package>.<Name>`" line, where the package is `TRLC_GUI` or `TRLC_GUI_Process`. They must have a test, or a `verified_without_test` justification, once the item closes. Found while implementing: a strict report would have failed every merge. | Diagram 2 |
 | Where is a requirement's reason for having no test recorded? | In a `verified_without_test` field on the requirement in TRLC. `# lobster-exclude:` can't do it: in a test it excuses the test from tracing, not a requirement. | Diagram 2 |
+| Does the protection of the remote's master hold for the owner too? | No, not until a hosted CI runs the gate: the owner has to push what `scripts/merge` made. Force pushes and deletion are left open to the owner as well, by the owner's choice on 2026-12-26, until the project gets more contributors. | `Protected_Remote_Master`, diagram 6 |
+| Set GitHub up by hand, or with a script? | A script, `scripts/setup-github`, so the settings are reviewed, can be applied again, and can be checked for changes made on the web page. | `Repository_Settings`, diagram 6 |
+| How many approvals does a pull request need? | One. With none, anyone with write access could merge their own pull request unread. The owner bypasses the rule, so it costs the owner nothing. Found in the architecture review. | `Protected_Remote_Master`, diagram 6 |
