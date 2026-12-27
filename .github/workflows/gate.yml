@@ -65,8 +65,11 @@ jobs:
     needs: [admit, check]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    # Holds the App's key, and only master may use it.
-    environment: gate
+    # Holds the App's key, and only master may use it. Nothing is deployed, so
+    # GitHub isn't to list each merge as a deployment.
+    environment:
+      name: gate
+      deployment: false
     # Never two merges at once (One_Merge_At_A_Time).
     concurrency:
       group: gate-merge

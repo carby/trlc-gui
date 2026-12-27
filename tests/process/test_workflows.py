@@ -216,7 +216,8 @@ def test_only_the_job_that_merges_can_get_the_key():
     environments = [key for key, body in all_jobs().items()
                     if "environment" in body]
     assert environments == [("gate.yml", "merge")]
-    assert gate_job("merge")["environment"] == "gate"
+    assert gate_job("merge")["environment"] == {
+        "name": "gate", "deployment": False}
     # Named once in all the workflows, in the step that signs in as the App.
     named = [text for name in NAMES for text in strings(workflow(name))
              if re.search(r"\bsecrets\b", text)]

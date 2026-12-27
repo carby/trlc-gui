@@ -177,6 +177,10 @@ flowchart LR
   the step that signs in as the App gets it, in the job that merges, and
   that job checks out nothing from the pull request (`Gate_Isolation`). The
   App may write contents, pull requests and workflows, nothing else.
+- **A merge isn't listed as a deployment.** GitHub lists each job with an
+  environment as one, unless it says `deployment: false`. In the trial
+  repository, a job on another branch and one on a tag named `master` were
+  still refused the environment, and one on master got the key.
 - **The job that runs the code of the pull request** has a token that can
   only read, and git isn't left with one. It takes `scripts/check` from
   master. The only thing used from it is whether it
