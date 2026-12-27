@@ -15,13 +15,14 @@ flowchart TD
     pipe --> ok{"passed?"}
     ok -->|"[no]"| fix("the author fixes it")
     fix --> push
-    ok -->|"[yes]"| look("the owner reviews it, and approves it<br/>if it is someone else's")
+    ok -->|"[yes]"| look("the owner sees that it is one commit, reviews it,<br/>and approves it if it is someone else's")
     look --> gate("the owner starts the gate for that commit:<br/>scripts/merge &lt;number&gt; [diagram 2]")
     gate --> res{"result?"}
     res -->|"[merged]"| done(((" "))):::final
     res -->|"[refused: busy]"| wait("wait for the other merge")
-    wait --> rebase("rebase onto master and push")
+    wait --> rebase("rebase onto master as one commit,<br/>and force-push")
     res -->|"[refused: behind master]"| rebase
+    res -->|"[refused: several commits]"| rebase
     rebase --> pipe
     res -->|"[failed]"| fix
 
@@ -31,9 +32,9 @@ flowchart TD
 
 - **A branch is squashed before it is pushed**, so each commit that gets to
   GitHub is checked, and its message is the pull request's title and
-  description. That is a rule for those who work here (`CLAUDE.md`), not one
-  that the gate enforces: it squashes a branch of several commits all the
-  same.
+  description. Nothing stops a push of several commits, but the gate refuses
+  the pull request (`Single_Commit_Branch`). A change after a review amends the
+  one commit, and is force-pushed.
 - **One definition of the checks.** `check-commit.yml` is a workflow that
   other workflows call: it checks out one commit, installs the tools and
   runs `scripts/check`, within a time limit. The check pipeline and the gate
@@ -95,17 +96,25 @@ flowchart TD
 ```
 
 The commit may be merged if all of these hold (`Up_To_Date_Branch`,
-`Owner_Starts_Gate`, `Linear_Master`). They are checked at the start, and
-again just before the merge:
+`Single_Commit_Branch`, `Owner_Starts_Gate`, `Linear_Master`). They are
+checked at the start, and again just before the merge:
 
 | Condition | Told if not |
 |---|---|
 | The pull request is open, not a draft, and into master | what it is instead |
 | The commit is its newest | review the new commit, and start again |
-| Master's tip is the commit that this gate run is from, and the pull request contains it | rebase onto master, push, and start again |
+| Master's tip is the commit that this gate run is from, and the pull request contains it | rebase onto master as one commit, force-push, and start again |
+| The pull request has one commit on top of master's tip | squash the branch into one commit, force-push, and start again; or, if it has none, that it changes nothing |
 | The description isn't empty | write one: it becomes the commit message |
-| The owner opened the pull request and pushed the commit, or has approved that very commit | the owner has to approve it; or, for a pull request of the owner's that someone else pushed to, which GitHub doesn't let the owner approve, push a commit of the owner's own on top |
+| The owner opened the pull request and pushed the commit, or has approved that very commit | the owner has to approve it; or, for a pull request of the owner's that someone else pushed to, which GitHub doesn't let the owner approve, amend the commit and force-push it as the owner |
 
+- **How many commits** is in the same answer from GitHub as whether the branch
+  is behind: its comparison of master's tip with the commit. A merge of master
+  into the branch counts as a commit too, and so does a change made on
+  GitHub's web page, so a branch updated in those ways is refused.
+- **GitHub still does a squash merge** of that one commit. It marks the pull
+  request as merged and takes the title and the description as the message,
+  which a merge that only moves master forward wouldn't.
 - **Who pushed a commit** is in the repository's activity on GitHub, where
   the author in the commit itself can be anyone. If it isn't found there, as
   for a fork, the owner's approval is needed. What counts is the owner's
@@ -249,8 +258,8 @@ commit is in, they refuse every new commit and branch.
 
 | Part | Requirements |
 |---|---|
-| 1. From a branch to master | `Check_Pipeline`, `Up_To_Date_Branch`, `One_Merge_At_A_Time` |
-| 2. The gate | `Hosted_Merge_Gate`, `One_Merge_At_A_Time`, `Up_To_Date_Branch`, `Linear_Master`, `Owner_Starts_Gate` |
+| 1. From a branch to master | `Check_Pipeline`, `Up_To_Date_Branch`, `Single_Commit_Branch`, `One_Merge_At_A_Time` |
+| 2. The gate | `Hosted_Merge_Gate`, `One_Merge_At_A_Time`, `Up_To_Date_Branch`, `Single_Commit_Branch`, `Linear_Master`, `Owner_Starts_Gate` |
 | 3. Who can do what | `Gate_Isolation`, `Only_Gate_Changes_Master` |
 | 4. Settings | `Only_Gate_Changes_Master`, `Repository_Settings` |
 
@@ -261,6 +270,7 @@ commit is in, they refuse every new commit and branch.
 | Who makes the commit on master? | GitHub's squash merge, asked for by the App. A commit pushed by the gate would leave the pull request unmerged on GitHub. |
 | Keep a lock, or look at the other runs? | Look at the runs. A lock, such as a branch, is left behind by a run that dies, and then needs a rule for when it is stale. |
 | Rebase in the gate? | Not now: `Up_To_Date_Branch`. When it does, it needs a branch of its own, and part 2 changes. |
+| Squash a branch of several commits, or refuse it? | Refuse it. Then the one commit that was checked and reviewed is the one that is merged, and squashing before the push stays a habit. |
 | Skip tests that passed before? | No. The gate checks one commit for each pull request, not every commit of a branch, and on GitHub's machines. |
 | Start the gate with a command, a label or a comment? | A command. A label or a comment starts a workflow with text from others in it, and names no commit. |
 | Keep the name `scripts/merge`? | Yes. It is still how a change is merged, and agents and people know it. |

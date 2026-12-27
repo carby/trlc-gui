@@ -270,17 +270,17 @@ To work on trlc-gui, in a fresh clone:
    Then open a pull request against master of carby/trlc-gui. Its title and
    description become the message of the commit on master, so a pull request
    without a description is refused. GitHub runs every check on the newest
-   commit; for a fork, once the owner has allowed it. A branch of several
-   commits is accepted too, but only the newest is checked, and the gate
-   squashes them.
+   commit; for a fork, once the owner has allowed it. A pull request of
+   several commits is refused when it is to be merged. GitHub's web page adds
+   a commit for each change made there, so squash those too.
 
    After a review, or when master has moved, change that one commit, rebase
    it onto master, and push again with `git push --force-with-lease`.
 
 4. **Merge a pull request**, as the owner. This needs `python3` 3.11 or newer,
    and [GitHub's CLI](https://cli.github.com/), `gh`, logged in as the owner
-   (`gh auth login`). For someone else's pull request, first approve its
-   newest commit on GitHub. Then:
+   (`gh auth login`). See that the pull request is one commit, and for someone
+   else's, approve that commit on GitHub. Then:
 
    ```bash
    scripts/merge <number>
@@ -289,7 +289,8 @@ To work on trlc-gui, in a fresh clone:
    It starts the merge gate for the newest commit, waits, and says how it
    went. The gate runs every check again, and makes the pull request one
    commit on master. It takes one pull request at a time and refuses one that
-   is behind master: then rebase, push and start again.
+   is behind master or has several commits: then make it one commit on top of
+   master, force-push and start again.
    [The merge gate](docs/process/merge-gate.md) describes all of it.
 
 5. **Update master** with `git pull --ff-only`. In a clone of a fork, make

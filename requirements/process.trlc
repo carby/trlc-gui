@@ -58,7 +58,7 @@ section "Hosted merge gate" {
     description = "When commits are pushed to a pull request or to a branch of the project's GitHub repository, except master and any branch of the merge gate's own, the newest of them shall be checked on GitHub with scripts/check, the command that Run_CI_Locally gives a developer, and the result shall be shown on that commit. For a pull request from a fork, this may wait until the owner has allowed it to run."
     kind        = TRLC_GUI.Kind.Constraint
     priority    = TRLC_GUI.Priority.Must
-    rationale   = "The developer learns that a branch is broken while still working on it, without keeping their own computer busy. The newest commit is enough: a branch is squashed into one commit before it is pushed, and any commits before the newest never reach master by themselves, since the gate squashes them (Linear_Master)."
+    rationale   = "The developer learns that a branch is broken while still working on it, without keeping their own computer busy. The newest commit is enough: a branch is squashed into one commit before it is pushed, and the merge gate refuses a pull request of several (Single_Commit_Branch)."
     derived_from = [Continuous_Integration, Run_CI_Locally]
   }
 
@@ -84,6 +84,14 @@ section "Hosted merge gate" {
     priority    = TRLC_GUI.Priority.Must
     rationale   = "A branch based on an older master was checked against code that master no longer has. Refusing it keeps the gate simple: what it checks is exactly what Check_Pipeline checked and what was reviewed, and a conflict is solved by the branch's author. The price is a rebase and another attempt each time master moves, which is acceptable while pull requests are few. When they aren't, this is the first thing to change: see One_Merge_At_A_Time."
     derived_from = [Hosted_Merge_Gate]
+  }
+
+  TRLC_GUI.Requirement Single_Commit_Branch {
+    description = "The merge gate shall refuse a pull request that has more than one commit on top of master, before it runs any check, and the pull request shall say that the branch has to be squashed into one."
+    kind        = TRLC_GUI.Kind.Constraint
+    priority    = TRLC_GUI.Priority.Must
+    rationale   = "Every commit that gets to GitHub should have been checked, and Check_Pipeline checks only the newest one of a push. A rule in the documentation alone is easily forgotten, and a git hook would have to be turned on in every clone. Refusing at the gate holds for everyone, contributors included."
+    derived_from = [Hosted_Merge_Gate, Check_Pipeline]
   }
 
   TRLC_GUI.Requirement Linear_Master {

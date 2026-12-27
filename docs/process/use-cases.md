@@ -176,8 +176,9 @@ flowchart LR
 - **Propose a change in a pull request** is how every change gets to master,
   the owner's too, whose agents do it (`Hosted_Merge_Gate`).
 - **Take in a pull request** is the owner's part (`Owner_Starts_Gate`):
-  1. Read the change on GitHub. For someone else's, approve its newest
-     commit there: the gate refuses one that isn't approved.
+  1. Read the change on GitHub, first looking that it is one commit. For
+     someone else's, approve that commit there: the gate refuses one that
+     isn't approved, and an approval doesn't outlast a squash.
   2. Run `scripts/merge <number>`, which starts the gate for that commit
      and says how it went.
 
@@ -198,7 +199,7 @@ flowchart LR
 |---|---|
 | Run checks locally | `Run_CI_Locally` |
 | Have a pushed commit checked | `Check_Pipeline` |
-| Pass the merge gate | `Hosted_Merge_Gate`, `One_Merge_At_A_Time`, `Up_To_Date_Branch`, `Linear_Master`, `Gate_Isolation` |
+| Pass the merge gate | `Hosted_Merge_Gate`, `One_Merge_At_A_Time`, `Up_To_Date_Branch`, `Single_Commit_Branch`, `Linear_Master`, `Gate_Isolation` |
 | Run the check suite | `Continuous_Integration`, `Run_CI_Locally` |
 | Check the requirements | `Continuous_Integration` |
 | Check the roadmap | `Continuous_Integration` |
