@@ -134,11 +134,11 @@ again just before the merge:
   the report too, the pull request says nothing, but the next attempt works.
 - **If GitHub doesn't answer the merge request**, the job looks at whether
   the pull request was merged before it calls that a failure.
-- **GitHub makes the commit**: its author is who opened the pull request,
-  and its message the title with the number, and the description, without the
-  carriage returns that GitHub's web page puts in it. The number leads to the
-  pull request, and a comment there, made before the checks start, to the
-  run.
+- **GitHub makes the commit**: its author is who opened the pull request, and
+  its message the title and the description, without the carriage returns
+  that GitHub's web page puts in it, and a last line `Pull-request: #<number>`,
+  beside any `Co-Authored-By`. The number leads to the pull request, and a
+  comment there, made before the checks start, to the run.
 - **A refusal isn't a failed run.** GitHub shows a gate run on master's
   commit, not the pull request's, so a refusal would mark a good commit as
   failed. Failed checks still do.

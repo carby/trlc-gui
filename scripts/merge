@@ -17,7 +17,7 @@ import time
 import traceback
 import unicodedata
 
-from github_api import Failed, api, pages
+from github_api import Failed, api, commit_message, pages
 
 REPOSITORY = "carby/trlc-gui"
 API = f"repos/{REPOSITORY}"
@@ -78,9 +78,8 @@ def show(pull):
         f"{pull['head']['sha']}")
     say("It becomes this commit on master:\n")
     title = " ".join(pull["title"].split("\n"))
-    body = (pull["body"] or "").replace("\r\n", "\n").strip("\n")
-    print(indented(f"{title} (#{pull['number']})\n\n{body}") + "\n",
-          flush=True)
+    message = commit_message(pull["body"] or "", pull["number"])
+    print(indented(f"{title}\n\n{message}") + "\n", flush=True)
 
 
 def check_pipeline(pull):

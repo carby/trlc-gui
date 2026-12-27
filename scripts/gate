@@ -25,7 +25,7 @@ import sys
 import time
 from urllib.parse import quote
 
-from github_api import Failed, api, pages
+from github_api import Failed, api, commit_message, pages
 
 # Seconds before each look at a merge request that failed: GitHub may have
 # merged all the same, and not shown it yet. Ten in all.
@@ -287,8 +287,8 @@ def merge():
         merged = api("PUT", f"{repository()}/pulls/{number}/merge", {
             "merge_method": "squash",
             "sha": sha,
-            "commit_title": f"{title} (#{number})",
-            "commit_message": message.replace("\r\n", "\n"),
+            "commit_title": title,
+            "commit_message": commit_message(message, number),
         }, token=token)["sha"]
     except (Failed, ValueError) as error:
         print(f"gate: {error}", file=sys.stderr)

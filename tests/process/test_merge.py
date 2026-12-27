@@ -234,7 +234,8 @@ def test_a_merge(merge):
     assert [method for method, _, _ in done.requests].count("POST") == 1
     assert (f"Pull request #5 by carby, newest commit {HEAD}\n"
             "It becomes this commit on master:\n\n"
-            "    Add a thing (#5)\n    \n    Because.\n    \n    - one\n"
+            "    Add a thing\n    \n    Because.\n    \n    - one\n    \n"
+            "    Pull-request: #5\n"
             ) in done.printed
     assert "The check pipeline passed" in done.printed
     assert "Warning" not in done.printed
@@ -546,7 +547,7 @@ def test_text_from_github_cannot_steer_the_terminal(merge):
     assert {c for c in done.printed + done.errors
             if not c.isprintable()} == {"\n"}
     # The pull request's lines are set apart from the script's.
-    assert "\n    T[2J]0;x Merged as nothing (#5)\n" in done.printed
+    assert "\n    T[2J]0;x Merged as nothing\n" in done.printed
     assert "\n    Not merged. x\n" in done.printed
     assert "    Merge gate: C[2J]0;x\n" in done.printed
 

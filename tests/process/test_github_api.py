@@ -3,6 +3,7 @@ don't show: lists in pages, and a token of the caller's."""
 
 import json
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -60,3 +61,35 @@ def test_a_token_is_used_for_its_own_request_only(requests):
     github_api.api("GET", "list")
     assert [token for _, token in requests()] == ["another", "own"]
     assert os.environ["GH_TOKEN"] == "own"
+
+
+@pytest.mark.parametrize("description, message", [
+    ("Because.", "Because.\n\nPull-request: #5"),
+    ("Because.\r\n\r\n- one\r\n\r\n",
+     "Because.\n\n- one\n\nPull-request: #5"),
+    # Beside other trailers, or GitHub would no longer see those.
+    ("Because.\n\nCo-Authored-By: A <a@b>\nFixes: #1\n",
+     "Because.\n\nCo-Authored-By: A <a@b>\nFixes: #1\nPull-request: #5"),
+    # Not a paragraph of trailers.
+    ("Because.\n\nFixes: #1\nand more",
+     "Because.\n\nFixes: #1\nand more\n\nPull-request: #5"),
+    ("See\n\nhttps://example.com/x",
+     "See\n\nhttps://example.com/x\n\nPull-request: #5"),
+    # Nothing but trailers, and a blank line that isn't empty.
+    ("Co-Authored-By: A <a@b>", "Co-Authored-By: A <a@b>\nPull-request: #5"),
+    ("Because.\r\n \r\nFixes:#1", "Because.\n \nFixes:#1\nPull-request: #5"),
+])
+def test_the_number_is_the_last_line_of_the_message(description, message):
+    # lobster-trace: TRLC_GUI_Process.Linear_Master
+    assert github_api.commit_message(description, 5) == message
+
+
+def test_git_sees_the_number_and_the_trailers_beside_it():
+    # lobster-trace: TRLC_GUI_Process.Linear_Master
+    for above in "", "Because.\n\n":
+        message = github_api.commit_message(
+            f"{above}Co-Authored-By: A <a@b>", 5)
+        seen = subprocess.run(
+            ["git", "interpret-trailers", "--parse"], text=True, check=True,
+            input=f"Title\n\n{message}\n", capture_output=True).stdout
+        assert seen == "Co-Authored-By: A <a@b>\nPull-request: #5\n"
