@@ -8,7 +8,7 @@ gate = "the command is seen to push one checked commit and leave the working bra
 depends_on = ["hosted-merge-gate"]
 
 [refs]
-files = ["scripts/gate", "docs/process/merge-gate.md", "docs/process/roadmap-item-workflow.md", "README.md"]
+files = ["scripts/hosted-gate", "docs/process/merge-gate.md", "docs/process/roadmap-item-workflow.md", "README.md"]
 +++
 
 Have a command squash a branch into one commit and check that commit before it is pushed, and have the merge gate refuse a pull request of several commits.

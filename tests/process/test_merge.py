@@ -2,9 +2,9 @@
 it went (Owner_Starts_Gate). A mistake in it could tell the owner that
 something is on master when it isn't, or start the gate twice.
 
-As in test_gate.py, the script runs against a stand-in gh, alone on its PATH,
-with a HOME of its own, so it can't reach the network or the real login. Time
-passes only when the script sleeps.
+As in test_hosted_gate.py, the script runs against a stand-in gh, alone on its
+PATH, with a HOME of its own, so it can't reach the network or the real login.
+Time passes only when the script sleeps.
 """
 
 import json

@@ -1,6 +1,6 @@
-"""scripts/gate, the merge gate's decisions (Hosted_Merge_Gate). A mistake in
-it could put unchecked or unwanted code on master, or leave a pull request
-without a word about why.
+"""scripts/hosted-gate, the merge gate's decisions (Hosted_Merge_Gate). A
+mistake in it could put unchecked or unwanted code on master, or leave a pull
+request without a word about why.
 
 The script runs against a stand-in gh, alone on its PATH, which keeps a
 repository in a file, answers as GitHub does and logs each request with its
@@ -21,7 +21,7 @@ from pathlib import Path
 import pytest
 
 SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
-SCRIPT = SCRIPTS / "gate"
+SCRIPT = SCRIPTS / "hosted-gate"
 REPO = "repos/carby/trlc-gui"
 OWNER = "carby"
 TIP = "a" * 40          # master, where the run is from
@@ -940,4 +940,4 @@ def test_a_report_that_cannot_be_given_fails(runs, name):
     # lobster-trace: TRLC_GUI_Process.Hosted_Merge_Gate
     done = runs[name]
     assert done.status == 1 and done.comments == []
-    assert re.search(r"gate: \w+ repos/", done.printed)
+    assert re.search(r"hosted-gate: \w+ repos/", done.printed)

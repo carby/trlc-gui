@@ -1,6 +1,11 @@
 # The check pipeline (Check_Pipeline): the newest commit of a branch, or of a
 # pull request from a fork. See docs/process/merge-gate.md.
-name: check
+name: pull request check
+# Empty, and so GitHub's own title, for a run that checks something.
+run-name: >-
+  ${{ github.event_name == 'pull_request' &&
+  github.event.pull_request.head.repo.full_name == github.repository &&
+  'nothing to do, checked when pushed' || '' }}
 
 on:
   push:
@@ -25,6 +30,7 @@ concurrency:
 
 jobs:
   check:
+    name: pull request check
     # A pull request from this repository was checked when it was pushed.
     if: >-
       github.event_name != 'pull_request' ||

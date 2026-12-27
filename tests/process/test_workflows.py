@@ -121,7 +121,7 @@ def test_the_workflows_have_only_the_expected_keys_and_jobs():
     assert set(workflow("check-commit.yml")) == {
         "name", "on", "permissions", "jobs"}
     assert set(workflow("check.yml")) == {
-        "name", "on", "permissions", "concurrency", "jobs"}
+        "name", "run-name", "on", "permissions", "concurrency", "jobs"}
     assert set(workflow("gate.yml")) == {
         "name", "run-name", "on", "permissions", "jobs"}
     assert set(workflow("check-commit.yml")["jobs"]) == {"check"}
@@ -137,11 +137,11 @@ def test_the_jobs_have_only_the_expected_keys():
     # secrets for a called workflow, and no container or strategy.
     runs = {"runs-on", "timeout-minutes", "steps"}
     assert {key: set(body) for key, body in all_jobs().items()} == {
-        ("check-commit.yml", "check"): runs,
-        ("check.yml", "check"): {"if", "uses", "with"},
+        ("check-commit.yml", "check"): runs | {"name"},
+        ("check.yml", "check"): {"name", "if", "uses", "with"},
         ("gate.yml", "admit"): runs | {"permissions", "outputs"},
         ("gate.yml", "check"): {
-            "needs", "if", "permissions", "uses", "with"},
+            "name", "needs", "if", "permissions", "uses", "with"},
         ("gate.yml", "merge"): runs | {
             "needs", "environment", "concurrency", "permissions", "outputs"},
         ("gate.yml", "report"): runs | {"needs", "if", "permissions"},
@@ -158,6 +158,24 @@ def test_the_check_pipeline_runs_on_branches_and_pull_requests():
         "push": {"branches-ignore": ["master"]},
         "pull_request": {"types": ["opened", "synchronize", "reopened"]},
     }
+
+
+def test_the_names_tell_the_two_checks_apart():
+    # lobster-trace: TRLC_GUI_Process.Check_Pipeline
+    # lobster-trace: TRLC_GUI_Process.Hosted_Merge_Gate
+    assert workflow("check.yml")["name"] == "pull request check"
+    assert {key: body["name"] for key, body in all_jobs().items()
+            if "name" in body} == {
+        ("check.yml", "check"): "pull request check",
+        ("gate.yml", "check"): "gate check",
+        ("check-commit.yml", "check"): "run",
+    }
+    # Of the two runs for a branch with a pull request, the one that is
+    # skipped says so.
+    assert workflow("check.yml")["run-name"] == expression(
+        "github.event_name == 'pull_request' && "
+        "github.event.pull_request.head.repo.full_name == github.repository "
+        "&& 'nothing to do, checked when pushed' || ''")
 
 
 def test_the_gate_is_only_started_by_hand():
@@ -274,7 +292,7 @@ def test_the_jobs_that_decide_run_only_what_is_on_master():
         assert steps[0]["with"] == {
             "ref": expression("github.sha"), "persist-credentials": False}
         assert all("if" not in step for step in steps), job
-        assert gate_step(job)["run"] == f"scripts/gate {job}"
+        assert gate_step(job)["run"] == f"scripts/hosted-gate {job}"
 
 
 def test_nothing_is_cached():
@@ -447,7 +465,7 @@ def test_every_job_has_a_time_limit():
     }
 
 
-# The interface between scripts/gate and gate.yml: what each command gets
+# Between scripts/hosted-gate and gate.yml: what each command gets
 # besides GitHub's own variables.
 ENVIRONMENT = {
     "admit": {

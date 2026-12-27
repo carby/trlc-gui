@@ -40,7 +40,10 @@ flowchart TD
   both call it, so they can't drift apart (`Check_Pipeline`,
   `Hosted_Merge_Gate`). The pipeline runs the `scripts/check` of the commit;
   the gate has master's copied over it first. A check that is too costly for
-  each push becomes another job in the gate.
+  each push becomes another job in the gate. On GitHub the two are named
+  `pull request check / run` and `gate check / run`. A pull request from this
+  repository also gets a skipped `pull request check`, whose title in the list of
+  runs says that there is nothing to do.
 - **The check pipeline**, `check.yml`, runs on a push to any branch but
   master, and on a pull request from a fork, whose pushes happen elsewhere,
   on its newest commit rather than GitHub's trial merge. A new push stops
@@ -59,7 +62,7 @@ flowchart TD
 
 `gate.yml` is started by hand (`workflow_dispatch`) with the number of the
 pull request and the commit. It has four jobs. The decisions are in a
-script, `scripts/gate`, so that tests can cover them without GitHub.
+script, `scripts/hosted-gate`, so that tests can cover them without GitHub.
 
 | Job | Runs | Does |
 |---|---|---|
