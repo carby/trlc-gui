@@ -2,7 +2,7 @@
 id = "hosted-merge-gate"
 title = "Run the merge gate on GitHub"
 bucket = "now"
-rank = 1
+rank = 3
 filed = 2026-12-26
 gate = "the requirements named below are verified as the test plan says, on carby/trlc-gui where it needs GitHub; the requirements they replace are removed with their code; and `scripts/setup-github --check` finds no difference with master changed only by the gate"
 

@@ -2,7 +2,7 @@
 id = "squash-before-push"
 title = "Squash a branch before it is pushed, and have the gate hold it to that"
 bucket = "now"
-rank = 2
+rank = 4
 filed = 2026-12-27
 gate = "the command is seen to push one checked commit and leave the working branch alone, and to push nothing when a check fails or master conflicts; and the merge gate is seen to refuse a pull request of two commits"
 depends_on = ["hosted-merge-gate"]

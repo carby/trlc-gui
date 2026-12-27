@@ -1,11 +1,10 @@
 +++
 id = "packaging-requirements"
 title = "Write requirements for packaging, installation, CI deployment and getting started"
-bucket = "later"
-rank = 4
+bucket = "now"
+rank = 1
 filed = 2026-12-15
-updated = 2026-12-25
-blocked_on = "a hosted CI to publish from: PyPI is chosen (decisions.md, 2026-12-18), and GitHub runs the checks since 2026-12-27, but no workflow publishes yet"
+updated = 2026-12-27
 
 [refs]
 files = ["requirements/gui.trlc", "requirements/process.trlc", "docs/gui/package-diagrams.md", "docs/process/use-cases.md", "docs/process/activity-diagrams.md"]
@@ -30,8 +29,6 @@ A plain `pip install` outside a virtual environment is refused there (`externall
 
 Decided on 2026-12-18 (decisions.md): trlc-gui is published on PyPI, once the repository is on GitHub. Until then, `Local_Build_And_Install` covers building and installing from a clone, and `Getting_Started_Guide` the end-user guidance; what is left here is publishing, installing from PyPI, and deployment in CI. Publishing needs, found in the DevOps review of the branch that made the decision (the license, also found there, is chosen: `License`):
 - package metadata in pyproject.toml: `description`, `readme = "README.md"` (so PyPI shows the README, and the sdist has it), project URLs and Python version classifiers;
-- a versioning and release-tag policy: the version is a static 0.1.0, and PyPI accepts each version only once;
-- PyPI trusted publishing from the hosted CI;
 - reserving the name trlc-gui on PyPI early, rather than relying on it being free.
 
 Architecture: the local install is drawn in `docs/process/use-cases.md`, diagram 2, and `docs/process/activity-diagrams.md`, diagram 3. Installing from PyPI belongs beside them: a use case in diagram 2 and a flow next to diagram 3, which the README then switches to. Publishing from a hosted CI would extend the check pipeline in diagram 1 of the use cases.
@@ -39,3 +36,5 @@ Architecture: the local install is drawn in `docs/process/use-cases.md`, diagram
 Done when those requirements are filed in `requirements/`, the test plan says how each is verified, and each requirement that needs work has its own roadmap item. `installable-with-default-python` may be folded into one of them.
 
 When the repository is public: replace the README's `git clone <repository> trlc-gui` placeholder with its URL, and switch its install commands to PyPI. Point the messages of `Missing_Tkinter_Hint` and `Missing_Fonts_Hint` to the public instructions too.
+
+**2026-12-27: the publishing itself, with the version policy, is now `delivery-pipeline`** (`Delivery_Pipeline`, `Release_On_Source_Change`, `Semantic_Version`, `Version_Request_Check`), which depends on this item. So nothing blocks this one any more. The package metadata has to be in place before the first release, since a file on PyPI can't be changed. The README's switch to PyPI belongs in the pull request that turns the pipeline on: before it, the commands would fail, and after it, the page on PyPI would show the old ones until the next release.

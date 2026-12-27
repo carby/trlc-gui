@@ -41,45 +41,48 @@ work is done. **Close it in the same branch as the code**, so it moves to
 ```mermaid
 flowchart LR
   subgraph b_now ["Now"]
-    i_hosted_merge_gate["1 · Run the merge gate on GitHub"]
-    i_squash_before_push["2 · Squash a branch before it is pushed…"]
-    i_gate_test_avoidance["3 · Make the check faster, and avoid tests…"]
+    i_packaging_requirements["1 · Write requirements for packaging…"]
+    i_delivery_pipeline["2 · Release to PyPI and GitHub by itself…"]
+    i_hosted_merge_gate["3 · Run the merge gate on GitHub"]
+    i_squash_before_push["4 · Squash a branch before it is pushed…"]
+    i_gate_test_avoidance["5 · Make the check faster, and avoid tests…"]
   end
   subgraph b_later ["Later"]
     i_python_3_15["2 · Implement and test Supports_Python_3_15"]
     i_installable_with_default_python["3 · Installable with uv's default Python"]
-    i_packaging_requirements["4 · Write requirements for packaging…"]
     i_test_every_python_version["6 · Test every supported Python version in…"]
     i_separate_agent_login["7 · Give agents a GitHub login of their own"]
     i_gate_run_diagram["8 · Draw the path of a change on the merge…"]
   end
   b_now ~~~ b_later
+  i_packaging_requirements --> i_delivery_pipeline
   i_hosted_merge_gate --> i_squash_before_push
   i_squash_before_push --> i_gate_test_avoidance
   i_hosted_merge_gate --> i_test_every_python_version
   i_hosted_merge_gate --> i_separate_agent_login
   i_squash_before_push --> i_gate_run_diagram
   classDef ready stroke-width: 3px
-  class i_hosted_merge_gate ready
+  class i_packaging_requirements,i_hosted_merge_gate ready
   classDef later stroke-dasharray: 5 5
-  class i_python_3_15,i_installable_with_default_python,i_packaging_requirements,i_test_every_python_version,i_separate_agent_login,i_gate_run_diagram later
+  class i_python_3_15,i_installable_with_default_python,i_test_every_python_version,i_separate_agent_login,i_gate_run_diagram later
 ```
 
-### Now (3)
+### Now (5)
 
-1. [Run the merge gate on GitHub](items/hosted-merge-gate.md) — filed 2026-12-26<br>  **Gate:** the requirements named below are verified as the test plan says, on carby/trlc-gui where it needs GitHub; the requirements they replace are removed with their code; and `scripts/setup-github --check` finds no difference with master changed only by the gate
-2. [Squash a branch before it is pushed, and have the gate hold it to that](items/squash-before-push.md) — filed 2026-12-27<br>  **Gate:** the command is seen to push one checked commit and leave the working branch alone, and to push nothing when a check fails or master conflicts; and the merge gate is seen to refuse a pull request of two commits<br>  **Depends on:** [Run the merge gate on GitHub](items/hosted-merge-gate.md)
-3. [Make the check faster, and avoid tests that tell nothing new](items/gate-test-avoidance.md) — filed 2026-12-27<br>  **Gate:** the time of scripts/check and of a gate run is measured before and after, on GitHub and on the developer's machine, and the user finds it fast enough; a change that breaks something is still seen to be refused<br>  **Depends on:** [Squash a branch before it is pushed, and have the gate hold it to that](items/squash-before-push.md)
+1. [Write requirements for packaging, installation, CI deployment and getting started](items/packaging-requirements.md) — filed 2026-12-15
+2. [Release to PyPI and GitHub by itself after a merge](items/delivery-pipeline.md) — filed 2026-12-27<br>  **Gate:** a pull request that asks for the wrong version is seen to fail its check; a merge that changes src/ is seen to give the same new version as a tag, on PyPI and as a GitHub release, and a merge that changes only documentation to give none<br>  **Depends on:** [Write requirements for packaging, installation, CI deployment and getting started](items/packaging-requirements.md)
+3. [Run the merge gate on GitHub](items/hosted-merge-gate.md) — filed 2026-12-26<br>  **Gate:** the requirements named below are verified as the test plan says, on carby/trlc-gui where it needs GitHub; the requirements they replace are removed with their code; and `scripts/setup-github --check` finds no difference with master changed only by the gate
+4. [Squash a branch before it is pushed, and have the gate hold it to that](items/squash-before-push.md) — filed 2026-12-27<br>  **Gate:** the command is seen to push one checked commit and leave the working branch alone, and to push nothing when a check fails or master conflicts; and the merge gate is seen to refuse a pull request of two commits<br>  **Depends on:** [Run the merge gate on GitHub](items/hosted-merge-gate.md)
+5. [Make the check faster, and avoid tests that tell nothing new](items/gate-test-avoidance.md) — filed 2026-12-27<br>  **Gate:** the time of scripts/check and of a gate run is measured before and after, on GitHub and on the developer's machine, and the user finds it fast enough; a change that breaks something is still seen to be refused<br>  **Depends on:** [Squash a branch before it is pushed, and have the gate hold it to that](items/squash-before-push.md)
 
 ### Next (0)
 
 *Empty.*
 
-### Later (6)
+### Later (5)
 
 2. [Implement and test Supports_Python_3_15](items/python-3-15.md) — filed 2026-12-15<br>  **Blocked on:** trlc installing on CPython 3.15: trlc 4.0.0 declares requires-python <3.15 and pins PyVCG[api]==1.0.12, which pins cvc5==1.3.4, which has no cp315 wheels
 3. [Installable with uv's default Python](items/installable-with-default-python.md) — filed 2026-12-15<br>  **Blocked on:** cvc5 wheels for free-threaded CPython: no cvc5 release has one, and trlc pins cvc5 1.3.4 through PyVCG
-4. [Write requirements for packaging, installation, CI deployment and getting started](items/packaging-requirements.md) — filed 2026-12-15<br>  **Blocked on:** a hosted CI to publish from: PyPI is chosen (decisions.md, 2026-12-18), and GitHub runs the checks since 2026-12-27, but no workflow publishes yet
 6. [Test every supported Python version in a hosted CI](items/test-every-python-version.md) — filed 2026-12-22<br>  **Blocked on:** whether every push runs the checks on all versions, or only the merge gate<br>  **Depends on:** [Run the checks on any supported Python version](archive/checks-on-any-python.md) (shipped), [Run the merge gate on GitHub](items/hosted-merge-gate.md)
 7. [Give agents a GitHub login of their own](items/separate-agent-login.md) — filed 2026-12-26<br>  **Blocked on:** whether it is worth setting up, and which kind of login: the user wants it eventually, but on 2026-12-26 it wasn't pressing<br>  **Depends on:** [Run the merge gate on GitHub](items/hosted-merge-gate.md)
 8. [Draw the path of a change on the merge gate's run page](items/gate-run-diagram.md) — filed 2026-12-27<br>  **Blocked on:** is GitHub's own graph of the gate's jobs, with clearer names, enough?<br>  **Depends on:** [Squash a branch before it is pushed, and have the gate hold it to that](items/squash-before-push.md)
