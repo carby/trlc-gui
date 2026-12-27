@@ -43,6 +43,7 @@ flowchart LR
   subgraph b_now ["Now"]
     i_hosted_merge_gate["1 · Run the merge gate on GitHub"]
     i_squash_before_push["2 · Squash a branch before it is pushed…"]
+    i_gate_test_avoidance["3 · Make the check faster, and avoid tests…"]
   end
   subgraph b_later ["Later"]
     i_python_3_15["2 · Implement and test Supports_Python_3_15"]
@@ -54,6 +55,7 @@ flowchart LR
   end
   b_now ~~~ b_later
   i_hosted_merge_gate --> i_squash_before_push
+  i_squash_before_push --> i_gate_test_avoidance
   i_hosted_merge_gate --> i_test_every_python_version
   i_hosted_merge_gate --> i_separate_agent_login
   i_squash_before_push --> i_gate_run_diagram
@@ -63,10 +65,11 @@ flowchart LR
   class i_python_3_15,i_installable_with_default_python,i_packaging_requirements,i_test_every_python_version,i_separate_agent_login,i_gate_run_diagram later
 ```
 
-### Now (2)
+### Now (3)
 
 1. [Run the merge gate on GitHub](items/hosted-merge-gate.md) — filed 2026-12-26<br>  **Gate:** the requirements named below are verified as the test plan says, on carby/trlc-gui where it needs GitHub; the requirements they replace are removed with their code; and `scripts/setup-github --check` finds no difference with master changed only by the gate
 2. [Squash a branch before it is pushed, and have the gate hold it to that](items/squash-before-push.md) — filed 2026-12-27<br>  **Gate:** the command is seen to push one checked commit and leave the working branch alone, and to push nothing when a check fails or master conflicts; and the merge gate is seen to refuse a pull request of two commits<br>  **Depends on:** [Run the merge gate on GitHub](items/hosted-merge-gate.md)
+3. [Make the check faster, and avoid tests that tell nothing new](items/gate-test-avoidance.md) — filed 2026-12-27<br>  **Gate:** the time of scripts/check and of a gate run is measured before and after, on GitHub and on the developer's machine, and the user finds it fast enough; a change that breaks something is still seen to be refused<br>  **Depends on:** [Squash a branch before it is pushed, and have the gate hold it to that](items/squash-before-push.md)
 
 ### Next (0)
 

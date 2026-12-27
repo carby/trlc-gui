@@ -384,7 +384,7 @@ The settings, which the script holds as data:
 | Ruleset `master`, on `refs/heads/master` | active; the merge gate's App, `carby-merge-gate` (ID 6410044), may always bypass it, and nobody else, the owner included | The gate merges as the App (`Only_Gate_Changes_Master`) |
 | Its rules | no updates; no force push; no deletion; linear history | "No updates" refuses every change that isn't by an exception |
 | Default branch | `master` | The ruleset and the README name it |
-| Offer to update a pull request's branch | off | It merges master into the branch, and this project rebases instead (`Up_To_Date_Branch`) |
+| Offer to update a pull request's branch | off | It merges master into the branch, and this project rebases instead (`Up_To_Date_Branch`, `Single_Commit_Branch`) |
 | Delete a branch when its pull request is merged | on | A squashed branch has nothing more to give |
 | Auto-merge | off | Only the gate merges, when the owner starts it |
 | Issues | on | The way in for users |

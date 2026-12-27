@@ -31,7 +31,7 @@ The main branch is `master` on GitHub, `carby/trlc-gui`. It is linear, and chang
 - **Squash the branch into one commit on top of the newest master, run `scripts/check` on that commit, and only then push it.** Do it in a throwaway branch; the commits made while working stay local. After a review or a rebase, amend that commit and `git push --force-with-lease` the branch.
 - Its message says all that the change does, and is the title and description of the pull request too (`gh pr create --fill`): the gate makes those the commit on master, and refuses an empty description. Change both if one changes.
 - Each push has its newest commit checked on GitHub, with `scripts/check`.
-- `scripts/merge <number>` starts the gate for the pull request's newest commit, waits and says how it went. It takes one at a time, and refuses a branch that is behind master: rebase, push and start again. Starting it is the owner's approval, so only with the user's explicit OK.
+- `scripts/merge <number>` starts the gate for the pull request's newest commit, waits and says how it went. It takes one at a time, and refuses a branch that is behind master or has more than one commit: make it one commit on top of master, force-push and start again. Starting it is the owner's approval, so only with the user's explicit OK.
 - The gate uses master's `scripts/check` and workflows, so a change to those is first used on the next pull request.
 - Update master with `git pull --ff-only`. If that is refused in an old clone, see "For developers" in `README.md`.
 

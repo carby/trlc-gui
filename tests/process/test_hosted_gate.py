@@ -157,7 +157,8 @@ if what == "git/ref/heads/master":
 if parts[0] == "compare":
     base, _, head = parts[1].partition("...")
     assert base == state["started_from"] and head in state["commits"], what
-    answer(200, {"behind_by": state["behind_by"]})
+    answer(200, {"behind_by": state["behind_by"],
+                 "ahead_by": state["ahead_by"]})
 if parts[:2] == ["git", "commits"]:
     answer(200, state["commits"][parts[2]])
 if parts[0] == "issues" and parts[2:] == ["comments"] and method == "POST":
@@ -217,6 +218,7 @@ GOOD = {
     "tip": TIP,
     "started_from": TIP,
     "behind_by": 0,
+    "ahead_by": 1,
     "pulls": {"5": {
         "number": 5, "state": "open", "draft": False, "merged": False,
         "merge_commit_sha": TRIAL, "title": TITLE, "body": BODY,
@@ -404,9 +406,10 @@ def decision(name, words, change=None, traces=("Hosted_Merge_Gate",), **env):
 
 
 NOT_OWNER = "Only carby, the owner,"
-BEHIND = "Rebase onto master"
+BEHIND = "Rebase onto master as one commit"
+SEVERAL = "Squash them into one"
 EMPTY = "description is empty"
-PUSH_OWN = "Push a commit of the owner's own on top"
+PUSH_OWN = "Amend the commit, force-push it as the owner"
 APPROVE = "carby has to approve"
 
 STARTS = [
@@ -453,6 +456,23 @@ PULLS = [
              both(in_pull(draft=True), top(behind_by=1))),
     decision("behind and no description", BEHIND,
              both(in_pull(body=""), top(behind_by=1))),
+]
+
+COMMITS = [
+    decision("one commit", None, top(ahead_by=1)),
+    decision("two commits", f"has 2 commits on top of master. {SEVERAL}",
+             top(ahead_by=2)),
+    decision("more commits than GitHub lists", SEVERAL, top(ahead_by=6067)),
+    decision("no commits", "changes nothing", top(ahead_by=0)),
+    # Told in one go, since the rebase can squash too.
+    decision("several and behind", BEHIND, top(ahead_by=2, behind_by=1)),
+    decision("several and no description", SEVERAL,
+             both(in_pull(body=""), top(ahead_by=2))),
+    # Before the approval, which a squash would undo.
+    decision("several and not approved", SEVERAL,
+             both(OTHERS, top(ahead_by=2))),
+    decision("several and approved", SEVERAL,
+             both(OTHERS, top(ahead_by=2, reviews=[review()]))),
 ]
 
 # Who opened it, who pushed the commit, what the owner said.
@@ -535,6 +555,14 @@ def test_which_pull_request_may_be_merged(runs, name, words):
     # lobster-trace: TRLC_GUI_Process.Up_To_Date_Branch
     # lobster-trace: TRLC_GUI_Process.Linear_Master
     # lobster-trace: TRLC_GUI_Process.Hosted_Merge_Gate
+    for command, check in (("admit", check_admitted), ("merge", check_merged)):
+        done = runs[f"{command}: {name}"]
+        check(done) if words is None else check_refused(done, words)
+
+
+@pytest.mark.parametrize("name, words", COMMITS)
+def test_a_pull_request_has_one_commit(runs, name, words):
+    # lobster-trace: TRLC_GUI_Process.Single_Commit_Branch
     for command, check in (("admit", check_admitted), ("merge", check_merged)):
         done = runs[f"{command}: {name}"]
         check(done) if words is None else check_refused(done, words)
@@ -855,7 +883,8 @@ early("admit failed", "gate itself failed", "failure")
 early("admit stopped", "gate itself failed", "cancelled")
 early("admit failed after admitting", "gate itself failed", "failure", "true")
 early("refused", "refused. Why admit.", "success", "false")
-report("checks failed", "checks failed", check="failure", merge="skipped")
+report("checks failed", "checks failed. Fix what the run shows, amend the "
+       "commit, force-push it", check="failure", merge="skipped")
 report("checks stopped", "stopped or timed out", check="cancelled",
        merge="skipped")
 report("checks skipped", "stopped or timed out", check="skipped",

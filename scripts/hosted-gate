@@ -165,11 +165,18 @@ def may_be_merged(number, sha):
                       "Review the new one, and start again with it.")
     started_from = os.environ["GITHUB_SHA"]
     tip = api("GET", f"{repository()}/git/ref/heads/master")["object"]["sha"]
-    if tip != started_from or api(
-            "GET", f"{repository()}/compare/{started_from}...{sha}")[
-            "behind_by"] != 0:
+    branch = api("GET", f"{repository()}/compare/{started_from}...{sha}")
+    if tip != started_from or branch["behind_by"] != 0:
         return refuse("The branch is behind master, or master has moved. "
-                      "Rebase onto master, push, and start again.")
+                      "Rebase onto master as one commit, force-push, and "
+                      "start again.")
+    # Not the length of the list of commits, which GitHub cuts off.
+    if branch["ahead_by"] == 0:
+        return refuse("The pull request changes nothing on top of master.")
+    if branch["ahead_by"] != 1:
+        return refuse(f"The branch has {branch['ahead_by']} commits on top of "
+                      "master. Squash them into one, force-push, and start "
+                      "again.")
     if not (pull["body"] or "").strip():
         return refuse("The description is empty. Write one: it becomes the "
                       "commit message.")
@@ -186,8 +193,8 @@ def may_be_merged(number, sha):
     if opened:
         # GitHub lets nobody approve their own pull request.
         return refuse(f"{owner()} didn't push `{sha[:12]}`, and can't "
-                      "approve their own pull request. Push a commit of the "
-                      "owner's own on top, and start again with it.")
+                      "approve their own pull request. Amend the commit, "
+                      "force-push it as the owner, and start again.")
     return refuse(f"{owner()} has to approve `{sha[:12]}`, then start again.")
 
 
@@ -339,8 +346,9 @@ def outcome(pull, sha):
         return f"refused. {env('REASON', '')}"
     check_result = env("CHECK_RESULT")
     if check_result == "failure":
-        return ("not merged: the checks failed. Fix what the run shows, push, "
-                "and start the gate with the new commit.")
+        return ("not merged: the checks failed. Fix what the run shows, amend "
+                "the commit, force-push it, and start the gate with the new "
+                "one.")
     if check_result != "success":
         return f"not merged: the checks were stopped or timed out. {again}"
     if merge_result == "success":

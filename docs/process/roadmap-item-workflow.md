@@ -120,8 +120,9 @@ when asking, and what is pushed is what was approved. To show the user the
 diff on GitHub, the lead can open the pull request before step 5.
 
 - **Busy**: the agent waits until the other merge is done and tries again.
-- **Behind master**: the lead rebases, pushes with `--force-with-lease` and
-  starts again. A rebase without conflicts needs no new approval.
+- **Behind master**, or **several commits**: the lead makes the branch one
+  commit on top of master, pushes with `--force-with-lease` and starts again.
+  If that gives no conflicts, it needs no new approval.
 - **Failed checks**, or a conflict: back to the lead. If fixing it changes the
   diff, the new diff goes through step 5 again.
 

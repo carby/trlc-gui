@@ -13,7 +13,7 @@ files = ["scripts/hosted-gate", "docs/process/merge-gate.md", "docs/process/road
 
 Have a command squash a branch into one commit and check that commit before it is pushed, and have the merge gate refuse a pull request of several commits.
 
-What is wrong: since the gate in each clone was retired, "squash the branch into one commit before pushing it" is only a rule in `CLAUDE.md`, `README.md` and `docs/process/roadmap-item-workflow.md`. A branch of several commits can be pushed by mistake: the check pipeline then checks only the newest, and the gate squashes them all the same.
+What is wrong: since the gate in each clone was retired, "squash the branch into one commit before pushing it" is only a rule in `CLAUDE.md`, `README.md` and `docs/process/roadmap-item-workflow.md`. A branch of several commits can be pushed by mistake: the check pipeline then checks only the newest, and the gate squashed them all the same, until `Single_Commit_Branch`.
 
 Why it matters: the user wants every commit that gets to GitHub to have been checked, and the local check to run on exactly the commit that is pushed.
 
@@ -24,5 +24,7 @@ Decided by the user on 2026-12-27, both parts:
 Rejected: a git hook that refuses the push, since every clone would have to turn it on; and leaving the squash to the gate alone, which checks no commit but the newest before it.
 
 Both need a requirement in `requirements/process.trlc`, with a row in the test plan, to be agreed with the user first. The gate's part changes `docs/process/merge-gate.md`.
+
+The gate's part is done (`Single_Commit_Branch`). Left: a pull request of two commits is seen to be refused in carby/gate-trial, and the command.
 
 Done when the gate is met.
