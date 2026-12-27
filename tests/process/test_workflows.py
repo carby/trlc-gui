@@ -172,8 +172,9 @@ def test_the_gate_is_only_started_by_hand():
     assert {name: {k: v for k, v in spec.items() if k != "description"}
             for name, spec in inputs.items()} == {"pr": text, "sha": text}
     run_name = workflow("gate.yml")["run-name"]
-    assert expression("inputs.pr") in run_name
-    assert expression("inputs.sha") in run_name
+    # scripts/merge looks for this name.
+    assert run_name == (f"gate pull request {expression('inputs.pr')} at "
+                        f"{expression('inputs.sha')}")
 
 
 def test_the_checks_of_a_commit_are_only_called_by_a_workflow():

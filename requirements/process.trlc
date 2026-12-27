@@ -9,81 +9,20 @@ import TRLC_GUI
 section "Development process" {
 
   TRLC_GUI.Requirement Continuous_Integration {
-    description = "Every commit that lands on the master branch shall be checked automatically, without the developer starting it, by a CI run that runs the TRLC checks on the requirements, the roadmap check and the automated tests, except tests that Skip_Unaffected_Tests lets it skip, and the run shall fail if any of them fails."
+    description = "Every change shall be checked automatically before it lands on the master branch, by a CI run that runs the TRLC checks on the requirements, the roadmap check and all the automated tests, and the run shall fail if any of them fails."
     kind        = TRLC_GUI.Kind.Constraint
     priority    = TRLC_GUI.Priority.Must
-    rationale   = "A requirement is only done when its test passes on the committed code, not only in someone's working tree. Checking automatically makes that visible, so a roadmap item can be closed on a green run. Where the run happens is left open: for now it is on the developer's own computer, and a hosted service can take it over later."
-    verified_without_test = "Inspection and demonstration: the git hooks are reviewed, and a merge that breaks each check in turn is seen to fail the CI run. A test can't run the hooks that run it."
+    rationale   = "A requirement is only done when its test passes on the committed code, not only in someone's working tree. Checking automatically makes that visible, so a roadmap item can be closed on a green run. Check_Pipeline and Hosted_Merge_Gate say when the run happens, and where."
+    verified_without_test = "Inspection and demonstration: scripts/check and the workflows are reviewed, and a change that breaks each check in turn is seen to fail the CI run. A test can't run the command that runs it."
   }
 
   TRLC_GUI.Requirement Run_CI_Locally {
     description = "A developer shall be able to start every automated test, and every other check that the CI run performs, by hand with a single command that needs nothing from a CI service, and the CI run shall perform its checks through that same command."
     kind        = TRLC_GUI.Kind.Constraint
     priority    = TRLC_GUI.Priority.Must
-    rationale   = "A failure should be found and fixed before committing, not after, so no test may depend on the CI environment. One command for both keeps the checks run by hand and the CI run from drifting apart, also once the CI run moves to a hosted service."
+    rationale   = "A failure should be found and fixed before pushing, not after, so no test may depend on the CI environment. One command for both keeps the checks run by hand and the CI run from drifting apart. GitHub's machines are of one kind, so a run by hand is also how the checks run on Debian and under WSL."
     derived_from = [Continuous_Integration]
-    verified_without_test = "Inspection and demonstration: the git hooks are reviewed to only call scripts/check, and the command run by hand is seen to give the same result as the CI run of the same commit, apart from tests that Skip_Unaffected_Tests lets the CI run skip, and from a test that reads a path the requirement says none does, which only the CI run fails."
-  }
-
-  TRLC_GUI.Requirement Test_Every_Master_Commit {
-    description = "Every commit that lands on the master branch, whether committed directly or merged, shall have the full automated test suite run on that exact commit, and the result shall be recorded against the commit. A group of tests that Skip_Unaffected_Tests lets a commit skip shall instead take over its earlier result, and the commit's record shall name, for each such group, the commit it was run on. A merge commit whose tree is the same as that of the one commit it merges, because the commit at the tip of master was an ancestor of that commit, may instead take over the result recorded for that commit. A commit that master gets from the remote's master, as Update_From_Remote allows, need not be run or recorded again in the clone that gets it."
-    kind        = TRLC_GUI.Kind.Constraint
-    priority    = TRLC_GUI.Priority.Must
-    rationale   = "Checking only the newest commit, as hosted CI often does for a push of several commits, lets a broken commit hide behind its fix. Testing every commit keeps every point in master's history working, which git bisect and reverting a single commit rely on. A merge commit with the same tree as a commit already tested holds exactly the code that run tested, so running the suite on it again would only repeat that run. The same goes for a commit that changes nothing the tests read, and naming the commit that was run keeps the record honest about it."
-    derived_from = [Continuous_Integration]
-    verified_without_test = "Inspection and demonstration: the git hooks are reviewed, and a merge bringing two commits that change src onto master is seen to give each of them, and the merge commit, a test run recorded in its git note; a merge that could have been a fast-forward, of a commit with a passing run recorded, is seen to give the merge commit that run's result."
-  }
-
-  TRLC_GUI.Requirement Merge_Gate {
-    description = "Changes shall reach the master branch only through a merge from another branch, or by a fast-forward to the remote's master as Update_From_Remote describes; a commit made directly on master shall be refused; and a merge into master shall complete only when the CI runs of the merged result and of every commit it brings onto master have passed. When the commit at the tip of master is an ancestor of the one commit being merged, so that the merge could have been a fast-forward, and that commit already has a passing CI run recorded against it, the merged result shall not be run again: the merge shall complete on that recorded run."
-    kind        = TRLC_GUI.Kind.Constraint
-    priority    = TRLC_GUI.Priority.Must
-    rationale   = "A check that runs after a commit lands can only report a broken master, not prevent it. Checking before the merge keeps every commit on master working, and refusing direct commits leaves the merge as the only way in for new changes. When the merge could have been a fast-forward, the merged result has exactly the tree of the commit merged, so a run of it would repeat a run that already passed and only make the merge slower. Only a run recorded by the CI run counts, not a run by hand, because only that run is known to have checked a clean tree of exactly that commit."
-    derived_from = [Continuous_Integration, Test_Every_Master_Commit]
-    verified_without_test = "Inspection and demonstration: the git hooks are reviewed, a direct commit on master is seen to be refused, a merge with one failing commit is seen not to complete, and a merge that could have been a fast-forward, of a commit with a passing CI run recorded, is seen to complete without a new run."
-  }
-
-  TRLC_GUI.Requirement Skip_Unaffected_Tests {
-    description = "The CI run shall not run the automated tests and the coverage check on a commit if they last ran on a commit that had the same of everything that can affect them, and are recorded as passed there: the commit shall take over that result. Everything in the commit can affect them, except CLAUDE.md, the text of LICENSE and the top-level folders docs, lobster, requirements and roadmap, though the file roadmap/roadmap.toml can; so can the check command and the platform. The tests shall still run if the developer asks for a full run. Every other check shall still run on the commit."
-    kind        = TRLC_GUI.Kind.Constraint
-    priority    = TRLC_GUI.Priority.Should
-    rationale   = "A merge runs the full suite on every commit it brings in, which takes a minute or two for each, and a change to a document can't break a test that reads no document. Of the 265 commits on master that weren't merges on 2026-12-24, 124 changed only CLAUDE.md or these folders. Only the tests and the coverage they measure are worth skipping: the other checks take a few seconds together, and they are the ones that read these folders. Whole top-level folders are the simplest rule that gives most of the gain; working out which tests a change in src affects is left out, since a mistake there would let a broken commit through. The list names what is safe to skip, not what must run, so a folder nobody thought of costs time rather than a missed failure. README.md isn't on it, because tests read it, nor is roadmap/roadmap.toml, for the same reason. A test does need LICENSE to be there, but not what it says, and removing it still makes the tests run. A check run by hand has no earlier result to rely on, so scripts/check still runs everything. Looking for the same content, not at the parent commit, lets the rule move to GitHub, whose clones have neither the parent nor the recorded results."
-    derived_from = [Merge_Gate, Test_Every_Master_Commit]
-  }
-
-  TRLC_GUI.Requirement Skip_Tests_By_Group {
-    description = "The CI run shall apply Skip_Unaffected_Tests separately to two groups of the automated tests, each with a recorded result of its own: the process tests, which are those in tests/process, and the application's tests, which are all the others, together with the coverage check. Besides what Skip_Unaffected_Tests names, the folder src and the application's tests cannot affect the process tests; and the folders scripts and .githooks, the files README.md and roadmap/roadmap.toml, and the process tests cannot affect the application's tests."
-    kind        = TRLC_GUI.Kind.Constraint
-    priority    = TRLC_GUI.Priority.Should
-    rationale   = "The process tests check the merge gate, the scripts and README.md, not the application, so a change in src can't break them, and a change to the gate can't break the application. Of the 282 commits on master that weren't merges on 2026-12-25, 89 changed, apart from documents, only src and its tests, and 36 only the scripts, the hooks, README.md or their tests. Two groups that lie in folders of their own are simple to tell apart. What both depend on, such as pyproject.toml, uv.lock and tests/conftest.py, and any file or folder nobody thought of, makes both run. The coverage goes with the application's tests, since only they run its code."
-    derived_from = [Skip_Unaffected_Tests, Code_Coverage]
-  }
-
-  TRLC_GUI.Requirement Rebase_Before_Merge {
-    description = "The merge gate shall include a merge command, scripts/merge, that merges a named branch into master. When the commit at the tip of master is not an ancestor of the tip of the branch being merged, and Update_From_Remote doesn't refuse the merge, scripts/merge shall first rebase the branch onto master, so that the branch points at the rebased commits, and the merge gate shall then run the CI run on every rebased commit before the merge completes. If the rebase stops on a conflict, the merge shall not complete and the branch shall be left as it was. A merge into master of a commit that the commit at the tip of master is not an ancestor of, made without scripts/merge, shall be refused."
-    kind        = TRLC_GUI.Kind.Constraint
-    priority    = TRLC_GUI.Priority.Must
-    rationale   = "A branch based on an older master was checked against code that master no longer has. Each rebased commit holds a different tree from the one that passed, so the earlier runs say nothing about it, and the tests must run again on the real difference. Rebasing is how this project brings a branch up to date, rather than merging master into it, and after the rebase the merge is one that could have been a fast-forward, so the run of the rebased tip stands for the merged result (Merge_Gate). A conflict needs the developer, so the gate stops rather than guessing. The rebase is the merge command's part of the gate, not a git hook's: a hook runs inside a merge whose commits git has already chosen, so it can't swap in the rebased ones. Refusing an out-of-date merge made any other way keeps the rebase from being skipped."
-    derived_from = [Merge_Gate, Test_Every_Master_Commit]
-    verified_without_test = "Inspection and demonstration: scripts/merge and the git hooks are reviewed, a merge with scripts/merge of a branch based on an older master is seen to rebase the branch, run the CI run on each rebased commit and complete with the rebased commits on master, a merge with scripts/merge whose rebase conflicts is seen not to complete, with the branch unchanged, and a plain git merge of a branch based on an older master is seen to be refused."
-  }
-
-  TRLC_GUI.Requirement Update_From_Remote {
-    description = "A developer shall be able to update a clone's master branch from the remote's with git pull --ff-only, with no CI run and no merge commit. Master shall fast-forward only to exactly the tip, as last fetched, of the remote's master branch that it tracks, and only if the commits it lacks on that branch's first-parent line are all merge commits; any other fast-forward of master shall be refused. When the local master has commits that the remote's lacks, the update shall stop and change nothing. When a commit was made directly on the remote's master, a merge of its tip through the merge gate shall be able to bring it in. While master can be updated this way, a merge into it shall be refused, with the command that updates it."
-    kind        = TRLC_GUI.Kind.Constraint
-    priority    = TRLC_GUI.Priority.Must
-    rationale   = "Clones share master through a remote, and what the remote's master holds was merged somewhere already, normally through that clone's gate. Merging it as if it were a branch runs every one of its commits again, and the extra merge commit makes the two masters diverge. The remote runs no checks of its own, so its master is trusted rather than verified. The gate leaves a merge commit for every change, so a commit made directly on the remote's master shows that the gate was skipped, and it gets in only through a merge, which checks it. A merge commit that was pushed unchecked can't be told apart from a checked one: a hosted merge gate closes that gap later. Merging a branch while master is behind would run the remote's commits again or make the masters diverge, so the update comes first."
-    derived_from = [Merge_Gate, Test_Every_Master_Commit]
-    verified_without_test = "Inspection and demonstration: the git hooks and scripts/merge are reviewed; in a throwaway clone, a master behind the remote's is seen to move to exactly its tip with no CI run and no merge commit, a merge into a master that is behind is seen to be refused, and a fast-forward to a local branch, to another remote branch, and to a remote's master that a direct commit was pushed to is seen to be refused; that direct commit is seen to come in through a merge that the gate checked, and an update of a master that has diverged from the remote's is seen to stop with nothing changed."
-  }
-
-  TRLC_GUI.Requirement Protected_Remote_Master {
-    description = "For everyone except the repository's owner, the project's GitHub repository shall accept a change to its master branch only through a pull request that has an approving review of its latest commits, by someone other than whoever pushed them last, and is merged with a merge commit, and shall refuse a force push to master and the deletion of master."
-    kind        = TRLC_GUI.Kind.Constraint
-    priority    = TRLC_GUI.Priority.Must
-    rationale   = "The merge gate lives in each clone, so it can't stop a push to the remote's master from a clone without it. A merge commit for each change is what Update_From_Remote recognises a gated change by, so squashed and rebased merges are ruled out. Without the review, anyone with write access could open a pull request and merge it at once, unread. The owner is excepted because GitHub runs no checks yet: a merge made there would skip Merge_Gate, so until a hosted gate exists the owner merges with scripts/merge and pushes the result. The exception for force pushes and deletion is to be reconsidered when the project gets more contributors."
-    derived_from = [Merge_Gate, Update_From_Remote]
-    verified_without_test = "Inspection: after scripts/setup-github has been run, scripts/setup-github --check finds no difference, and the rules that GitHub reports as active for master are reviewed. Only a second account with write access could be seen to be refused."
+    verified_without_test = "Inspection and demonstration: the workflows are reviewed to only call scripts/check, and the command run by hand is seen to give the same result as the CI run of the same commit."
   }
 
   TRLC_GUI.Requirement Repository_Settings {
@@ -91,7 +30,7 @@ section "Development process" {
     kind        = TRLC_GUI.Kind.Constraint
     priority    = TRLC_GUI.Priority.Should
     rationale   = "Settings made by hand on a web page can't be reviewed or repeated, and nobody notices when one changes. A command in the repository solves all three."
-    derived_from = [Protected_Remote_Master]
+    derived_from = [Hosted_Merge_Gate]
   }
 
   TRLC_GUI.Requirement Requirements_Traceability {
@@ -104,7 +43,7 @@ section "Development process" {
   }
 
   TRLC_GUI.Requirement Code_Coverage {
-    description = "The CI run shall measure the branch coverage of the application's code by the application's tests, except on a commit where Skip_Unaffected_Tests lets it skip them, and shall fail if it is below 98%."
+    description = "The CI run shall measure the branch coverage of the application's code by the application's tests, and shall fail if it is below 98%."
     kind        = TRLC_GUI.Kind.Constraint
     priority    = TRLC_GUI.Priority.Must
     rationale   = "Untested code is where a requirement can be broken without any test noticing. A fixed threshold, checked on every run, keeps the coverage from slipping as the application grows; the few lines that can't be tested reasonably are excluded explicitly, with a reason, rather than lowering the threshold."
@@ -115,19 +54,14 @@ section "Development process" {
 
 section "Hosted merge gate" {
 
-  // Not implemented yet: roadmap item hosted-merge-gate. Once these hold,
-  // they replace Test_Every_Master_Commit, Merge_Gate, Skip_Unaffected_Tests,
-  // Skip_Tests_By_Group, Rebase_Before_Merge, Update_From_Remote and
-  // Protected_Remote_Master, which describe the gate in each clone. Those are
-  // removed together with its code. Continuous_Integration, Run_CI_Locally,
-  // Code_Coverage, Repository_Settings and Developer_Guide stay, but refer to
-  // them or to the local gate, and change at the same time.
+  // Only_Gate_Changes_Master doesn't hold yet for the owner: roadmap item
+  // hosted-merge-gate.
 
   TRLC_GUI.Requirement Check_Pipeline {
     description = "When commits are pushed to a pull request or to a branch of the project's GitHub repository, except master and any branch of the merge gate's own, the newest of them shall be checked on GitHub with scripts/check, the command that Run_CI_Locally gives a developer, and the result shall be shown on that commit. For a pull request from a fork, this may wait until the owner has allowed it to run."
     kind        = TRLC_GUI.Kind.Constraint
     priority    = TRLC_GUI.Priority.Must
-    rationale   = "The developer learns that a branch is broken while still working on it, without keeping their own computer busy. The newest commit is enough: the ones before it never reach master by themselves, since the gate squashes them (Linear_Master)."
+    rationale   = "The developer learns that a branch is broken while still working on it, without keeping their own computer busy. The newest commit is enough: a branch is squashed into one commit before it is pushed, and any commits before the newest never reach master by themselves, since the gate squashes them (Linear_Master)."
     derived_from = [Continuous_Integration, Run_CI_Locally]
   }
 
@@ -200,12 +134,12 @@ section "Getting started" {
   }
 
   TRLC_GUI.Requirement Developer_Guide {
-    description = "README.md shall tell a developer how to start working on trlc-gui from a fresh clone: the tools to install, that the clone needs a local master branch, the command that turns on the merge gate in the clone, the command that runs every check (scripts/check), the command that merges a branch into master (scripts/merge), the command that updates master from the remote (git pull --ff-only) and what to do when it is refused, how someone other than the repository's owner proposes a change, the command that applies and checks the settings of the GitHub repository (scripts/setup-github), and where the requirements, the test plan and the roadmap are."
+    description = "README.md shall tell a developer how to start working on trlc-gui from a fresh clone: the tools to install, the command that runs every check (scripts/check), how to propose a change in a pull request, and that its title and description become the commit on master, the command with which the owner has the merge gate merge it (scripts/merge), the command that updates master from GitHub, the command that applies and checks the settings of the GitHub repository (scripts/setup-github), and where the requirements, the test plan and the roadmap are."
     kind        = TRLC_GUI.Kind.Constraint
     priority    = TRLC_GUI.Priority.Should
-    rationale   = "The merge gate only works in a clone where scripts/setup-hooks has been run, and scripts/check stops before any step when uv, Xvfb or the pinned roadmap CLI is missing; the roadmap CLI comes from npm, so Node.js is needed as well as git. The checks run on a Python that uv provides, which must be downloaded first, by a uv new enough that it smooths text. Without a local master branch, which a clone whose default branch is another one lacks, the git hooks treat the clone as having nothing to protect and do nothing. These are easy to miss without being told, and a developer who misses them commits to master unchecked or can't run the checks at all."
-    derived_from = [Run_CI_Locally, Merge_Gate, Rebase_Before_Merge, Update_From_Remote, Protected_Remote_Master, Repository_Settings]
-    verified_without_test = "Inspection and demonstration: README.md is reviewed against this list, and on a fresh clone, following it is seen to turn on the merge gate and give a passing scripts/check."
+    rationale   = "scripts/check stops before any step when uv, Xvfb or the pinned roadmap CLI is missing; the roadmap CLI comes from npm, so Node.js is needed as well as git. The checks run on a Python that uv provides, which must be downloaded first, by a uv new enough that it smooths text. The merge gate refuses a branch that is behind master and a pull request without a description. These are easy to miss without being told."
+    derived_from = [Run_CI_Locally, Hosted_Merge_Gate, Up_To_Date_Branch, Linear_Master, Repository_Settings]
+    verified_without_test = "Inspection and demonstration: README.md is reviewed against this list, and on a fresh clone, following it is seen to give a passing scripts/check."
   }
 }
 

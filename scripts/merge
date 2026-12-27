@@ -1,200 +1,309 @@
-#!/bin/sh
-# The merge command, the part of the merge gate that a developer runs:
-# merges a branch into master, rebasing it onto master first if it is based
-# on an older master (Rebase_Before_Merge). The git hooks are the other part.
-#
-#   scripts/merge <branch>
-#
-# Run it in the worktree that has master checked out, with no changes in
-# its working tree or index, from any directory in it.
-#
-# - If the commit at the tip of master is an ancestor of the branch's tip,
-#   it runs git merge --no-ff <branch>, and the merge gate checks it as usual.
-# - Otherwise it rebases the branch onto master in a clean worktree of its
-#   own, so the developer's working tree is left out of it. If the rebase
-#   stops on a conflict, it is aborted: master and the branch are left as
-#   they were, and this says how to rebase by hand. If it completes, the
-#   branch is moved to the rebased commits, and git merge --no-ff <branch>
-#   then runs the merge gate: each rebased commit is a new commit with no CI
-#   note, so it gets a CI run, and the merge could now have been a
-#   fast-forward, so the merge result takes over the tip's note.
-#
-# While master can be updated from the remote's, as .githooks/ci-upstream
-# says, it refuses and changes nothing: the update comes first
-# (Update_From_Remote).
-#
-# It merges one branch, named as a branch. A commit or several branches have
-# no single branch to move: rebase them by hand, then merge them.
-#
-# The merge gate (.githooks/ci-gate) refuses a merge into master of a head
-# that master's tip isn't an ancestor of, so a plain git merge of an
-# out-of-date branch points here. See docs/process/activity-diagrams.md,
-# diagram 1.
+#!/usr/bin/env python3
+"""Merge a pull request: start the merge gate on GitHub for its newest
+commit, wait for it, and say how it went. See docs/process/merge-gate.md.
 
-usage() {
-    echo "usage: scripts/merge <branch>" >&2
-    exit 2
-}
-[ $# -eq 1 ] || usage
-case $1 in
-    -*) usage ;;
-esac
-branch=$1
+    scripts/merge <number>
 
-top=$(git rev-parse --show-toplevel) || exit 2
-cd "$top" || exit 2
-git_dir=$(git rev-parse --absolute-git-dir) || exit 2
+It decides nothing and touches no local branch: the gate checks and merges.
+gh has to be logged in as the owner.
 
-if [ "$(git symbolic-ref --short -q HEAD)" != master ]; then
-    echo "scripts/merge merges into master: run it on master (git switch master)." >&2
-    exit 1
-fi
-for state in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD rebase-merge rebase-apply; do
-    if [ -e "$git_dir/$state" ]; then
-        echo "A merge, cherry-pick, revert or rebase is in progress here: finish or abort it first." >&2
-        exit 1
-    fi
-done
-if ! git diff --quiet || ! git diff --cached --quiet; then
-    echo "The working tree or the index has changes: commit or stash them first." >&2
-    exit 1
-fi
+Exit 0: merged, and the gate's run succeeded. 1: not merged. 2: wrong use,
+merged though the run failed, or the outcome isn't known.
+"""
 
-if ! git show-ref --verify -q "refs/heads/$branch"; then
-    cat >&2 <<MSG
-'$branch' isn't a branch here. scripts/merge merges one branch, so that it
-can move the branch if it rebases it. To merge a commit, put it on a branch
-first: git branch <name> $branch
-MSG
-    exit 1
-fi
-if [ "$branch" = master ]; then
-    echo "Can't merge master into itself." >&2
-    exit 1
-fi
+import argparse
+import sys
+import time
+import traceback
+import unicodedata
 
-master=$(git rev-parse refs/heads/master) || exit 1
-old=$(git rev-parse "refs/heads/$branch") || exit 1
+from github_api import Failed, api, pages
 
-# Before any rebase: while master can be updated from the remote's, the
-# update comes first (Update_From_Remote). The gate would refuse the merge,
-# but only after the branch had been moved. A master from before the check
-# has no ci-upstream.
-if [ -e "$top/.githooks/ci-upstream" ]; then
-    "$top/.githooks/ci-upstream" >/dev/null
-    upstream=$?
-    case $upstream in
-        0)
-            cat >&2 <<MSG
-Master is behind the remote's master, so update it first
-(Update_From_Remote), then merge again:
-    git pull --ff-only
-    scripts/merge $branch
-MSG
-            exit 1
-            ;;
-        1 | 2 | 3) ;;
-        *) echo "Warning: couldn't check whether master is behind the remote's master (ci-upstream exit $upstream). The merge goes on through the gate." >&2 ;;
-    esac
-fi
+REPOSITORY = "carby/trlc-gui"
+API = f"repos/{REPOSITORY}"
+RUNS_PAGE = f"https://github.com/{REPOSITORY}/actions/workflows/gate.yml"
+GATE_RUNS = f"{API}/actions/workflows/gate.yml/runs?per_page=100"
+OWNER = REPOSITORY.split("/")[0]
+# Who the gate's comments are from.
+BOT = "github-actions[bot]"
 
-# merge BRANCH: git merge, of the branch by its full ref name, since a tag
-# or other ref with the same short name would win over it.
-merge() {
-    exec git merge --no-ff -m "Merge branch '$branch'" "refs/heads/$branch"
-}
+# Seconds between looks at the run, and how long to go on looking.
+POLL = 10
+LIMIT = 45 * 60
+# Seconds before each try of a read.
+READ_TRIES = (0, 2, 5, 10)
+# Seconds before each new look at whether it is merged: GitHub may not show it
+# at once.
+MERGE_LOOKS = (1, 2, 3, 4)
+# Seconds before each look for a run whose start got no answer.
+START_LOOKS = (2, 3, 5, 10, 10)
 
-if git merge-base --is-ancestor "$master" "$old"; then
-    merge
-fi
-if git merge-base --is-ancestor "$old" "$master"; then
-    echo "Already up to date: $branch is already on master."
-    exit 0
-fi
 
-# Moving a branch that is checked out in another worktree, or being rebased
-# there, would leave that worktree's files behind the branch, or have the
-# other rebase overwrite this one.
-busy=""
-git worktree list --porcelain | grep -Fqx "branch refs/heads/$branch" && busy=yes
-common=$(git rev-parse --path-format=absolute --git-common-dir) || exit 1
-for gd in "$common" "$common"/worktrees/*; do
-    for state in rebase-merge rebase-apply; do
-        [ "$(cat "$gd/$state/head-name" 2>/dev/null)" = "refs/heads/$branch" ] && busy=yes
-    done
-done
-if [ -n "$busy" ]; then
-    cat >&2 <<MSG
-$branch is checked out, or being rebased, in another worktree, so it can't
-be moved here.
-Switch that worktree to another branch, or rebase there by hand:
-    git rebase master
-then run scripts/merge $branch again.
-MSG
-    exit 1
-fi
+def clean(text):
+    """Text from GitHub, with nothing that a terminal would act on: no
+    control characters but newline, and nothing that reorders text."""
+    return "".join(c for c in str(text).replace("\t", " ")
+                   if c == "\n" or unicodedata.category(c)[0] != "C")
 
-echo "$branch is based on an older master: rebasing it onto master first (Rebase_Before_Merge)"
 
-work=$(mktemp -d "${TMPDIR:-/tmp}/trlc-gui-rebase.XXXXXX") || exit 1
-cleanup() {
-    git -C "$top" worktree remove --force "$work/tree" 2>/dev/null
-    rm -rf "$work"
-}
-# Clean up on any exit, and make an interrupt or hang-up exit at once: in sh,
-# a trapped signal would otherwise run the trap and carry on.
-trap cleanup EXIT
-trap 'exit 130' INT TERM HUP
-git worktree prune
+def say(text):
+    print(clean(text), flush=True)
 
-# A detached worktree at the branch's tip, so the branch itself only moves
-# once the rebase has completed. The settings keep the rebase to the
-# branch's own commits, whatever the clone's configuration: no CI note is
-# copied onto a rebased commit, which must get a run of its own
-# (notes.rewrite.rebase), no other branch is moved with it
-# (rebase.updateRefs), no recorded resolution answers a conflict for the
-# developer (rerere), no fixup! commit is squashed, merge commits in the
-# branch are flattened, and a commit already on master is dropped.
-git worktree add --quiet --detach "$work/tree" "$old" || exit 1
-tree_git=$(git -C "$work/tree" rev-parse --absolute-git-dir) || exit 1
-if ! GIT_NOTES_REWRITE_REF= git -C "$work/tree" -c notes.rewrite.rebase=false \
-    -c rerere.enabled=false -c rebase.updateRefs=false \
-    rebase --no-autosquash --no-autostash --no-rebase-merges --empty=drop "$master"; then
-    if [ ! -d "$tree_git/rebase-merge" ] && [ ! -d "$tree_git/rebase-apply" ]; then
-        cat >&2 <<MSG
 
-The rebase of $branch onto master failed (see above) before it got going,
-so nothing was merged. Master and $branch are as they were.
-MSG
-        exit 1
-    fi
-    git -C "$work/tree" rebase --abort 2>/dev/null
-    cat >&2 <<MSG
+def indented(text):
+    """Set apart, so that text from GitHub can't pass for this script's."""
+    return "\n".join(f"    {line}" for line in clean(text).split("\n"))
 
-The rebase of $branch onto master stopped on a conflict, so nothing was
-merged. Master and $branch are as they were. Rebase it by hand, resolving
-the conflicts, then merge it:
-    git switch $branch
-    git rebase master          # then git add <files>; git rebase --continue
-    git switch master
-    scripts/merge $branch
-MSG
-    exit 1
-fi
-new=$(git -C "$work/tree" rev-parse HEAD) || exit 1
-git -C "$top" worktree remove --force "$work/tree" || exit 1
 
-# Moves the branch only if it still points where the rebase started.
-git update-ref -m "scripts/merge: rebase onto master $(git rev-parse --short "$master")" \
-    "refs/heads/$branch" "$new" "$old" || exit 1
-echo "Rebased $branch onto master: $(git rev-parse --short "$old") -> $(git rev-parse --short "$new")"
-echo "(the old tip stays in the reflog: git reflog $branch)"
-echo
+def read(request):
+    """What request() gives, tried again for a while if it fails."""
+    for wait in READ_TRIES:
+        if wait:
+            time.sleep(wait)
+        try:
+            return request()
+        except (Failed, ValueError) as error:
+            failure = error
+    raise Failed(str(failure))
 
-if [ "$new" = "$master" ]; then
-    echo "Every commit of $branch is already on master, so there is nothing to merge."
-    exit 0
-fi
-cleanup
-trap - EXIT
-merge
+
+def read_pull(number):
+    return read(lambda: api("GET", f"{API}/pulls/{number}",
+                            may_be_absent=True))
+
+
+def show(pull):
+    author = (pull["user"] or {}).get("login", "a user who is gone")
+    say(f"Pull request #{pull['number']} by {author}, newest commit "
+        f"{pull['head']['sha']}")
+    say("It becomes this commit on master:\n")
+    title = " ".join(pull["title"].split("\n"))
+    body = (pull["body"] or "").replace("\r\n", "\n").strip("\n")
+    print(indented(f"{title} (#{pull['number']})\n\n{body}") + "\n",
+          flush=True)
+
+
+def check_pipeline(pull):
+    """Say how the check pipeline went for the commit. Only advice: the gate
+    checks again, but with master's scripts/check and workflows."""
+    head = pull["head"]
+    here = (head["repo"] or {}).get("full_name") == REPOSITORY
+    event = "push" if here else "pull_request"
+    try:
+        runs = read(lambda: api(
+            "GET", f"{API}/actions/workflows/check.yml/runs"
+            f"?head_sha={head['sha']}&per_page=100"))["workflow_runs"]
+    except Failed as error:
+        say(f"Warning: couldn't read the check pipeline's runs: {error}")
+        return
+    # Newest first. A skipped run is the other event's.
+    run = next((run for run in runs if run["event"] == event
+                and run["conclusion"] != "skipped"), None)
+    if run is None:
+        say("Warning: the check pipeline has no run for this commit.")
+        return
+    state = run["conclusion"]
+    if state == "success":
+        say("The check pipeline passed for this commit.")
+        return
+    if run["status"] != "completed":
+        what = "isn't done"
+    else:
+        what = {"failure": "failed", "cancelled": "was cancelled",
+                "action_required": "waits for approval"}.get(
+                    state, f"ended as {state}")
+    say(f"Warning: the check pipeline {what} for this commit: "
+        f"{run['html_url']}")
+
+
+def gate_runs():
+    """The newest runs of the gate."""
+    return read(lambda: api("GET", GATE_RUNS))["workflow_runs"]
+
+
+def find_run(name, newer_than):
+    """The id of the owner's run of this name that wasn't there before the
+    start, or None."""
+    for wait in START_LOOKS:
+        time.sleep(wait)
+        try:
+            runs = api("GET", GATE_RUNS)["workflow_runs"]
+        except (Failed, ValueError) as error:
+            say(f"Couldn't read the runs: {error}")
+            continue
+        found = [run for run in runs
+                 if run["run_number"] > newer_than
+                 and run["display_title"] == name
+                 and run["head_branch"] == "master"
+                 and (run["actor"] or {}).get("login") == OWNER]
+        if found:
+            # The first of them is the one that the gate lets go on.
+            return min(found, key=lambda run: run["run_number"])["id"]
+    return None
+
+
+def start(number, sha, progress):
+    """Start the gate, once, and give the run's id, or None if it isn't
+    known whether it started."""
+    newest = max((run["run_number"] for run in gate_runs()), default=0)
+    progress["sent"] = True
+    try:
+        answer = api("POST", f"{API}/actions/workflows/gate.yml/dispatches", {
+            "ref": "master",
+            "return_run_details": True,
+            "inputs": {"pr": str(number), "sha": sha},
+        })
+        return answer["workflow_run_id"]
+    except (Failed, ValueError, KeyError, TypeError) as error:
+        if isinstance(error, Failed) and 400 <= (error.status or 0) < 500:
+            progress["sent"] = False
+            raise
+        say(f"Starting the gate gave no run: {error}\n"
+            "Looking whether it started all the same.")
+    return find_run(f"gate pull request {number} at {sha}", newest)
+
+
+def wait_for(run):
+    """The run's conclusion, or None after LIMIT seconds."""
+    end = time.monotonic() + LIMIT
+    failing = False
+    while time.monotonic() < end:
+        try:
+            answer = api("GET", f"{API}/actions/runs/{run}")
+            failing = False
+            if answer["status"] == "completed":
+                return answer["conclusion"]
+        except (Failed, ValueError, KeyError, TypeError) as error:
+            if not failing:
+                say(f"Couldn't read the run, trying again: {error}")
+            failing = True
+        time.sleep(POLL)
+    return None
+
+
+def gates_comment(number, link):
+    """What the gate said on the pull request about this run, or None."""
+    comments = read(lambda: pages(f"{API}/issues/{number}/comments"))
+    said = [comment["body"].rstrip() for comment in comments
+            if (comment["user"] or {}).get("login") == BOT]
+    # Another run's comment can name this one, but doesn't end with it.
+    said = [text for text in said
+            if text.endswith(f"[The run]({link}).")
+            and not text.startswith("Merge gate: started ")]
+    return said[-1] if said else None
+
+
+def run_link(run):
+    return f"https://github.com/{REPOSITORY}/actions/runs/{run}"
+
+
+def merge(number, progress):
+    pull = read_pull(number)
+    if pull is None:
+        say(f"There is no pull request #{number}.")
+        return 1
+    if pull["state"] != "open":
+        done = "merged" if pull["merged"] else "closed"
+        say(f"Pull request #{number} is {done} already.")
+        return 1
+    sha = pull["head"]["sha"]
+    show(pull)
+    check_pipeline(pull)
+
+    run = start(number, sha, progress)
+    if run is None:
+        say("No new run of the gate was found, but it may still start. Look "
+            f"before you try again: {RUNS_PAGE}")
+        return 2
+    progress["run"] = run
+    link = run_link(run)
+    say(f"The gate's run has started, waiting for it: {link}")
+
+    conclusion = wait_for(run)
+    if conclusion is None:
+        say(f"The run isn't done after {LIMIT // 60} minutes, and may still "
+            f"merge: {link}")
+        return 2
+    say(f"The run is done: {conclusion}.")
+
+    try:
+        said = gates_comment(number, link)
+    except Failed as error:
+        say(f"Couldn't read the comments: {error}")
+        said = None
+    if said is None:
+        say(f"Found no comment of the gate's about this run: {link}")
+    else:
+        print("\n" + indented(said) + "\n", flush=True)
+
+    says_merged = (said or "").startswith("Merge gate: merged as ")
+    pull = read_pull(number)
+    if said is None or says_merged:
+        for wait in MERGE_LOOKS:
+            if pull is None or pull["merged"]:
+                break
+            time.sleep(wait)
+            pull = read_pull(number)
+    if pull is None:
+        raise Failed("the pull request is gone")
+    if not pull["merged"]:
+        if says_merged:
+            raise Failed("the gate says that it merged the pull request, but "
+                         "GitHub doesn't show it as merged")
+        say("Not merged.")
+        return 1
+    say(f"Merged as {pull['merge_commit_sha']}.")
+    if pull["head"]["sha"] != sha:
+        say(f"But with {pull['head']['sha']}, not the commit shown above: "
+            "look at master.")
+        return 2
+    if conclusion != "success":
+        say(f"But the run didn't succeed: look at master, and at {link}")
+        return 2
+    say("Now: git switch master && git pull --ff-only")
+    return 0
+
+
+def number(text):
+    if not (text.isascii() and text.isdigit() and int(text)):
+        raise argparse.ArgumentTypeError("not a pull request's number")
+    return int(text)
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        prog="scripts/merge", allow_abbrev=False,
+        description="Merge a pull request through the merge gate.")
+    parser.add_argument("number", type=number, help="the pull request")
+    args = parser.parse_args()
+    sys.stdout.reconfigure(errors="replace")
+    # How far it got, for what to say if it is stopped.
+    progress = {"sent": False, "run": None}
+    try:
+        return merge(args.number, progress)
+    except KeyboardInterrupt:
+        run = progress["run"]
+        if run is not None:
+            say(f"\nStopped waiting, but the gate goes on: {run_link(run)}\n"
+                f"To stop it: gh run cancel {run} --repo {REPOSITORY}")
+        elif progress["sent"]:
+            say(f"\nStopped. The gate may have started: {RUNS_PAGE}")
+        else:
+            say("\nStopped. The gate wasn't started.")
+    except Failed as error:
+        say(f"scripts/merge: {error}")
+        if progress["run"] is not None:
+            say(f"The outcome isn't known: {run_link(progress['run'])}")
+        elif not progress["sent"]:
+            say("The gate wasn't started.")
+    except Exception:
+        # Python's own exit status would be 1, which says "not merged".
+        traceback.print_exc()
+        run = progress["run"]
+        print("The outcome isn't known:", run_link(run) if run else RUNS_PAGE,
+              file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
