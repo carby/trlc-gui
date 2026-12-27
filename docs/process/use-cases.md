@@ -184,9 +184,8 @@ flowchart LR
   The contributor's code runs on GitHub, where it finds no login that can
   change anything (`Gate_Isolation`), and not on the owner's machine.
 - **Refuse other changes to master** is what everyone meets who pushes to
-  master, forces it, deletes it, or uses GitHub's merge button. Until step 3
-  of [the changeover](merge-gate.md#5-the-changeover) the owner is an
-  exception.
+  master, forces it, deletes it, or uses GitHub's merge button, the owner
+  included (`Only_Gate_Changes_Master`).
 - **Apply the repository settings** is `scripts/setup-github`, and **Check
   the settings for differences** is the same command with `--check`
   ([diagram 6](activity-diagrams.md#6-apply-the-github-settings)).

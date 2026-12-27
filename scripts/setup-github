@@ -39,9 +39,6 @@ POLICIES_PATH = f"{ENVIRONMENT_PATH}/deployment-branch-policies"
 LISTED_POLICIES = {"protected_branches": False, "custom_branch_policies": True}
 SECRET = "GATE_APP_KEY"
 
-# Role 5 is the admin role, which only the owner has.
-OWNER = {"actor_id": 5, "actor_type": "RepositoryRole",
-         "bypass_mode": "always"}
 # The App that the merge gate signs in as, carby-merge-gate.
 APP = {"actor_id": 6410044, "actor_type": "Integration",
        "bypass_mode": "always"}
@@ -51,9 +48,8 @@ RULESET = {
     "enforcement": "active",
     "conditions": {"ref_name": {"include": ["refs/heads/master"],
                                 "exclude": []}},
-    # The owner is an exception only until the last step of the changeover in
-    # docs/process/merge-gate.md.
-    "bypass_actors": [APP, OWNER],
+    # Nobody else, the owner included (Only_Gate_Changes_Master).
+    "bypass_actors": [APP],
     "rules": [{"type": "update"},
               {"type": "deletion"},
               {"type": "non_fast_forward"},
@@ -99,12 +95,6 @@ def rule_types(rules):
     return sorted(rule["type"] for rule in rules)
 
 
-def in_one_order(actors):
-    """GitHub's order of the exceptions says nothing."""
-    return sorted(actors or [],
-                  key=lambda actor: json.dumps(actor, sort_keys=True))
-
-
 def ruleset_group():
     what = f"ruleset {RULESET_NAME}"
 
@@ -116,8 +106,8 @@ def ruleset_group():
         for key in ("target", "enforcement", "conditions")]
     settings.append(setting(
         "bypass_actors",
-        lambda ruleset: in_one_order(ruleset.get("bypass_actors")),
-        in_one_order(RULESET["bypass_actors"])))
+        lambda ruleset: ruleset.get("bypass_actors"),
+        RULESET["bypass_actors"]))
     settings.append(setting(
         "rules", lambda ruleset: rule_types(ruleset["rules"]),
         rule_types(RULESET["rules"])))

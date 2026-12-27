@@ -313,7 +313,9 @@ To work on trlc-gui, in a fresh clone:
    Otherwise the update is refused, with advice to merge and push that no
    longer holds: don't follow it.
 
-6. **Set up the GitHub repository**, as the owner, with the tools of step 4:
+6. **Set up the GitHub repository**, as the owner, with the tools of step 4
+   and from an up-to-date master, since the settings are those in the
+   script:
 
    ```bash
    scripts/setup-github
@@ -338,8 +340,9 @@ To work on trlc-gui, in a fresh clone:
    ```
 
    To repair master, or a gate too broken to merge its own repair, turn the
-   ruleset `master` off on GitHub, under *Settings > Rules > Rulesets*, push
-   the repair, and turn it on again with `scripts/setup-github`.
+   ruleset `master` off on GitHub, under *Rulesets* in the repository's
+   settings, push the repair, and turn it on again with
+   `scripts/setup-github`.
 
 To build the wheel and the source distribution into `dist/`, run
 `uv build`. Installing doesn't need it.
