@@ -2,7 +2,7 @@
 id = "gate-test-avoidance"
 title = "Make the check faster, and avoid tests that tell nothing new"
 bucket = "now"
-rank = 3
+rank = 5
 filed = 2026-12-27
 gate = "the time of scripts/check and of a gate run is measured before and after, on GitHub and on the developer's machine, and the user finds it fast enough; a change that breaks something is still seen to be refused"
 depends_on = ["squash-before-push"]

@@ -166,3 +166,38 @@ section "Packaging and installation" {
     derived_from = [TRLC_GUI.Use_TRLC_API, Local_Build_And_Install]
   }
 }
+
+section "Delivery" {
+
+  TRLC_GUI.Requirement Delivery_Pipeline {
+    description = "Each time the merge gate advances master, a pipeline on GitHub shall start by itself and deliver that commit, or a newer one on master, as Release_On_Source_Change says. A delivery that fails shall be shown as failed on the commit, and running it again, or the next merge, shall deliver what is missing."
+    kind        = TRLC_GUI.Kind.Constraint
+    priority    = TRLC_GUI.Priority.Must
+    rationale   = "Users should get a change without anyone having to remember to release it. A release made by hand is made differently each time, and gets forgotten. The merge gate has checked the commit already, so the pipeline needs no approval of its own. Several merges in a short time may be delivered together. The pipeline may later deliver other things too, such as documentation, each with a requirement of its own."
+    derived_from = [Hosted_Merge_Gate]
+  }
+
+  TRLC_GUI.Requirement Release_On_Source_Change {
+    description = "If src/, or the runtime dependencies or supported Python versions in pyproject.toml, differ from those of the latest release, the pipeline shall tag the commit with a new version, build the wheel and the source distribution with that version, and upload them to PyPI. Only once PyPI has them shall it make a GitHub release of that version, with the same files. No other change shall make a new version."
+    kind        = TRLC_GUI.Kind.Constraint
+    priority    = TRLC_GUI.Priority.Must
+    rationale   = "What a user installs changes only with these, so any other release would be an update with nothing new in it. The dependencies and Python versions are outside src/, but decide whether trlc-gui installs and works, so a fix to them has to reach users too. Comparing with the latest release, not with the commit before, keeps a change from being lost when its delivery fails. PyPI is where users install from (roadmap decision of 2026-12-18), so a GitHub release must not announce a version that isn't there."
+    derived_from = [Delivery_Pipeline]
+  }
+
+  TRLC_GUI.Requirement Semantic_Version {
+    description = "The version of a release shall be a semantic version (semver.org), higher than every earlier one. It shall raise the patch number, unless the description of a pull request merged since the latest release asks for a minor or a major version; then it shall raise the highest that any of them asks for. Version 1.0.0 shall be made only when such a description asks for it by that number."
+    kind        = TRLC_GUI.Kind.Constraint
+    priority    = TRLC_GUI.Priority.Must
+    rationale   = "The version tells a user how much an update changes. A diff can't tell a fix from a new feature, so the author says it, in the text that is reviewed before the merge and becomes the commit message on master (Linear_Master). Most changes are small, so nothing needs to be said for a patch. PyPI accepts each version only once. Version 1.0.0 tells users that trlc-gui is ready and stable, so the owner chooses when, and no rule leads to it."
+    derived_from = [Release_On_Source_Change, Linear_Master]
+  }
+
+  TRLC_GUI.Requirement Version_Request_Check {
+    description = "The checks of Check_Pipeline shall fail if the version that a change asks for in its commit message, a patch if it names none, isn't the one that its difference from master calls for, and shall say which that is and why. A change that makes no release shall ask for none. One that does calls for a major version if it removes an implemented product requirement or drops a supported Python version; otherwise for a minor one if it implements a product requirement; and otherwise for a patch. If it rewords an implemented product requirement, and doesn't call for a major version, the message shall name the version, and any that isn't lower than called for shall pass. Before 1.0.0, what calls for a major version shall call for a minor one instead, and no change may ask for a major one, but one that makes a release may ask for 1.0.0 by that number, whatever it changes. The merge gate shall refuse a pull request whose description asks for another version than the message of its commit."
+    kind        = TRLC_GUI.Kind.Constraint
+    priority    = TRLC_GUI.Priority.Must
+    rationale   = "A wrong version misleads users, and can't be taken back once it is on PyPI. The product requirements, in the package TRLC_GUI, say what the application does, so a change in which of them are implemented, as the traceability report has it, is a sign of a new or a removed feature that a program can see. A requirement that is only filed, with its work still on the roadmap, changes nothing for users. Whether new wording changes the behaviour or only explains it, a program can't tell, so the author has to say. In 0.x, semver allows any change, so removing a feature needs no major version there. A feature without a requirement isn't noticed: that is for the review. The commit message is checked since a branch is pushed before it has a pull request, and the description is compared with it since that is what ends up on master."
+    derived_from = [Semantic_Version, Check_Pipeline, Requirements_Traceability]
+  }
+}
