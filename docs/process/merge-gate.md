@@ -228,12 +228,9 @@ again.
 2. **The gate in the clones was retired** by the first pull request through the
    hosted one: git hooks, their notes with results, the skipping of tests,
    and the old `scripts/merge <branch>`.
-3. **Close the owner's way in**: the owner is no longer an exception. This
-   comes right after pull requests that fail, are behind and come second
-   have been seen to be refused.
-
-Until step 3, the owner can still push to master past the gate, and nothing in
-a clone stops it.
+3. **The owner's way in was closed**: the owner is no exception in the ruleset
+   any more. Before that, one pull request in carby/trlc-gui was seen to be
+   refused as second, as behind master and for a failing test.
 
 **Before a clone pulls the first squashed commit, its hooks have to be
 turned off**, with the commands in step 5 of "For developers" in

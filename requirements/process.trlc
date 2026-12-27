@@ -54,9 +54,6 @@ section "Development process" {
 
 section "Hosted merge gate" {
 
-  // Only_Gate_Changes_Master doesn't hold yet for the owner: roadmap item
-  // hosted-merge-gate.
-
   TRLC_GUI.Requirement Check_Pipeline {
     description = "When commits are pushed to a pull request or to a branch of the project's GitHub repository, except master and any branch of the merge gate's own, the newest of them shall be checked on GitHub with scripts/check, the command that Run_CI_Locally gives a developer, and the result shall be shown on that commit. For a pull request from a fork, this may wait until the owner has allowed it to run."
     kind        = TRLC_GUI.Kind.Constraint
@@ -117,7 +114,7 @@ section "Hosted merge gate" {
     description = "The project's GitHub repository shall refuse every change to master that the merge gate didn't make, force pushes and deletion included, also from the repository's owner. To repair master or the gate, the owner may suspend this; README.md shall say how, and scripts/setup-github shall restore it."
     kind        = TRLC_GUI.Kind.Constraint
     priority    = TRLC_GUI.Priority.Must
-    rationale   = "A gate that can be passed by is only advice. Until the hosted gate has been seen to work, the owner has to be able to push to master, so this comes last. GitHub can't refuse the owner's pushes and still allow the owner's force pushes, and such an exception would be a way round the gate. A gate that is broken can't merge its own repair, since it runs as defined on master, so there has to be a way to suspend the rule. It stops mistakes, not an owner who means to pass the gate by."
+    rationale   = "A gate that can be passed by is only advice. GitHub can't refuse the owner's pushes and still allow the owner's force pushes, and such an exception would be a way round the gate. A gate that is broken can't merge its own repair, since it runs as defined on master, so there has to be a way to suspend the rule. It stops mistakes, not an owner who means to pass the gate by."
     derived_from = [Hosted_Merge_Gate, Repository_Settings]
   }
 }

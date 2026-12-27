@@ -51,7 +51,11 @@ The design is in `docs/process/merge-gate.md`, with the order of the changeover.
 - A gate started by a workflow on another branch was refused: GitHub names `github-actions[bot]` as who started it.
 - Not seen: a pull request that changes `gate.yml` itself, though GitHub runs master's; and what needs a second account, which is approvals and a start by someone else.
 
-Before the App is installed on carby/trlc-gui it gets a new key, the trial's key is revoked, and it loses the permission to write commit statuses, which the gate doesn't use.
+**Seen in carby/trlc-gui on 2026-12-27**, after the App was installed there with a new key and without the permission to write commit statuses:
+- The gate merged pull request 1, which retired the gate in the clones.
+- It refused pull request 2 while it was busy with 1, and as behind master once 1 was merged. Rebased, its failing test kept it from being merged. It was closed.
+
+Left before this item closes, once the owner is no exception any more and `scripts/setup-github --check` finds no difference in carby/trlc-gui: a push, a force push and GitHub's merge button are seen to be refused for the owner, and turning the ruleset off and on again as `README.md` says is seen to work.
 
 Not part of it: the other Python versions (`test-every-python-version`, which builds on this) and publishing to PyPI (`packaging-requirements`).
 
