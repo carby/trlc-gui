@@ -21,6 +21,8 @@ permissions:
 
 jobs:
   check:
+    # GitHub puts the caller's name before it: pull request check / run.
+    name: run
     # A named version, so that another image is a commit.
     runs-on: ubuntu-24.04
     timeout-minutes: 20

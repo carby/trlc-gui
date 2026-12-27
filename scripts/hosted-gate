@@ -2,9 +2,11 @@
 """The merge gate's decisions, for .github/workflows/gate.yml
 (Hosted_Merge_Gate). The design is in docs/process/merge-gate.md.
 
-    scripts/gate admit    may the checks start? Remembers title and description
-    scripts/gate merge    after the checks: decide again, then squash and merge
-    scripts/gate report   say on the pull request how it went
+    scripts/hosted-gate admit    may the checks start? Remembers the title
+                                 and the description
+    scripts/hosted-gate merge    after the checks: decide again, then squash
+                                 and merge
+    scripts/hosted-gate report   say on the pull request how it went
 
 They are in a script rather than the workflow so that tests can cover them
 without GitHub. All input comes from the environment, since a title or a
@@ -233,7 +235,7 @@ def merged_after_all(number):
         try:
             pull = api("GET", f"{repository()}/pulls/{number}")
         except (Failed, ValueError) as error:
-            print(f"gate: {error}", file=sys.stderr)
+            print(f"hosted-gate: {error}", file=sys.stderr)
             continue
         # Before the merge, merge_commit_sha is GitHub's trial merge.
         if pull["merged"]:
@@ -250,7 +252,7 @@ def read_commit(sha):
         try:
             return api("GET", f"{repository()}/git/commits/{sha}")
         except (Failed, ValueError) as error:
-            print(f"gate: {error}", file=sys.stderr)
+            print(f"hosted-gate: {error}", file=sys.stderr)
     raise Failed(f"the commit {sha} couldn't be read")
 
 
@@ -291,7 +293,7 @@ def merge():
             "commit_message": commit_message(message, number),
         }, token=token)["sha"]
     except (Failed, ValueError) as error:
-        print(f"gate: {error}", file=sys.stderr)
+        print(f"hosted-gate: {error}", file=sys.stderr)
         merged = merged_after_all(number)
         if merged is None:
             not_merged(f"GitHub didn't merge it: {error}")
@@ -388,14 +390,14 @@ def report():
 def main():
     commands = {"admit": admit, "merge": merge, "report": report}
     parser = argparse.ArgumentParser(
-        prog="scripts/gate", allow_abbrev=False,
+        prog="scripts/hosted-gate", allow_abbrev=False,
         description="The merge gate's decisions, for gate.yml.")
     parser.add_argument("command", choices=commands)
     args = parser.parse_args()
     try:
         return commands[args.command]()
     except Failed as error:
-        print(f"gate: {error}", file=sys.stderr)
+        print(f"hosted-gate: {error}", file=sys.stderr)
         return 1
 
 
