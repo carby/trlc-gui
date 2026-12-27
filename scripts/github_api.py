@@ -13,6 +13,9 @@ NEXT_PAGE = re.compile(
     r'^link:.*<https://api\.github\.com/([^>]+)>; *rel="next"',
     re.IGNORECASE | re.MULTILINE)
 
+# A last line of a commit message such as Co-Authored-By: ...
+TRAILER = re.compile(r"[A-Za-z0-9-]+[ \t]*:[ \t]*(?!//)\S")
+
 _write_tried = False
 
 
@@ -83,3 +86,13 @@ def pages(path, key=None):
         found = NEXT_PAGE.search(head)
         path = found and found[1]
     return items
+
+
+def commit_message(description, number):
+    """The message below the title of the commit that a pull request becomes:
+    its description, and its number, which GitHub turns into a link. It joins
+    any trailers at the end, since they only count in the last paragraph."""
+    text = description.replace("\r\n", "\n").strip("\n").rstrip()
+    last = re.split(r"\n[ \t]*\n", text)[-1]
+    joins = all(map(TRAILER.match, last.split("\n")))
+    return text + ("\n" if joins else "\n\n") + f"Pull-request: #{number}"

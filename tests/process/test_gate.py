@@ -619,8 +619,9 @@ def test_the_merge_is_a_squash_of_that_commit(runs):
     assert done.writes == [[
         "PUT", f"{REPO}/pulls/5/merge", {
             "merge_method": "squash", "sha": HEAD,
-            "commit_title": f"{TITLE} (#5)",
-            "commit_message": "Because.\n\n- one\n- two"},
+            "commit_title": TITLE,
+            "commit_message":
+                "Because.\n\n- one\n- two\n\nPull-request: #5"},
         "app-token"]]
 
 
@@ -686,7 +687,7 @@ def test_the_text_is_the_one_from_the_start(runs):
     # lobster-trace: TRLC_GUI_Process.Linear_Master
     body, = runs["edited meanwhile"].merges
     assert (body["commit_title"], body["commit_message"]) == (
-        f"{TITLE} (#5)", BODY.replace("\r\n", "\n"))
+        TITLE, BODY.replace("\r\n", "\n") + "\n\nPull-request: #5")
 
 
 def test_title_and_description_are_only_data(runs):
@@ -694,8 +695,10 @@ def test_title_and_description_are_only_data(runs):
     done = runs["hostile text"]
     check_merged(done)
     body, = done.merges
-    assert body["commit_title"] == f"{HOSTILE_TITLE} (#5)"
-    assert body["commit_message"] == HOSTILE_BODY.replace("\r\n", "\n")
+    assert body["commit_title"] == HOSTILE_TITLE
+    assert body["commit_message"] == (
+        HOSTILE_BODY.replace("\r\n", "\n").strip("\n")
+        + "\n\nPull-request: #5")
     assert "::error::" not in done.printed
 
 
