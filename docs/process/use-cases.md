@@ -14,26 +14,19 @@ arrows are `«include»` / `«extend»` relations.
 ## 1. Check pipeline
 
 The system is the **check pipeline**: the single command that runs every
-check (`Run_CI_Locally`), and the git hooks that call it. Both live in the
-repository. The Developer is the only actor: the gate runs because the
-developer merges into master, not on its own.
-
-For now there is no CI service: clones share the project through a remote
-repository, on GitHub, which protects master (section 3) but runs no checks
-itself, so git hooks in each clone run the merge gate. A hosted merge gate and delivery come later. They would
-call the same command, so the use cases inside the boundary stay the same.
+check (`Run_CI_Locally`), and the two workflows on GitHub that call it. The
+**Developer** pushes, and the **Owner** starts the merge gate.
 
 ```mermaid
 flowchart LR
     dev((Developer))
+    owner((Owner))
 
     subgraph pipeline [Check pipeline]
         direction TB
         local([Run checks locally])
-        merge([Merge a branch into master])
-        update([Update master from the remote])
+        push([Have a pushed commit checked])
         gate([Pass the merge gate])
-        each([Check one commit])
         suite([Run the check suite])
         reqs([Check the requirements])
         roadmap([Check the roadmap])
@@ -41,61 +34,34 @@ flowchart LR
         tests([Run the application's tests])
         cov([Measure the code coverage])
         trace([Build the traceability report])
-        takeover([Take over an earlier test result])
-        results([Review a commit's results])
     end
 
     dev --- local
-    dev --- merge
-    dev --- update
-    dev --- results
+    dev --- push
+    owner --- gate
 
     local -. "«include»" .-> suite
-    merge -. "«include»" .-> gate
-    gate -. "«include»" .-> each
-    each -. "«include»" .-> suite
+    push -. "«include»" .-> suite
+    gate -. "«include»" .-> suite
     suite -. "«include»" .-> reqs
     suite -. "«include»" .-> roadmap
     suite -. "«include»" .-> ptests
     suite -. "«include»" .-> tests
     suite -. "«include»" .-> cov
     suite -. "«include»" .-> trace
-    takeover -. "«extend»" .-> each
 ```
 
-- **Run the check suite** is the one command. *Run checks locally* and
-  *Check one commit* both include it, which is what keeps the local and CI
-  checks from drifting apart (`Run_CI_Locally`).
-- **Merge a branch into master** is the only way a new change reaches
-  master. A commit made directly on master is refused (`Merge_Gate`). A
-  branch based on an older master is rebased onto master first, with
-  `scripts/merge` (`Rebase_Before_Merge`). While master can be
-  updated from the remote, the merge is refused until it is
-  (`Update_From_Remote`).
-- **Update master from the remote** brings in what other clones merged and
-  pushed, with `git pull --ff-only` (`Update_From_Remote`). It doesn't
-  include *Pass the merge gate*: the remote's master is trusted, as long as
-  it advanced only by merges, so nothing is run again.
-- **Pass the merge gate** runs *Check one commit* for every commit the merge
-  brings onto master, and for the merge result. The merge only completes if
-  all of them passed (`Merge_Gate`, `Test_Every_Master_Commit`).
-- **Take over an earlier test result** extends *Check one commit* for each
-  of the two groups of tests that already passed on a commit that differs
-  only in paths the group doesn't read (`Skip_Unaffected_Tests`,
-  `Skip_Tests_By_Group`). For a change in `src`, it replaces *Run the
-  process tests*; for one in `scripts`, *Run the application's tests* and
-  *Measure the code coverage*; for one in `docs`, all three. The other
-  checks still run. It never applies to *Run checks locally*.
-- **Review a commit's results** is how the developer sees which commit
-  passed or failed, for example before closing a roadmap item on a green
-  run. Each result is recorded against its commit as a git note, so
-  `git log --notes=ci` shows it.
+- **Run the check suite** is the one command. All three ways to run it
+  include it, which is what keeps them from drifting apart
+  (`Run_CI_Locally`).
+- **Have a pushed commit checked** happens on each push to a branch, for its
+  newest commit (`Check_Pipeline`). A branch is squashed into one commit
+  before it is pushed, so that is the only one.
+- **Pass the merge gate** is the only way a change reaches master
+  (`Hosted_Merge_Gate`). [`merge-gate.md`](merge-gate.md) shows how.
 - **Measure the code coverage** reports the branch coverage of trlc_gui
   by the application's tests, and fails below 98% (`Code_Coverage`).
 - The suite fails if any of its six parts fails (`Continuous_Integration`).
-
-The hosted merge gate that is to replace the git hooks is designed in
-[`merge-gate.md`](merge-gate.md).
 
 ## 2. Getting started
 
@@ -105,7 +71,7 @@ run trlc-gui. A **Developer** wants to work on it, and is also a user:
 everything a user can do, a developer can do too.
 
 trlc-gui will be published on PyPI (`roadmap/decisions.md`, 2026-12-18),
-once a hosted CI can publish it. Until then a clone is the only way
+once a workflow publishes it. Until then a clone is the only way
 to get it, so installing means building and installing from a clone. A
 use case for installing from PyPI comes with the `packaging-requirements`
 roadmap item. Starting trlc-gui on a directory, once it is installed, is
@@ -126,7 +92,6 @@ flowchart LR
         update([Update or uninstall trlc-gui])
         fix([Fix a known installation problem])
         setup([Set up a clone for development])
-        hooks([Turn on the merge gate])
         local([Run checks locally: diagram 1])
     end
 
@@ -139,7 +104,6 @@ flowchart LR
     install -. "«include»" .-> uvpy
     own -. "«extend»" .-> install
     fix -. "«extend»" .-> install
-    setup -. "«include»" .-> hooks
     setup -. "«include»" .-> local
 ```
 
@@ -175,10 +139,8 @@ flowchart LR
   says so for the fonts and the Tkinter package (`Missing_Fonts_Hint`,
   `Missing_Tkinter_Hint`).
 - **Set up a clone for development** follows the README's developer part:
-  the tools to install, `scripts/setup-hooks` to turn on the merge gate,
-  and `scripts/check` to run every check (`Developer_Guide`). Without the
-  hooks, a commit on master isn't refused, so *Turn on the merge gate* is
-  the step that matters most.
+  the tools to install, and `scripts/check` to run every check
+  (`Developer_Guide`).
 
 ## 3. GitHub repository
 
@@ -195,7 +157,6 @@ flowchart LR
         direction TB
         propose([Propose a change in a pull request])
         take([Take in a pull request])
-        push([Push a gated master])
         protect([Refuse other changes to master])
         report([Report a vulnerability in private])
         apply([Apply the repository settings])
@@ -206,41 +167,26 @@ flowchart LR
     contrib --- report
     contrib --- protect
     owner --- take
-    owner --- push
     owner --- apply
     owner --- drift
 
-    take -. "«include»" .-> push
     apply -. "«include»" .-> drift
 ```
 
-- **Propose a change in a pull request** is the only way for a contributor
-  to get a change into master (`Protected_Remote_Master`).
-- **Take in a pull request** is the owner's part. GitHub runs no checks
-  yet, and its merge button would skip the gate, so nobody uses it:
-  1. Fetch it to a local branch: `git fetch github +pull/<n>/head:pr-<n>`,
-     where `github` is the remote for this repository. That leaves the
-     working tree alone, and works for a fork too. The `+` lets it replace
-     an earlier fetch if the contributor has rewritten the branch.
-  2. Read every commit that was fetched, with
-     `git log -p -m --reverse master..pr-<n>`, before running anything,
-     and again after each fetch. Without `-m`, git shows no changes for a
-     merge commit, which can hold some of its own. The gate runs the contributor's code on the owner's machine, with the
-     owner's files and logins. Reading them on GitHub isn't enough: the
-     contributor may push again before the fetch.
-  3. On master, run `scripts/merge pr-<n>`.
-  4. Push master to GitHub. GitHub then marks the pull request as merged,
-     unless the branch was rebased or the contributor has pushed to it
-     since. Then close it by hand, with a link to the merge.
-- **Push a gated master** is that push. Only the owner can make it. The
-  owner's master has to track the one on GitHub: `Update_From_Remote` looks
-  only at the remote that master tracks, so with another one it doesn't
-  notice a change on GitHub, and the two masters drift apart.
-- **Refuse other changes to master** is what a contributor meets who pushes
-  to master, forces it, deletes it, or merges a pull request that has no
-  approving review. One gap is left: a contributor with write access can
-  merge an approved pull request on GitHub, without the gate. Nobody but
-  the owner has write access today, and a hosted gate closes it later.
+- **Propose a change in a pull request** is how every change gets to master,
+  the owner's too, whose agents do it (`Hosted_Merge_Gate`).
+- **Take in a pull request** is the owner's part (`Owner_Starts_Gate`):
+  1. Read the change on GitHub. For someone else's, approve its newest
+     commit there: the gate refuses one that isn't approved.
+  2. Run `scripts/merge <number>`, which starts the gate for that commit
+     and says how it went.
+
+  The contributor's code runs on GitHub, where it finds no login that can
+  change anything (`Gate_Isolation`), and not on the owner's machine.
+- **Refuse other changes to master** is what everyone meets who pushes to
+  master, forces it, deletes it, or uses GitHub's merge button. Until step 3
+  of [the changeover](merge-gate.md#5-the-changeover) the owner is an
+  exception.
 - **Apply the repository settings** is `scripts/setup-github`, and **Check
   the settings for differences** is the same command with `--check`
   ([diagram 6](activity-diagrams.md#6-apply-the-github-settings)).
@@ -252,18 +198,14 @@ flowchart LR
 | Use case | Requirements |
 |---|---|
 | Run checks locally | `Run_CI_Locally` |
-| Merge a branch into master | `Merge_Gate`, `Rebase_Before_Merge`, `Update_From_Remote` |
-| Update master from the remote | `Update_From_Remote`, `Merge_Gate` |
-| Pass the merge gate | `Merge_Gate`, `Continuous_Integration`, `Test_Every_Master_Commit` |
-| Check one commit | `Test_Every_Master_Commit` |
-| Take over an earlier test result | `Skip_Unaffected_Tests`, `Skip_Tests_By_Group`, `Test_Every_Master_Commit` |
+| Have a pushed commit checked | `Check_Pipeline` |
+| Pass the merge gate | `Hosted_Merge_Gate`, `One_Merge_At_A_Time`, `Up_To_Date_Branch`, `Linear_Master`, `Gate_Isolation` |
 | Run the check suite | `Continuous_Integration`, `Run_CI_Locally` |
 | Check the requirements | `Continuous_Integration` |
 | Check the roadmap | `Continuous_Integration` |
-| Run the process tests | `Continuous_Integration`, `Test_Every_Master_Commit` |
-| Run the application's tests | `Continuous_Integration`, `Test_Every_Master_Commit` |
+| Run the process tests | `Continuous_Integration` |
+| Run the application's tests | `Continuous_Integration` |
 | Build the traceability report | `Requirements_Traceability` |
-| Review a commit's results | `Test_Every_Master_Commit` |
 | Measure the code coverage | `Code_Coverage` |
 | Learn what trlc-gui is and why it uses Tkinter | `Getting_Started_Guide` |
 | Install trlc-gui from a clone | `Local_Build_And_Install`, `Getting_Started_Guide`, `Command_Line_Launch` |
@@ -273,11 +215,9 @@ flowchart LR
 | Update or uninstall trlc-gui | `Local_Build_And_Install`, `Getting_Started_Guide` |
 | Fix a known installation problem | `Getting_Started_Guide`, `Missing_Fonts_Hint`, `Missing_Tkinter_Hint` |
 | Set up a clone for development | `Developer_Guide` |
-| Turn on the merge gate | `Developer_Guide`, `Merge_Gate` |
-| Propose a change in a pull request | `Protected_Remote_Master`, `Merge_Gate` |
-| Take in a pull request | `Merge_Gate`, `Rebase_Before_Merge` |
-| Push a gated master | `Protected_Remote_Master`, `Merge_Gate` |
-| Refuse other changes to master | `Protected_Remote_Master` |
+| Propose a change in a pull request | `Hosted_Merge_Gate`, `Linear_Master` |
+| Take in a pull request | `Owner_Starts_Gate` |
+| Refuse other changes to master | `Only_Gate_Changes_Master` |
 | Apply the repository settings | `Repository_Settings` |
 | Check the settings for differences | `Repository_Settings` |
 | Report a vulnerability in private | `Repository_Settings` |

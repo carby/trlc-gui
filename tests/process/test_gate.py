@@ -892,6 +892,9 @@ def test_the_pull_request_is_told_how_it_went(runs, name, words):
     assert number == 5
     assert text.startswith("Merge gate: ") and RUN in text
     assert words in text
+    # scripts/merge finds the comment by its end.
+    assert text.endswith("\n\n[The run](https://github.com/carby/trlc-gui"
+                         "/actions/runs/" + RUN.rsplit("/", 1)[1] + ").")
     # "merged as" only when it is on master.
     assert ("merged as" in text) == words.startswith(("merged as", "may not"))
     assert done.outputs == {}

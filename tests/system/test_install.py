@@ -38,15 +38,13 @@ def installed(tmp_path_factory):
         pytest.fail("the installability test needs uv on the PATH",
                     pytrace=False)
     where = tmp_path_factory.mktemp("install")
-    # From a copy with a LICENSE of its own: the build needs one, and the
-    # merge gate moves the real one aside
-    # (scripts/unread-by-application-tests).
+    # From a copy, so the build can't write into the checkout.
     source = where / "source"
     source.mkdir()
-    shutil.copy(ROOT / "pyproject.toml", source)
+    for name in ("pyproject.toml", "LICENSE"):
+        shutil.copy(ROOT / name, source)
     shutil.copytree(ROOT / "src", source / "src",
                     ignore=shutil.ignore_patterns("__pycache__"))
-    (source / "LICENSE").write_text("A stand-in.\n")
     # uv's own build backend: no network.
     subprocess.run([uv, "build", "--offline", "--wheel", "--quiet",
                     "--out-dir", where / "dist", source],

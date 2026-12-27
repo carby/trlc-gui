@@ -5,7 +5,7 @@ bucket = "later"
 rank = 6
 filed = 2026-12-22
 gate = "a requirement says that every supported Python version is tested; the hosted CI runs scripts/check on CPython 3.11, 3.12, 3.13 and 3.14 for every change, each result names the version it really ran on, and a failure on any of them stops the merge"
-blocked_on = "how the merge gate runs on GitHub, which hosted-merge-gate is to design"
+blocked_on = "whether every push runs the checks on all versions, or only the merge gate"
 depends_on = ["checks-on-any-python", "hosted-merge-gate"]
 
 [refs]
@@ -19,8 +19,8 @@ Why: since `smooth-fonts`, trlc-gui supports four versions, but the checks run o
 What it needs:
 - **A requirement** in `requirements/process.trlc`, with its row in the test plan, saying that each supported version is tested. None does today; ask before adding it.
 - **The Python to test as a setting**, from `checks-on-any-python`. Without it every job would silently test the same Python.
-- **A job per version** that calls `scripts/check`, the same command as the local gate (`Run_CI_Locally`), with Xvfb and fontconfig, and with the version really used in its result.
+- **A job per version** that calls `scripts/check`, the same command as by hand (`Run_CI_Locally`), and with the version really used in its result.
 - **A decision on which builds**: uv's own Pythons give every version on one machine image; the official images python:3.11 to python:3.14 give the same versions with Debian's Tk. They differ in Tk (9.0 against 8.6), so perhaps both.
-- How it fits with the local merge gate, which tests every commit (`Test_Every_Master_Commit`).
+- Where the jobs go: in `check-commit.yml`, for the check pipeline and the merge gate alike, or only in the gate.
 
 Done when the gate is met.
