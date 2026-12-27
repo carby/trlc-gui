@@ -1,6 +1,0 @@
-#!/bin/sh
-# Runs the CI run before a merge commit on master is made, both for a clean
-# merge and when git commit concludes a merge that stopped on a conflict.
-# Unlike pre-merge-commit and pre-commit, git runs this hook with MERGE_HEAD
-# already written, and --no-verify does not skip it. See .githooks/ci-gate.
-exec "$(dirname "$0")/ci-gate"

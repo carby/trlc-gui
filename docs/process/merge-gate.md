@@ -1,18 +1,16 @@
 # The merge gate on GitHub
 
-How a change gets from a branch to master once the merge gate runs on
-GitHub: the two pipelines, the gate's decisions, who may do what, and how
-the gate in each clone is retired. It covers the section "Hosted merge
-gate" of [`requirements/process.trlc`](../../requirements/process.trlc).
-Until the changeover below is done, the gate in each clone is the one in
-use: diagrams 1 and 5 in [`activity-diagrams.md`](activity-diagrams.md),
-whose notation this document shares.
+How a change gets from a branch to master: the two pipelines on GitHub, the
+gate's decisions, who may do what, and how the gate in each clone was
+retired. It covers the section "Hosted merge gate" of
+[`requirements/process.trlc`](../../requirements/process.trlc). The notation
+is that of [`activity-diagrams.md`](activity-diagrams.md).
 
 ## 1. From a branch to master
 
 ```mermaid
 flowchart TD
-    start((" ")):::initial --> push("the author pushes to a branch<br/>and opens a pull request")
+    start((" ")):::initial --> push("the author squashes the branch into one commit,<br/>pushes it and opens a pull request")
     push --> pipe("check pipeline: check<br/>the newest commit")
     pipe --> ok{"passed?"}
     ok -->|"[no]"| fix("the author fixes it")
@@ -31,6 +29,11 @@ flowchart TD
     classDef final fill:#000,stroke:#000
 ```
 
+- **A branch is squashed before it is pushed**, so each commit that gets to
+  GitHub is checked, and its message is the pull request's title and
+  description. That is a rule for those who work here (`CLAUDE.md`), not one
+  that the gate enforces: it squashes a branch of several commits all the
+  same.
 - **One definition of the checks.** `check-commit.yml` is a workflow that
   other workflows call: it checks out one commit, installs the tools and
   runs `scripts/check`, within a time limit. The check pipeline and the gate
@@ -44,13 +47,13 @@ flowchart TD
   the run for the commit before it. Pushes and pull requests are kept apart
   in this: a skipped run for the one was seen to stop the real run for the
   other.
-- **`scripts/merge <number>`** is all that is left of the local command. It
-  shows the title, description and newest commit of the pull request,
-  starts the gate for that commit, waits, and says how it went. It warns if
-  the check pipeline hasn't passed for the commit: a pull request that
-  breaks `scripts/check` or a workflow passes the gate, which uses
+- **`scripts/merge <number>`** shows the title, description and newest commit
+  of the pull request, starts the gate for that commit, waits, and says how it
+  went. It warns if the check pipeline hasn't passed for the commit: a pull
+  request that breaks `scripts/check` or a workflow passes the gate, which uses
   master's, and would break the next one. It decides nothing: the gate
-  checks everything again.
+  checks everything again. It never starts the gate twice, and it goes by the
+  pull request and the run, not by a comment alone: anyone can write one.
 
 ## 2. The gate
 
@@ -176,7 +179,7 @@ flowchart LR
   App may write contents, pull requests and workflows, nothing else.
 - **The job that runs the code of the pull request** has a token that can
   only read, and git isn't left with one. It takes `scripts/check` from
-  master, as the local gate did. The only thing used from it is whether it
+  master. The only thing used from it is whether it
   passed. No workflow uses a cache, also not the one that uv's action has on
   by default: what is cached from a gate run could be read by every later
   run. A process test holds the workflows to this.
@@ -220,36 +223,23 @@ again.
 
 ## 5. The changeover
 
-1. **Add the hosted gate**, through the local one, as the last merge
-   commit. The App is installed on carby/trlc-gui with a new key, and
-   uninstalled from the trial repository, whose key is revoked.
-   `scripts/setup-github` gives everything in part 4 its final form, but
-   keeps the owner as a second exception in the ruleset, which lets the last
-   merge commit be pushed. From then on only the hosted gate is used.
-2. **Retire the local gate**, in the first pull request through the hosted
-   one. This removes the hooks, `scripts/setup-hooks`,
-   `scripts/run-hook-from-master`, the old `scripts/merge`, the CI notes,
-   the tests keys and their lists, `--gate` and its companions in
-   `scripts/check`, their tests, and the requirements they came from. The
-   requirements that refer to those, diagrams 1 and 5, `README.md`,
-   `CLAUDE.md` and `roadmap-item-workflow.md` change with it. The new
-   `scripts/merge` comes with this step, so the gate is started for it with
-   `gh workflow run gate.yml --ref master -f pr=<number> -f sha=<commit>`.
+1. **The hosted gate was added** on 2026-12-27, through the gate in each
+   clone, as the last merge commit.
+2. **The gate in the clones was retired** by the first pull request through the
+   hosted one: git hooks, their notes with results, the skipping of tests,
+   and the old `scripts/merge <branch>`.
 3. **Close the owner's way in**: the owner is no longer an exception. This
    comes right after pull requests that fail, are behind and come second
    have been seen to be refused.
 
-Until step 3, the owner can still push to master past the gate.
+Until step 3, the owner can still push to master past the gate, and nothing in
+a clone stops it.
 
 **Before a clone pulls the first squashed commit, its hooks have to be
-turned off.** `Update_From_Remote` refuses such a commit, and once the hooks
-are gone from master, a clone that still has them turned on refuses every
-commit, on any branch:
-
-```bash
-git config --unset core.hooksPath
-git config --unset branch.master.mergeOptions
-```
+turned off**, with the commands in step 5 of "For developers" in
+[`README.md`](../../README.md#for-developers). They refuse that commit and
+advise a merge and a push, which is wrong now. If they are still on once the
+commit is in, they refuse every new commit and branch.
 
 ## Traceability
 

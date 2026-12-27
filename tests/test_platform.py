@@ -1,7 +1,7 @@
 """Supported_Platforms: Linux, WSL included.
 
 The suite's results count as evidence for the supported platforms only when
-it runs on one of them; scripts/check records which one in each CI note.
+it runs on one of them; scripts/check names it in its output.
 """
 
 import sys

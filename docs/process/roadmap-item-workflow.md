@@ -23,7 +23,7 @@ flowchart TD
     impl --> diffrev("5. another agent<br/>reviews the diff")
     diffrev --> ok3{"user approves<br/>the diff?"}
     ok3 -->|"[no]"| impl
-    ok3 -->|"[yes]"| gate("6. a cheaper agent runs<br/>scripts/merge")
+    ok3 -->|"[yes]"| gate("6. squash, push, open the pull request;<br/>a cheaper agent runs scripts/merge")
     gate --> passed{"gate passed?"}
     passed -->|"[no]"| impl
     passed -->|"[yes]"| done(((" "))):::final
@@ -75,7 +75,7 @@ on its own.
    | The change is about | Reviewer |
    |---|---|
    | Module boundaries, threads, data flow, use of trlc | Architect |
-   | Hooks, `scripts/`, packaging, installation | DevOps |
+   | Workflows, `scripts/`, packaging, installation | DevOps |
    | Widgets, layout, Tk behaviour | Front-end |
    | What the user sees, wording, keyboard use | UX |
    | Mostly tests, or hard to verify | Test |
@@ -93,8 +93,8 @@ own git worktree, and bring their work together on the item's branch.
 - An implementer that finds the plan or the architecture wrong stops and
   reports it. The lead takes a changed design back to step 2, and a changed
   plan back to step 3.
-- Each commit has to pass `scripts/check` on its own, since the merge gate
-  runs it on every one.
+- The commits made on the way stay local, and needn't pass every check: they
+  are squashed before the first push.
 - The lead closes the roadmap item on the same branch, and runs
   `scripts/check` before the review.
 
@@ -106,14 +106,24 @@ own git worktree, and bring their work together on the item's branch.
 
 ## 6. Merge
 
-An agent on a cheaper model runs `scripts/merge <branch>` from a clean
-checkout of master, and reports the result. It doesn't fix failures or work
-around the gate: a failure or a rebase conflict goes back to the lead. If
-fixing it changes the diff, the new diff goes through step 5 again.
+1. The lead squashes the branch into **one commit on top of the newest
+   master**, with a message that lists all that the change does, in a
+   throwaway branch. It runs `scripts/check` on that commit, pushes it if it
+   passes, and opens a pull request with `gh pr create --fill`. The gate makes the
+   title and the description the message on master.
+2. The check pipeline passes on GitHub.
+3. An agent on a cheaper model runs `scripts/merge <number>` and reports the
+   result. It doesn't fix failures or work around the gate.
 
-If `scripts/merge` says master is behind the remote's, the agent runs
-`git pull --ff-only` and merges again. That isn't working around the gate.
-If the pull is refused, that goes back to the lead.
+The user's approval of the diff covers these three, if the lead has said so
+when asking, and what is pushed is what was approved. To show the user the
+diff on GitHub, the lead can open the pull request before step 5.
+
+- **Busy**: the agent waits until the other merge is done and tries again.
+- **Behind master**: the lead rebases, pushes with `--force-with-lease` and
+  starts again. A rebase without conflicts needs no new approval.
+- **Failed checks**, or a conflict: back to the lead. If fixing it changes the
+  diff, the new diff goes through step 5 again.
 
 ## Reviews and approvals
 

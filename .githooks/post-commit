@@ -1,3 +1,0 @@
-#!/bin/sh
-# Records the CI note on a new merge commit into master. See .githooks/ci-note-merge.
-exec "$(dirname "$0")/ci-note-merge"

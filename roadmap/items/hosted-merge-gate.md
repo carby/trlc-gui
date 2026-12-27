@@ -21,9 +21,9 @@ Run the merge gate in GitHub Actions, one pull request at a time, squash each in
 - Implement and verify `TRLC_GUI_Process.Gate_Isolation`
 - Implement and verify `TRLC_GUI_Process.Only_Gate_Changes_Master`
 
-What is wrong: GitHub protects master since 2026-12-26 (`github-repo-setup`, archived) but runs no checks. Its merge button would skip the gate, so the owner merges with `scripts/merge` on their own computer and pushes past the protection.
+What was wrong: GitHub protected master since 2026-12-26 (`github-repo-setup`, archived) but ran no checks. Its merge button would have skipped the gate, so the owner merged with `scripts/merge` on their own computer and pushed past the protection.
 
-Why it matters: a local gate can be got round, by the ways that diagram 1 in `docs/process/activity-diagrams.md` lists; each merge keeps the developer's computer busy; and a contributor's code runs there, with the owner's files and logins.
+Why it mattered: a local gate can be got round; each merge kept the developer's computer busy; and a contributor's code ran there, with the owner's files and logins.
 
 Decided by the user on 2026-12-26:
 - **Two pipelines with the same checks**: one on each push, for the newest commit, and the gate, which may add checks that are too costly for the first.

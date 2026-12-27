@@ -42,8 +42,7 @@ README_UPGRADE = "uv tool upgrade --reinstall trlc-gui"
 README_UNINSTALL = "uv tool uninstall trlc-gui"
 
 # The README's headings that the application's messages name. The process
-# tests hold README.md to them, and the application's tests the messages, so
-# that neither group needs what the other tests (Skip_Tests_By_Group).
+# tests hold README.md to them, and the application's tests the messages.
 README_INSTALL_SECTION = "Install, update and uninstall"
 README_PROBLEMS_SECTION = "Known problems"
 

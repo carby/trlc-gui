@@ -182,8 +182,8 @@ trlc-gui/
 │   └── process/             diagrams of the build and check process
 ├── roadmap/                 one Markdown file per roadmap item
 ├── lobster/                 LOBSTER configuration for the traceability report
-├── scripts/                 check (the CI run), unread-by-*, merge, setup-hooks, setup-github, traceability.py
-├── .githooks/               the merge gate's git hooks
+├── scripts/                 check (the CI run), merge, gate, setup-github, github_api.py, traceability.py
+├── .github/                 the check pipeline and the merge gate, as workflows
 ├── src/
 │   └── trlc_gui/
 │       ├── __init__.py      __version__ from importlib.metadata
@@ -210,7 +210,7 @@ trlc-gui/
     ├── model/               discovery, loader and unreadable files
     ├── ui/                  needs a display
     ├── system/              installs the application as a user does
-    ├── process/             what isn't the application: scripts/, .githooks/,
+    ├── process/             what isn't the application: scripts/, .github/,
     │                        README.md, pyproject.toml and conftest.py
     ├── test_cli.py
     ├── test_imports.py      the import rules above
@@ -284,7 +284,7 @@ flowchart LR
   of the *type*, so its one rule, for `TRLC_GUI.Requirement`, takes in the
   records of both packages (`Requirements_Traceability`).
 - **The documents name requirements without the package**, such as
-  `Merge_Gate`, so a name is used in only one of the two. That is a
+  `Hosted_Merge_Gate`, so a name is used in only one of the two. That is a
   convention too: nothing checks it.
 
 ## Traceability
