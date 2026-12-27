@@ -24,6 +24,9 @@ notation is the same as in `../gui/activity-diagrams.md`:
 | empty diamond | merge |
 | box around a part | partition: a guarded region |
 
+The hosted merge gate that is to replace diagrams 1 and 5 is designed in
+[`merge-gate.md`](merge-gate.md).
+
 ## 1. Gate a commit or merge on master
 
 Covers `Merge_Gate`, `Continuous_Integration`, `Test_Every_Master_Commit`,
@@ -894,10 +897,12 @@ flowchart TD
 
 ## 6. Apply the GitHub settings
 
-Covers `Protected_Remote_Master` and `Repository_Settings`: the use cases
-*Apply the repository settings* and *Check the settings for differences*.
+Covers `Protected_Remote_Master`, `Only_Gate_Changes_Master` and
+`Repository_Settings`: the use cases *Apply the repository settings* and
+*Check the settings for differences*.
 The owner runs `scripts/setup-github` by hand, once, and again when the
-settings in it change.
+settings in it change, or to turn the ruleset on again after a repair
+([`merge-gate.md`](merge-gate.md#4-settings)).
 
 ```mermaid
 flowchart TD
@@ -910,10 +915,10 @@ flowchart TD
     read --> diff{"any difference?"}
     diff -->|"[no]"| same("say that all settings match")
     same --> e0((("exit 0"))):::final
-    diff -->|"[yes]"| name("name each setting that differs,<br/>with both values")
+    diff -->|"[yes]"| name("name each setting that differs,<br/>with both values, and for a missing key<br/>the command that sets it")
     name --> mode{"--check?"}
     mode -->|"[yes]"| e1((("exit 1"))):::final
-    mode -->|"[no]"| apply("change those settings, the ruleset first,<br/>printing each one once it is changed")
+    mode -->|"[no]"| apply("change those that it can, the repository's first,<br/>printing each one once it is changed")
     apply -->|"[request failed]"| afail("name the request, and say that it<br/>may have taken effect: run the script again")
     afail --> e1
     apply --> again("read and compare again")
@@ -939,28 +944,41 @@ The settings, which the script holds as data:
 
 | Setting | Value | Why |
 |---|---|---|
-| Ruleset `master`, on `refs/heads/master` | active; the admin role may always bypass it, and nobody else | In a repository owned by a user, only the owner has the admin role |
-| Its rules | a pull request; no force push; no deletion | `Protected_Remote_Master` |
-| The pull request rule | one approving review, withdrawn by a new push, and not by whoever pushed last; merge commits only; no review by code owners and no resolved threads needed | Nobody can merge code that only they have read. GitHub wants a value for the last two |
+| Merge methods | squash only | Each pull request becomes one commit on a linear master (`Linear_Master`) |
+| Ruleset `master`, on `refs/heads/master` | active; the merge gate's App, `carby-merge-gate` (ID 6410044), and the admin role may always bypass it, and nobody else | The gate merges as the App (`Only_Gate_Changes_Master`). In a repository owned by a user, only the owner has the admin role, and is an exception until step 3 of [the changeover](merge-gate.md#5-the-changeover) |
+| Its rules | no updates; no force push; no deletion; linear history | "No updates" refuses every change that isn't by an exception |
 | Default branch | `master` | The ruleset and the README name it |
-| Merge methods | merge commits only | The owner bypasses the ruleset, but not this |
 | Offer to update a pull request's branch | off | It merges master into the branch, and this project rebases instead (`Rebase_Before_Merge`) |
-| Delete a branch when its pull request is merged | on | It has an effect only once pull requests are merged on GitHub, with the hosted CI |
-| Auto-merge | off | GitHub runs no checks that it could wait for |
+| Delete a branch when its pull request is merged | on | A squashed branch has nothing more to give |
+| Auto-merge | off | Only the gate merges, when the owner starts it |
 | Issues | on | The way in for users |
 | Wiki, projects | off | The documents and the roadmap are in the repository |
-| Dependabot | alerts on, and pull requests for security updates on | It opens one only when a dependency has a known vulnerability and a fix, and the pull request goes through review and the gate like any other. Pull requests for every new version wait for the hosted CI, since each has to be checked by hand until then |
+| Dependabot | alerts on, and pull requests for security updates on | It opens one only when a dependency has a known vulnerability and a fix, and the pull request goes through review and the gate like any other. Pull requests for new versions are asked for in `.github/dependabot.yml`, for actions only |
 | Private vulnerability reports | on | A public issue would tell everyone first |
 | Secret scanning, with push protection | on | GitHub's default for a public repository, held on |
 | Workflows' token | read only, and can't approve pull requests | A workflow asks for what more it needs |
-| Actions | only by full commit hash | A tag can be moved to other code. Dependabot gives no alerts for an action named by its hash, so the hosted CI needs another way to keep them up to date |
+| Actions | only by full commit hash | A tag can be moved to other code. Dependabot gives no alerts for an action named by its hash, so `.github/dependabot.yml` asks for their new versions |
 | Workflows on pull requests from forks | wait for approval, for everyone outside the project | They run code that nobody has read |
+| Environment `gate` | only the branch `master` may use it: one policy of its own, and none for a tag | A workflow on another branch, or on a tag named `master`, doesn't get what is in it (`Gate_Isolation`) |
+| Secret `GATE_APP_KEY` in that environment | present, put there by the owner | The App's private key. The script can't set it: GitHub never gives a secret's value, and the key isn't in the repository |
+| Secret `GATE_APP_KEY` in the repository itself | absent | Workflows on every branch could read it there, so a key that has been there has to be replaced. The script only reports it |
 
 - **The ruleset is found by its name**, and made if there is none. Its
   state, branches, exceptions and list of rules have to match exactly, so an
-  added exception is a difference. Of a rule's parameters, only those in
-  the table are compared, so one that GitHub adds later isn't a difference,
-  and it keeps its value when the script changes the rule.
+  added exception is a difference, in whatever order GitHub gives them. The
+  parameters of a rule aren't compared, and changing the ruleset sends the
+  rules without any.
+- **Until step 3 of the changeover the owner is an exception too**, beside
+  the App, and can push to master past the gate. That step takes the owner
+  out of the script's exceptions, and out of this table.
+- **The repository's settings are changed before the ruleset**, since
+  GitHub's documentation wants squash or rebase merging allowed before
+  linear history can be required.
+- **The environment is made before its key can be put in it.** On a
+  repository that has none, a run makes it, says that the key is missing and
+  exits 1. The owner then sets the key with the command that the script
+  gives, and `--check` finds no difference. Of the secret, only whether it
+  exists is seen, not whether it is the right key.
 - **Any other setting, and any other ruleset, is left alone.**
 - **GitHub may turn on Dependabot's alerts a little after it says so.** Then
   the script can fail at the next setting or name one that is left, and
@@ -969,8 +987,9 @@ The settings, which the script holds as data:
 - **The merge gate doesn't run this check.** It needs the network and the
   owner's login, which `scripts/check` must not depend on
   (`Run_CI_Locally`).
-- **Required checks aren't here yet.** They come with the hosted CI, and
-  so does the choice of whether the owner's exception can be narrowed.
+- **GitHub requires no pull request, approval or check.** The gate does all
+  of that, and the ruleset refuses every change that isn't by an
+  exception.
 
 ## Traceability
 
@@ -981,7 +1000,7 @@ The settings, which the script holds as data:
 | 3. Install trlc-gui from a clone | `Local_Build_And_Install`, `Getting_Started_Guide`, `Python_With_Tk`, `Missing_Fonts_Hint`, `Missing_Tkinter_Hint`, `Smooth_Fonts`, `Run_Without_Xft`, `Command_Line_Launch` |
 | 4. Set up a clone for development | `Developer_Guide`, `Merge_Gate`, `Run_CI_Locally` |
 | 5. Update master from the remote | `Update_From_Remote`, `Merge_Gate`, `Test_Every_Master_Commit` |
-| 6. Apply the GitHub settings | `Repository_Settings`, `Protected_Remote_Master` |
+| 6. Apply the GitHub settings | `Repository_Settings`, `Protected_Remote_Master`, `Only_Gate_Changes_Master` |
 
 ## Decisions made while drawing
 
@@ -1035,6 +1054,6 @@ The settings, which the script holds as data:
 | Does the gate make the developer wait? | Yes. A merge only completes once its checks have passed. | Diagram 1 |
 | Requirements with no test yet, because they aren't implemented? | Pending while their roadmap item is open, read from the item's "Implement and verify `<package>.<Name>`" line, where the package is `TRLC_GUI` or `TRLC_GUI_Process`. They must have a test, or a `verified_without_test` justification, once the item closes. Found while implementing: a strict report would have failed every merge. | Diagram 2 |
 | Where is a requirement's reason for having no test recorded? | In a `verified_without_test` field on the requirement in TRLC. `# lobster-exclude:` can't do it: in a test it excuses the test from tracing, not a requirement. | Diagram 2 |
-| Does the protection of the remote's master hold for the owner too? | No, not until a hosted CI runs the gate: the owner has to push what `scripts/merge` made. Force pushes and deletion are left open to the owner as well, by the owner's choice on 2026-12-26, until the project gets more contributors. | `Protected_Remote_Master`, diagram 6 |
+| Does the protection of the remote's master hold for the owner too? | Not until the hosted gate has been seen to work: until then the owner is an exception beside the gate's App. Then nobody is, force pushes and deletion included ([`merge-gate.md`](merge-gate.md), part 5). Until 2026-12-27 the plan was to leave force pushes to the owner, but GitHub can't allow those alone. | `Only_Gate_Changes_Master`, diagram 6 |
 | Set GitHub up by hand, or with a script? | A script, `scripts/setup-github`, so the settings are reviewed, can be applied again, and can be checked for changes made on the web page. | `Repository_Settings`, diagram 6 |
-| How many approvals does a pull request need? | One. With none, anyone with write access could merge their own pull request unread. The owner bypasses the rule, so it costs the owner nothing. Found in the architecture review. | `Protected_Remote_Master`, diagram 6 |
+| How many approvals does GitHub ask for? | None: the gate asks for the owner's, and only its App changes master. GitHub lets nobody approve their own pull request, so a rule there would stop the owner's. On 2026-12-26, before the gate, it was one. | `Owner_Starts_Gate`, diagram 6 |

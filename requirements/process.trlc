@@ -113,6 +113,81 @@ section "Development process" {
   }
 }
 
+section "Hosted merge gate" {
+
+  // Not implemented yet: roadmap item hosted-merge-gate. Once these hold,
+  // they replace Test_Every_Master_Commit, Merge_Gate, Skip_Unaffected_Tests,
+  // Skip_Tests_By_Group, Rebase_Before_Merge, Update_From_Remote and
+  // Protected_Remote_Master, which describe the gate in each clone. Those are
+  // removed together with its code. Continuous_Integration, Run_CI_Locally,
+  // Code_Coverage, Repository_Settings and Developer_Guide stay, but refer to
+  // them or to the local gate, and change at the same time.
+
+  TRLC_GUI.Requirement Check_Pipeline {
+    description = "When commits are pushed to a pull request or to a branch of the project's GitHub repository, except master and any branch of the merge gate's own, the newest of them shall be checked on GitHub with scripts/check, the command that Run_CI_Locally gives a developer, and the result shall be shown on that commit. For a pull request from a fork, this may wait until the owner has allowed it to run."
+    kind        = TRLC_GUI.Kind.Constraint
+    priority    = TRLC_GUI.Priority.Must
+    rationale   = "The developer learns that a branch is broken while still working on it, without keeping their own computer busy. The newest commit is enough: the ones before it never reach master by themselves, since the gate squashes them (Linear_Master)."
+    derived_from = [Continuous_Integration, Run_CI_Locally]
+  }
+
+  TRLC_GUI.Requirement Hosted_Merge_Gate {
+    description = "A change shall reach master only through the merge gate, which runs on GitHub and takes open pull requests into master that aren't drafts. The gate shall run, on exactly the content that master will get, every check of Check_Pipeline and any further checks that are too costly for that pipeline. Only if all of them pass, and master is still the commit that the gate started from, shall master advance, by one commit with exactly the content that was checked. Otherwise, wherever the run fails, master shall stay as it was, the pull request shall say why, and the gate shall undo whatever else it changed. It shall leave no branch of its own behind in either case. A run that is stopped, or takes longer than a set time, shall count as failed, and shall not keep the next attempt from running, which shall remove what it left behind. From each commit on master, the pull request and the run that checked it shall be possible to find."
+    kind        = TRLC_GUI.Kind.Constraint
+    priority    = TRLC_GUI.Priority.Must
+    rationale   = "A check that runs after a commit lands can only report a broken master, not prevent it. A gate in each clone, as before, can be got round and keeps the developer's computer busy. The pipeline and the gate run the same checks, so a branch that passed the first seldom fails the second; what only the gate runs, such as a slow static analysis, is left out of the pipeline for its cost. Advancing master is the last thing the gate does, so a failure before it has nothing to undo there. Whether the gate needs a branch of its own is left to the design: while Up_To_Date_Branch holds, the newest commit of the pull request already has the content that master will get. A branch becomes useful once the gate rebases, and more so in a merge queue."
+    derived_from = [Continuous_Integration, Check_Pipeline]
+  }
+
+  TRLC_GUI.Requirement One_Merge_At_A_Time {
+    description = "The merge gate shall handle one pull request at a time. An attempt to merge another one meanwhile shall be refused, not queued, and its pull request shall say to try again once the gate is free, after a rebase if master has moved."
+    kind        = TRLC_GUI.Kind.Constraint
+    priority    = TRLC_GUI.Priority.Must
+    rationale   = "Two merges at once would each be checked against a master that the other one changes. There are too few pull requests for a merge queue to be worth its upkeep, so the second one waits for a person or an agent to try again. This has to change if pull requests become more frequent, in two steps. First, the gate does the rebasing itself and accepts branches based on an older master (Up_To_Date_Branch), so that it can run continuously without waiting for anyone to try again. Then, much later, a proper merge queue takes over."
+    derived_from = [Hosted_Merge_Gate]
+  }
+
+  TRLC_GUI.Requirement Up_To_Date_Branch {
+    description = "The merge gate shall refuse a pull request whose branch doesn't contain the commit at the tip of master, before it runs any check, and the pull request shall say that the branch has to be rebased."
+    kind        = TRLC_GUI.Kind.Constraint
+    priority    = TRLC_GUI.Priority.Must
+    rationale   = "A branch based on an older master was checked against code that master no longer has. Refusing it keeps the gate simple: what it checks is exactly what Check_Pipeline checked and what was reviewed, and a conflict is solved by the branch's author. The price is a rebase and another attempt each time master moves, which is acceptable while pull requests are few. When they aren't, this is the first thing to change: see One_Merge_At_A_Time."
+    derived_from = [Hosted_Merge_Gate]
+  }
+
+  TRLC_GUI.Requirement Linear_Master {
+    description = "Each change shall be one commit on master, whose only parent is the previous tip of master, with the author of its pull request as its author, and the title and the description of the pull request, as they were when the gate was started, as the commit message, to which the gate may add the pull request's number. The merge gate shall refuse a pull request without a description. Commits that were on master before the hosted gate, merge commits included, shall stay as they are."
+    kind        = TRLC_GUI.Kind.Constraint
+    priority    = TRLC_GUI.Priority.Must
+    rationale   = "Every commit on master has then been through the gate as it is, so every point in the history works, which git bisect and reverting a change rely on, without checking each commit of a branch. Whoever proposes the change, person or agent, writes a message that lists all of it, and it can be reviewed before the merge. git bisect stops at a whole pull request, so pull requests should be small."
+    derived_from = [Hosted_Merge_Gate]
+  }
+
+  TRLC_GUI.Requirement Owner_Starts_Gate {
+    description = "The owner of the repository shall start the merge gate, for a named commit of a pull request, and the gate shall refuse an attempt by anyone else. It shall also refuse if that commit isn't the pull request's newest, when it starts or when master is about to advance, and, unless the owner both opened the pull request and pushed that commit, if the owner hasn't approved that commit."
+    kind        = TRLC_GUI.Kind.Constraint
+    priority    = TRLC_GUI.Priority.Must
+    rationale   = "Passing checks don't show that a change is wanted or safe. GitHub lets nobody approve their own pull request, so an approval can't be required of the owner's; starting the gate is the owner's approval of those. Naming the commit keeps out one that is pushed after the owner looked. An agent that works with the owner's login counts as the owner here: GitHub can't tell them apart, so for now it is the workflow in docs/process/roadmap-item-workflow.md that has the agent ask first."
+    derived_from = [Hosted_Merge_Gate]
+  }
+
+  TRLC_GUI.Requirement Gate_Isolation {
+    description = "The merge gate shall run as it is defined on master, scripts/check included, whatever the pull request changes. The gate, and Check_Pipeline as defined on master, shall run code from a pull request only where no login or token is available that can change the repository. The login that can change master shall be available only to the gate as defined on master, and never where code from a pull request runs. Of what such code could have altered, the gate shall use nothing but whether the checks passed."
+    kind        = TRLC_GUI.Kind.Constraint
+    priority    = TRLC_GUI.Priority.Must
+    rationale   = "Otherwise a pull request could change the gate that judges it, or its tests could push to master themselves, before anyone has noticed. A change to the gate or to scripts/check is first used on the next pull request. The tests themselves come from the pull request, so weakened tests are for the review to find. Someone with write access can change what Check_Pipeline does on a branch of their own, so write access is a matter of trust, but it doesn't give them the login that changes master."
+    derived_from = [Hosted_Merge_Gate]
+  }
+
+  TRLC_GUI.Requirement Only_Gate_Changes_Master {
+    description = "The project's GitHub repository shall refuse every change to master that the merge gate didn't make, force pushes and deletion included, also from the repository's owner. To repair master or the gate, the owner may suspend this; README.md shall say how, and scripts/setup-github shall restore it."
+    kind        = TRLC_GUI.Kind.Constraint
+    priority    = TRLC_GUI.Priority.Must
+    rationale   = "A gate that can be passed by is only advice. Until the hosted gate has been seen to work, the owner has to be able to push to master, so this comes last. GitHub can't refuse the owner's pushes and still allow the owner's force pushes, and such an exception would be a way round the gate. A gate that is broken can't merge its own repair, since it runs as defined on master, so there has to be a way to suspend the rule. It stops mistakes, not an owner who means to pass the gate by."
+    derived_from = [Hosted_Merge_Gate, Repository_Settings]
+  }
+}
+
 section "Getting started" {
 
   TRLC_GUI.Requirement Getting_Started_Guide {

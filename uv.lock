@@ -507,6 +507,7 @@ dev = [
     { name = "bmw-lobster-tool-trlc" },
     { name = "coverage" },
     { name = "pytest" },
+    { name = "pyyaml" },
 ]
 
 [package.metadata]
@@ -519,6 +520,7 @@ dev = [
     { name = "bmw-lobster-tool-trlc", specifier = ">=1.1.2" },
     { name = "coverage", specifier = ">=7.18.0" },
     { name = "pytest" },
+    { name = "pyyaml", specifier = ">=6.0.4" },
 ]
 
 [[package]]

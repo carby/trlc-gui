@@ -1,0 +1,127 @@
+# The merge gate (Hosted_Merge_Gate). Started by hand, from master, for one
+# commit of one pull request. The decisions are in scripts/gate. See
+# docs/process/merge-gate.md.
+#
+# Inputs, titles and messages reach a script through env, never through an
+# expression inside run: they are data, not part of a command.
+name: gate
+run-name: gate pull request ${{ inputs.pr }} at ${{ inputs.sha }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Number of the pull request
+        required: true
+        type: string
+      sha:
+        description: Its newest commit, all 40 digits
+        required: true
+        type: string
+
+# Each job says what it needs.
+permissions: {}
+
+jobs:
+  admit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: write
+    outputs:
+      admitted: ${{ steps.admit.outputs.admitted }}
+      title: ${{ steps.admit.outputs.title }}
+      message: ${{ steps.admit.outputs.message }}
+      reason: ${{ steps.admit.outputs.reason }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - id: admit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr }}
+          SHA: ${{ inputs.sha }}
+        run: scripts/gate admit
+
+  # Runs the pull request's code: a token that can only read, and no secret
+  # (Gate_Isolation).
+  check:
+    needs: admit
+    if: needs.admit.outputs.admitted == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/check-commit.yml
+    with:
+      commit: ${{ inputs.sha }}
+      masters-check: true
+
+  # No condition of its own: GitHub then starts it only if every job before it
+  # passed, so not after a refusal, a failed check or a stop.
+  merge:
+    needs: [admit, check]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    # Holds the App's key, and only master may use it.
+    environment: gate
+    # Never two merges at once (One_Merge_At_A_Time).
+    concurrency:
+      group: gate-merge
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      merged: ${{ steps.merge.outputs.merged }}
+      reason: ${{ steps.merge.outputs.reason }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: Iv23li2S2HklxFHR9BvN
+          private-key: ${{ secrets.GATE_APP_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-workflows: write
+      - id: merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_TOKEN: ${{ steps.app.outputs.token }}
+          PR: ${{ inputs.pr }}
+          SHA: ${{ inputs.sha }}
+          TITLE: ${{ needs.admit.outputs.title }}
+          MESSAGE: ${{ needs.admit.outputs.message }}
+        run: scripts/gate merge
+
+  report:
+    needs: [admit, check, merge]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr }}
+          SHA: ${{ inputs.sha }}
+          ADMIT_RESULT: ${{ needs.admit.result }}
+          ADMITTED: ${{ needs.admit.outputs.admitted }}
+          REASON: ${{ needs.admit.outputs.reason }}
+          CHECK_RESULT: ${{ needs.check.result }}
+          MERGE_RESULT: ${{ needs.merge.result }}
+          MERGED: ${{ needs.merge.outputs.merged }}
+          MERGE_REASON: ${{ needs.merge.outputs.reason }}
+        run: scripts/gate report

@@ -438,6 +438,16 @@ To work on trlc-gui, in a fresh clone:
    was changed on the web page. Run the first again when the settings in
    the script change.
 
+   The merge gate on GitHub needs the private key of its App, as the secret
+   `GATE_APP_KEY` in the environment `gate`. The script reports whether the
+   secret is there, but can't set it: while it is missing, both commands
+   say so and fail. With the key in `key.pem`, set it once the first
+   command has made the environment:
+
+   ```bash
+   gh secret set GATE_APP_KEY --repo carby/trlc-gui --env gate < key.pem
+   ```
+
 To build the wheel and the source distribution into `dist/`, run
 `uv build`. Installing doesn't need it.
 

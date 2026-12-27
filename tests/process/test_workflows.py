@@ -1,0 +1,499 @@
+"""The GitHub workflows of the two pipelines (docs/process/merge-gate.md).
+
+They decide what may change master and who holds which login, and only
+GitHub runs them, so what matters in them is held here, as read from the
+YAML. Much of it is held exactly: a change to the gate should have to change
+a test too.
+"""
+
+import re
+from pathlib import Path
+
+import pytest
+import yaml
+
+ROOT = Path(__file__).resolve().parents[2]
+GITHUB = ROOT / ".github"
+WORKFLOWS = GITHUB / "workflows"
+
+NAMES = ("check-commit.yml", "check.yml", "gate.yml")
+CHECK_COMMIT = "./.github/workflows/check-commit.yml"
+
+CHECKOUT = "actions/checkout"
+APP_TOKEN = "actions/create-github-app-token"
+SETUP_UV = "astral-sh/setup-uv"
+
+
+class Loader(yaml.SafeLoader):
+    """SafeLoader, but `on` stays a string, and a key can't be given twice.
+
+    PyYAML otherwise reads the key `on` as True, and silently keeps the last
+    of two equal keys.
+    """
+
+
+_BOOL = "tag:yaml.org,2002:bool"
+Loader.yaml_implicit_resolvers = {
+    first: [(tag, pattern) for tag, pattern in resolvers if tag != _BOOL]
+    for first, resolvers in yaml.SafeLoader.yaml_implicit_resolvers.items()
+}
+Loader.add_implicit_resolver(_BOOL, re.compile("^(?:true|false)$"), list("tf"))
+
+
+def _mapping(loader, node):
+    keys = [loader.construct_object(key, deep=True) for key, _ in node.value]
+    if len(set(keys)) != len(keys):
+        raise yaml.constructor.ConstructorError(
+            None, None, f"a key is given twice: {keys}", node.start_mark)
+    return loader.construct_mapping(node, deep=True)
+
+
+Loader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG,
+                       _mapping)
+
+
+def load(text):
+    return yaml.load(text, Loader=Loader)
+
+
+def workflow(name):
+    return load((WORKFLOWS / name).read_text(encoding="utf-8"))
+
+
+def all_jobs():
+    return {(name, job): body for name in NAMES
+            for job, body in workflow(name)["jobs"].items()}
+
+
+def all_steps():
+    return [step for body in all_jobs().values()
+            for step in body.get("steps", [])]
+
+
+def action(step):
+    """The action a step uses, without its version, or None."""
+    return step["uses"].split("@")[0] if "uses" in step else None
+
+
+def strings(node):
+    """Every key and value in node, as strings."""
+    if isinstance(node, dict):
+        for key, value in node.items():
+            yield from strings(key)
+            yield from strings(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from strings(value)
+    else:
+        yield str(node)
+
+
+def expression(text):
+    return "${{ " + text + " }}"
+
+
+def gate_job(name):
+    return workflow("gate.yml")["jobs"][name]
+
+
+def gate_step(job):
+    """The one step of a job of the gate that runs a command."""
+    [step] = [s for s in gate_job(job)["steps"] if "run" in s]
+    return step
+
+
+def test_the_loader_keeps_on_and_refuses_a_key_given_twice():
+    # lobster-exclude: checks the reader that the other tests here rely on
+    assert load("on: push\nyes: off\nb: true") == {
+        "on": "push", "yes": "off", "b": True}
+    with pytest.raises(yaml.constructor.ConstructorError):
+        load("permissions: {}\npermissions: write-all\n")
+
+
+def test_there_is_no_other_workflow():
+    # lobster-trace: TRLC_GUI_Process.Gate_Isolation
+    assert sorted(p.name for p in WORKFLOWS.iterdir()) == sorted(NAMES)
+
+
+def test_the_workflows_have_only_the_expected_keys_and_jobs():
+    # lobster-trace: TRLC_GUI_Process.Gate_Isolation
+    # No env or defaults for all jobs, which could change what each runs.
+    assert set(workflow("check-commit.yml")) == {
+        "name", "on", "permissions", "jobs"}
+    assert set(workflow("check.yml")) == {
+        "name", "on", "permissions", "concurrency", "jobs"}
+    assert set(workflow("gate.yml")) == {
+        "name", "run-name", "on", "permissions", "jobs"}
+    assert set(workflow("check-commit.yml")["jobs"]) == {"check"}
+    assert set(workflow("check.yml")["jobs"]) == {"check"}
+    assert set(workflow("gate.yml")["jobs"]) == {
+        "admit", "check", "merge", "report"}
+
+
+def test_the_jobs_have_only_the_expected_keys():
+    # lobster-trace: TRLC_GUI_Process.Gate_Isolation
+    # lobster-trace: TRLC_GUI_Process.Hosted_Merge_Gate
+    # So no continue-on-error, which would let a failed check pass, no
+    # secrets for a called workflow, and no container or strategy.
+    runs = {"runs-on", "timeout-minutes", "steps"}
+    assert {key: set(body) for key, body in all_jobs().items()} == {
+        ("check-commit.yml", "check"): runs,
+        ("check.yml", "check"): {"if", "uses", "with"},
+        ("gate.yml", "admit"): runs | {"permissions", "outputs"},
+        ("gate.yml", "check"): {
+            "needs", "if", "permissions", "uses", "with"},
+        ("gate.yml", "merge"): runs | {
+            "needs", "environment", "concurrency", "permissions", "outputs"},
+        ("gate.yml", "report"): runs | {"needs", "if", "permissions"},
+    }
+    for step in all_steps():
+        assert set(step) <= {"id", "if", "uses", "with", "env", "run"}, step
+    for (name, job), body in all_jobs().items():
+        assert body.get("runs-on", "ubuntu-24.04") == "ubuntu-24.04", job
+
+
+def test_the_check_pipeline_runs_on_branches_and_pull_requests():
+    # lobster-trace: TRLC_GUI_Process.Check_Pipeline
+    assert workflow("check.yml")["on"] == {
+        "push": {"branches-ignore": ["master"]},
+        "pull_request": {"types": ["opened", "synchronize", "reopened"]},
+    }
+
+
+def test_the_gate_is_only_started_by_hand():
+    # lobster-trace: TRLC_GUI_Process.Hosted_Merge_Gate
+    # lobster-trace: TRLC_GUI_Process.Gate_Isolation
+    # No pull_request_target, or anything else that a pull request starts.
+    text = {"required": True, "type": "string"}
+    on = workflow("gate.yml")["on"]
+    assert set(on) == {"workflow_dispatch"}
+    inputs = on["workflow_dispatch"]["inputs"]
+    assert set(on["workflow_dispatch"]) == {"inputs"}
+    assert {name: {k: v for k, v in spec.items() if k != "description"}
+            for name, spec in inputs.items()} == {"pr": text, "sha": text}
+    run_name = workflow("gate.yml")["run-name"]
+    assert expression("inputs.pr") in run_name
+    assert expression("inputs.sha") in run_name
+
+
+def test_the_checks_of_a_commit_are_only_called_by_a_workflow():
+    # lobster-trace: TRLC_GUI_Process.Gate_Isolation
+    on = workflow("check-commit.yml")["on"]
+    assert set(on) == {"workflow_call"}
+    assert set(on["workflow_call"]) == {"inputs"}
+    inputs = on["workflow_call"]["inputs"]
+    assert {name: {k: v for k, v in spec.items() if k != "description"}
+            for name, spec in inputs.items()} == {
+        "commit": {"required": True, "type": "string"},
+        "masters-check": {"type": "boolean", "default": False},
+    }
+
+
+def test_every_job_has_exactly_its_permissions():
+    # lobster-trace: TRLC_GUI_Process.Gate_Isolation
+    read = {"contents": "read"}
+    workflows = {name: workflow(name)["permissions"] for name in NAMES}
+    assert workflows == {
+        "check-commit.yml": read, "check.yml": read, "gate.yml": {}}
+    # None: the workflow's own, above.
+    assert {key: body.get("permissions")
+            for key, body in all_jobs().items()} == {
+        ("check-commit.yml", "check"): None,
+        ("check.yml", "check"): None,
+        ("gate.yml", "admit"): {
+            "contents": "read", "actions": "read", "pull-requests": "write"},
+        ("gate.yml", "check"): read,
+        ("gate.yml", "merge"): {
+            "contents": "read", "pull-requests": "read"},
+        ("gate.yml", "report"): {
+            "contents": "read", "pull-requests": "write"},
+    }
+
+
+def test_only_the_job_that_merges_can_get_the_key():
+    # lobster-trace: TRLC_GUI_Process.Gate_Isolation
+    environments = [key for key, body in all_jobs().items()
+                    if "environment" in body]
+    assert environments == [("gate.yml", "merge")]
+    assert gate_job("merge")["environment"] == "gate"
+    # Named once in all the workflows, in the step that signs in as the App.
+    named = [text for name in NAMES for text in strings(workflow(name))
+             if re.search(r"\bsecrets\b", text)]
+    assert named == [expression("secrets.GATE_APP_KEY")]
+    [app] = [s for s in gate_job("merge")["steps"] if action(s) == APP_TOKEN]
+    assert app["with"] == {
+        "client-id": "Iv23li2S2HklxFHR9BvN",
+        "private-key": expression("secrets.GATE_APP_KEY"),
+        "permission-contents": "write",
+        "permission-pull-requests": "write",
+        "permission-workflows": "write",
+    }
+    assert app["id"] == "app"
+    assert [s for s in all_steps() if action(s) == APP_TOKEN] == [app]
+
+
+def test_only_the_step_that_merges_gets_the_apps_token():
+    # lobster-trace: TRLC_GUI_Process.Gate_Isolation
+    used = [text for name in NAMES for text in strings(workflow(name))
+            if "steps.app." in text]
+    assert used == [expression("steps.app.outputs.token")]
+    assert gate_step("merge")["env"]["APP_TOKEN"] == used[0]
+
+
+def test_the_commits_code_runs_with_a_token_that_only_reads():
+    # lobster-trace: TRLC_GUI_Process.Gate_Isolation
+    check = gate_job("check")
+    assert check["uses"] == CHECK_COMMIT
+    assert check["permissions"] == {"contents": "read"}
+    # Neither the token nor a secret is given to a step of those checks.
+    for text in strings(workflow("check-commit.yml")["jobs"]):
+        assert "token" not in text.lower() and "secrets" not in text, text
+
+
+def test_no_checkout_leaves_git_a_login():
+    # lobster-trace: TRLC_GUI_Process.Gate_Isolation
+    checkouts = [s for s in all_steps() if action(s) == CHECKOUT]
+    assert len(checkouts) == 5
+    for step in checkouts:
+        assert step["with"]["persist-credentials"] is False, step
+        assert set(step["with"]) <= {
+            "ref", "path", "fetch-depth", "persist-credentials"}, step
+        assert step["with"].get("fetch-depth", 1) == 1
+
+
+def test_the_jobs_that_decide_run_only_what_is_on_master():
+    # lobster-trace: TRLC_GUI_Process.Gate_Isolation
+    # github.sha is master's commit, since the gate is started from master.
+    for job in ("admit", "merge", "report"):
+        steps = gate_job(job)["steps"]
+        assert [action(s) for s in steps] == (
+            [CHECKOUT, APP_TOKEN, None] if job == "merge"
+            else [CHECKOUT, None]), job
+        assert steps[0]["with"] == {
+            "ref": expression("github.sha"), "persist-credentials": False}
+        assert all("if" not in step for step in steps), job
+        assert gate_step(job)["run"] == f"scripts/gate {job}"
+
+
+def test_nothing_is_cached():
+    # lobster-trace: TRLC_GUI_Process.Gate_Isolation
+    # What a gate run caches could be read by every later run, and uv's
+    # action has a cache on by default.
+    setups = [s for s in all_steps() if action(s) == SETUP_UV]
+    assert len(setups) == 1
+    assert setups[0]["with"]["enable-cache"] is False
+    assert set(setups[0]["with"]) == {"version", "enable-cache"}
+    for name in NAMES:
+        for text in strings(workflow(name)):
+            assert "actions/cache" not in text, name
+    for step in all_steps():
+        assert not {"cache", "restore-cache", "save-cache",
+                    "cache-python"} & set(step.get("with", {})), step
+
+
+def test_actions_of_others_are_pinned_to_a_commit():
+    # lobster-trace: TRLC_GUI_Process.Gate_Isolation
+    used = [body["uses"] for body in all_jobs().values() if "uses" in body]
+    used += [step["uses"] for step in all_steps() if "uses" in step]
+    others = [uses for uses in used if not uses.startswith("./")]
+    assert {uses.split("@")[0] for uses in others} == {
+        CHECKOUT, APP_TOKEN, SETUP_UV}
+    for uses in others:
+        assert re.fullmatch(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}", uses), uses
+    assert set(used) - set(others) == {CHECK_COMMIT}
+    # Each says which version the commit is.
+    lines = [line for name in NAMES for line in
+             (WORKFLOWS / name).read_text(encoding="utf-8").splitlines()
+             if re.search(r"\buses: [^.]", line)]
+    assert len(lines) == len(others)
+    for line in lines:
+        assert re.search(r"@[0-9a-f]{40} # v\d+\.\d+\.\d+$", line), line
+
+
+def test_new_versions_of_actions_are_asked_for_and_nothing_else():
+    # lobster-trace: TRLC_GUI_Process.Gate_Isolation
+    assert load((GITHUB / "dependabot.yml").read_text(encoding="utf-8")) == {
+        "version": 2,
+        "updates": [{"package-ecosystem": "github-actions", "directory": "/",
+                     "schedule": {"interval": "monthly"}}],
+    }
+
+
+def test_no_script_has_an_expression_in_it():
+    # lobster-trace: TRLC_GUI_Process.Gate_Isolation
+    # What a pull request says would become part of the command.
+    for step in all_steps():
+        assert "${{" not in step.get("run", ""), step
+
+
+def test_the_pipeline_and_the_gate_run_the_same_checks():
+    # lobster-trace: TRLC_GUI_Process.Check_Pipeline
+    # lobster-trace: TRLC_GUI_Process.Hosted_Merge_Gate
+    pipeline = workflow("check.yml")["jobs"]["check"]
+    assert pipeline["uses"] == CHECK_COMMIT
+    assert gate_job("check")["uses"] == CHECK_COMMIT
+    # The gate with master's scripts/check, the pipeline with the commit's.
+    assert gate_job("check")["with"] == {
+        "commit": expression("inputs.sha"), "masters-check": True}
+    assert pipeline["with"] == {"commit": expression(
+        "github.event.pull_request.head.sha || github.sha")}
+
+
+def test_the_pipeline_checks_a_pull_request_only_from_a_fork():
+    # lobster-trace: TRLC_GUI_Process.Check_Pipeline
+    assert workflow("check.yml")["jobs"]["check"]["if"] == (
+        "github.event_name != 'pull_request' || "
+        "github.event.pull_request.head.repo.full_name != github.repository")
+
+
+def test_a_new_push_stops_the_run_before_it_of_the_same_kind():
+    # lobster-trace: TRLC_GUI_Process.Check_Pipeline
+    concurrency = workflow("check.yml")["concurrency"]
+    assert concurrency["cancel-in-progress"] is True
+    for part in ("github.workflow", "github.event_name",
+                 "github.event.pull_request.head.repo.full_name",
+                 "github.head_ref || github.ref"):
+        assert part in concurrency["group"]
+
+
+def test_the_checks_are_scripts_check_and_what_it_needs():
+    # lobster-trace: TRLC_GUI_Process.Check_Pipeline
+    # lobster-trace: TRLC_GUI_Process.Hosted_Merge_Gate
+    # lobster-trace: TRLC_GUI_Process.Gate_Isolation
+    # Every step, in order: master's scripts/check is in place before the
+    # first thing of the commit's runs, and scripts/check is all that is run
+    # of the project's.
+    steps = workflow("check-commit.yml")["jobs"]["check"]["steps"]
+    masters = "inputs.masters-check"
+    shown = [(step.get("if"), action(step) or step["run"].strip())
+             for step in steps]
+    assert shown == [
+        (None, CHECKOUT),
+        (masters, "rm -rf build"),
+        (masters, CHECKOUT),
+        (masters, "rm -f scripts/check && "
+                  "cp build/master/scripts/check scripts/check"),
+        (None, SETUP_UV),
+        (None, "uv python install"),
+        (None, "if ! command -v xvfb-run >/dev/null || "
+               "! command -v fc-match >/dev/null\n"
+               "then\n"
+               "    sudo apt-get update\n"
+               "    sudo apt-get install --yes xvfb fontconfig\n"
+               "fi"),
+        (None, "scripts/check"),
+    ]
+    assert all("env" not in step for step in steps)
+    assert steps[0]["with"]["ref"] == expression("inputs.commit")
+    assert "path" not in steps[0]["with"]
+    assert steps[2]["with"]["ref"] == expression("github.sha")
+    assert steps[2]["with"]["path"] == "build/master"
+
+
+def test_uv_is_one_named_version_that_the_project_accepts():
+    # lobster-trace: TRLC_GUI_Process.Check_Pipeline
+    [setup] = [s for s in all_steps() if action(s) == SETUP_UV]
+    version = setup["with"]["version"]
+    assert re.fullmatch(r"\d+\.\d+\.\d+", version)
+    assert tuple(map(int, version.split("."))) >= (0, 14, 0)
+
+
+def test_the_gate_checks_only_what_it_admitted():
+    # lobster-trace: TRLC_GUI_Process.Hosted_Merge_Gate
+    check = gate_job("check")
+    assert check["needs"] == "admit"
+    assert check["if"] == "needs.admit.outputs.admitted == 'true'"
+
+
+def test_the_gate_merges_only_after_the_checks_passed():
+    # lobster-trace: TRLC_GUI_Process.Hosted_Merge_Gate
+    # Without a condition, and so without always() or !cancelled(), GitHub
+    # starts it only if the jobs it needs, and those they need, passed.
+    merge = gate_job("merge")
+    assert merge["needs"] == ["admit", "check"]
+    assert "if" not in merge
+
+
+def test_the_gate_never_merges_twice_at_once():
+    # lobster-trace: TRLC_GUI_Process.One_Merge_At_A_Time
+    assert gate_job("merge")["concurrency"] == {
+        "group": "gate-merge", "cancel-in-progress": False}
+    # Nothing else waits its turn: a second attempt is refused, not queued.
+    assert "concurrency" not in workflow("gate.yml")
+    assert [name for name, body in workflow("gate.yml")["jobs"].items()
+            if "concurrency" in body] == ["merge"]
+
+
+def test_the_gate_reports_whatever_happened():
+    # lobster-trace: TRLC_GUI_Process.Hosted_Merge_Gate
+    report = gate_job("report")
+    assert report["if"] == "always()"
+    assert report["needs"] == ["admit", "check", "merge"]
+    assert "environment" not in report
+
+
+def test_every_job_has_a_time_limit():
+    # lobster-trace: TRLC_GUI_Process.Hosted_Merge_Gate
+    # A job that calls a workflow can't have one: the called job's counts.
+    limits = {key: body.get("timeout-minutes")
+              for key, body in all_jobs().items() if "uses" not in body}
+    assert limits == {
+        ("check-commit.yml", "check"): 20,
+        ("gate.yml", "admit"): 5,
+        ("gate.yml", "merge"): 5,
+        ("gate.yml", "report"): 5,
+    }
+
+
+# The interface between scripts/gate and gate.yml: what each command gets
+# besides GitHub's own variables.
+ENVIRONMENT = {
+    "admit": {
+        "GH_TOKEN": "github.token",
+        "PR": "inputs.pr",
+        "SHA": "inputs.sha",
+    },
+    "merge": {
+        "GH_TOKEN": "github.token",
+        "APP_TOKEN": "steps.app.outputs.token",
+        "PR": "inputs.pr",
+        "SHA": "inputs.sha",
+        "TITLE": "needs.admit.outputs.title",
+        "MESSAGE": "needs.admit.outputs.message",
+    },
+    "report": {
+        "GH_TOKEN": "github.token",
+        "PR": "inputs.pr",
+        "SHA": "inputs.sha",
+        "ADMIT_RESULT": "needs.admit.result",
+        "ADMITTED": "needs.admit.outputs.admitted",
+        "REASON": "needs.admit.outputs.reason",
+        "CHECK_RESULT": "needs.check.result",
+        "MERGE_RESULT": "needs.merge.result",
+        "MERGED": "needs.merge.outputs.merged",
+        "MERGE_REASON": "needs.merge.outputs.reason",
+    },
+}
+OUTPUTS = {
+    "admit": ("admitted", "title", "message", "reason"),
+    "merge": ("merged", "reason"),
+    "report": (),
+}
+
+
+@pytest.mark.parametrize("command", ENVIRONMENT)
+def test_the_gate_gives_each_command_its_environment(command):
+    # lobster-trace: TRLC_GUI_Process.Hosted_Merge_Gate
+    assert gate_step(command)["env"] == {
+        name: expression(value)
+        for name, value in ENVIRONMENT[command].items()}
+
+
+@pytest.mark.parametrize("command", OUTPUTS)
+def test_the_gate_passes_on_each_commands_outputs(command):
+    # lobster-trace: TRLC_GUI_Process.Hosted_Merge_Gate
+    job = gate_job(command)
+    step = gate_step(command).get("id")
+    assert job.get("outputs", {}) == {
+        name: expression(f"steps.{step}.outputs.{name}")
+        for name in OUTPUTS[command]}

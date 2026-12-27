@@ -2,9 +2,9 @@
 (Repository_Settings). A mistake in it could leave master unprotected, or
 report settings as matching when they don't.
 
-The script runs against a stand-in gh, alone on its PATH, which keeps the
-repository's settings in a file, answers as GitHub does and logs each request.
-The settings wanted are written out here, not taken from the script, to be
+The script runs against a stand-in gh, alone on its PATH, which hands each
+request to this process. That keeps the repository's settings, answers as
+GitHub does and logs the request. The settings wanted are written out here, not taken from the script, to be
 compared with docs/process/activity-diagrams.md, diagram 6. No network, and
 with a HOME of its own the script can't reach the real login.
 """
@@ -14,168 +14,203 @@ import json
 import os
 import subprocess
 import sys
+import threading
+import traceback
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from urllib.parse import parse_qs
 
 import pytest
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "setup-github"
 REPO = "repos/carby/trlc-gui"
 
-# The stand-in. It starts with -S and -I, which makes it quick to start.
-GH = r'''
-# Without pathlib, which would make each request noticeably slower.
-import json, sys
-
-HERE = __file__.rsplit("/", 2)[0]
-REPO = "repos/carby/trlc-gui"
-with open(HERE + "/state.json") as file:
-    state = json.load(file)
-
-
-def answer(status, body=None):
-    head = f"HTTP/2.0 {status} Reason\nContent-Type: application/json\r\n\r\n"
-    text = "" if body is None else json.dumps(body)
-    sys.stdout.buffer.write((head + text).encode())
-    if status >= 300:
-        sys.stderr.write(f"gh: stand-in says no (HTTP {status})\n")
-        sys.exit(1)
-    sys.exit(0)
-
-
-args = sys.argv[1:]
-if args[:5] != ["api", "--hostname", "github.com", "-i", "-X"] or (
-        args[7:] not in ([], ["--input", "-"])):
-    sys.exit(f"stand-in: unexpected arguments {args}")
-method, path = args[5], args[6]
-body = json.loads(sys.stdin.read()) if args[7:] else None
-with open(HERE + "/log", "a") as log:
-    log.write(json.dumps([method, path, body]) + "\n")
-
-if not state["logged_in"]:
-    sys.stderr.write("To get started with GitHub CLI, please run:  "
-                     "gh auth login\n")
-    sys.exit(4)
-# "GET rulesets": 500, or "network" for no answer at all. "after" holds it
-# back until something has been written.
-request = f"{method} {path.removeprefix(REPO).lstrip('/')}".strip()
-fault = state["fail"].get(request)
-with open(HERE + "/log") as log:
-    written = any(json.loads(line)[0] != "GET" for line in log)
-if fault and (written or not state["fail_after_write"]):
-    if fault == "network":
-        sys.stderr.write("error connecting to api.github.com\n")
-        sys.exit(1)
-    if fault == "garbage":
-        sys.stdout.write("HTTP/2.0 200 OK\n\r\nnot JSON")
-        sys.exit(0)
-    answer(fault)
-
-
-def save(status=204, reply=None):
-    if request not in state["ignore"]:
-        with open(HERE + "/state.json", "w") as file:
-            json.dump(state, file)
-    answer(status, reply)
-
-
-def require(mapping, *keys):
-    if any(key not in mapping for key in keys):
-        answer(422, {"message": "Invalid request"})
-
-
-def check_ruleset(ruleset):
-    require(ruleset, "name", "enforcement")
-    for rule in ruleset.get("rules", []):
-        if rule["type"] == "pull_request":
-            require(rule.get("parameters", {}),
-                    "required_approving_review_count",
-                    "dismiss_stale_reviews_on_push",
-                    "require_code_owner_review",
-                    "require_last_push_approval",
-                    "required_review_thread_resolution")
-
-
-assert path == REPO or path.startswith(REPO + "/"), path
-what = path[len(REPO) + 1:]
-rulesets = state["rulesets"]
-
-if what == "":
-    repository = state["repository"]
-    if method == "PATCH":
-        for name, value in body.pop("security_and_analysis", {}).items():
-            repository["security_and_analysis"][name] = value
-        repository.update(body)
-        save(200, repository)
-    answer(200, {**repository, "permissions": {"admin": state["admin"]}})
-if what == "rulesets?includes_parents=false":
-    answer(200, [{"id": r["id"], "name": r["name"]} for r in rulesets])
-if what == "rulesets" and method == "POST":
-    check_ruleset(body)
-    rulesets.append({"id": 100, **body})
-    save(201, rulesets[-1])
-if what.startswith("rulesets/"):
-    ruleset, = [r for r in rulesets if r["id"] == int(what.split("/")[1])]
-    if method == "PUT":
-        check_ruleset(body)
-        ruleset.update(body)
-        save(200, ruleset)
-    answer(200, ruleset)
-if what == "vulnerability-alerts":
-    if method == "PUT":
-        state["alerts"] = True
-        if state["alerts_bring_fixes"]:
-            state["fixes"] = True
-        save()
-    answer(204 if state["alerts"] else 404)
-if what == "automated-security-fixes":
-    if method == "PUT":
-        if not state["alerts"]:
-            answer(422, {"message": "Alerts must be on"})
-        state["fixes"] = True
-        save()
-    if not (state["fixes"] or state["alerts"]):
-        answer(404)
-    answer(200, {"enabled": state["fixes"], "paused": False})
-if what == "private-vulnerability-reporting":
-    if method == "PUT":
-        state["private"] = True
-        save()
-    answer(200, {"enabled": state["private"]})
-
-key, required = {
-    "actions/permissions/workflow": ("workflow", ()),
-    "actions/permissions": ("actions", ("enabled",)),
-    "actions/permissions/fork-pr-contributor-approval":
-        ("forks", ("approval_policy",)),
-}[what]
-if method == "PUT":
-    require(body, *required)
-    state[key].update(body)
-    save()
-answer(200, state[key])
+# The stand-in only passes the request on and the answer back. Starting Python
+# for each request would take most of the tests' time.
+GH = r'''#!/bin/sh
+here=${0%/*/*}
+body=
+case "$*" in *"--input -") body=$(/bin/cat) ;; esac
+printf '%s\n' "$@" "$body" >"$here/request"
+{ read -r status; read -r error; /bin/cat; } <"$here/reply"
+[ -z "$error" ] || printf '%s\n' "$error" >&2
+exit "$status"
 '''
 
-PULL_REQUEST = {
-    "required_approving_review_count": 1,
-    "dismiss_stale_reviews_on_push": True,
-    "require_last_push_approval": True,
-    "require_code_owner_review": False,
-    "required_review_thread_resolution": False,
-    "allowed_merge_methods": ["merge"],
-}
+
+class Answer(Exception):
+    """What the stand-in gh prints and exits with."""
+
+    def __init__(self, status, error="", output=""):
+        self.status, self.error, self.output = status, error, output
+
+
+def response(status, body=None, headers=""):
+    head = (f"HTTP/2.0 {status} Reason\n{headers}"
+            "Content-Type: application/json\r\n\r\n")
+    text = "" if body is None else json.dumps(body)
+    if status >= 300:
+        return Answer(1, f"gh: stand-in says no (HTTP {status})", head + text)
+    return Answer(0, output=head + text)
+
+
+def require(condition):
+    if not condition:
+        raise response(422, {"message": "Invalid request"})
+
+
+def answer(state, method, path, body):
+    """GitHub's answer to one request, raised as an Answer. A request that
+    changes something changes state."""
+    assert path == REPO or path.startswith(REPO + "/"), path
+    what = path[len(REPO) + 1:]
+    rulesets = state["rulesets"]
+
+    def done(status=204, reply=None):
+        raise response(status, reply)
+
+    def check_ruleset(ruleset):
+        require("name" in ruleset and "enforcement" in ruleset)
+        if {"type": "required_linear_history"} in ruleset.get("rules", []):
+            require(state["repository"]["allow_squash_merge"]
+                    or state["repository"]["allow_rebase_merge"])
+
+    if what == "":
+        repository = state["repository"]
+        if method == "PATCH":
+            for name, value in body.pop("security_and_analysis", {}).items():
+                repository["security_and_analysis"][name] = value
+            repository.update(body)
+            done(200, repository)
+        done(200, {**repository, "permissions": {"admin": state["admin"]}})
+    if what == "rulesets?includes_parents=false":
+        done(200, [{"id": r["id"], "name": r["name"]} for r in rulesets])
+    if what == "rulesets" and method == "POST":
+        check_ruleset(body)
+        rulesets.append({"id": 100, **body})
+        done(201, rulesets[-1])
+    if what.startswith("rulesets/"):
+        ruleset, = [r for r in rulesets
+                    if r["id"] == int(what.split("/")[1])]
+        if method == "PUT":
+            check_ruleset(body)
+            ruleset.update(body)
+            done(200, ruleset)
+        done(200, ruleset)
+    if what == "vulnerability-alerts":
+        if method == "PUT":
+            state["alerts"] = True
+            if state["alerts_bring_fixes"]:
+                state["fixes"] = True
+            done()
+        done(204 if state["alerts"] else 404)
+    if what == "automated-security-fixes":
+        if method == "PUT":
+            require(state["alerts"])
+            state["fixes"] = True
+            done()
+        if not (state["fixes"] or state["alerts"]):
+            done(404)
+        done(200, {"enabled": state["fixes"], "paused": False})
+    if what == "private-vulnerability-reporting":
+        if method == "PUT":
+            state["private"] = True
+            done()
+        done(200, {"enabled": state["private"]})
+    if what.startswith("actions/secrets/"):
+        name = what.removeprefix("actions/secrets/")
+        done(200 if name in state["repository_secrets"] else 404,
+             {"name": name})
+    if what.startswith("environments/gate"):
+        answer_environment(state, method, what, body)
+
+    key, required = {
+        "actions/permissions/workflow": ("workflow", ()),
+        "actions/permissions": ("actions", ("enabled",)),
+        "actions/permissions/fork-pr-contributor-approval":
+            ("forks", ("approval_policy",)),
+    }[what]
+    if method == "PUT":
+        require(all(name in body for name in required))
+        state[key].update(body)
+        done()
+    done(200, state[key])
+
+
+def answer_environment(state, method, what, body):
+    """The environment gate, its policies and its secrets."""
+    environment = state["environment"]
+    what = what.removeprefix("environments/gate").lstrip("/")
+    if what == "" and method == "PUT":
+        rules = body["deployment_branch_policy"]
+        require(rules["protected_branches"] !=
+                rules["custom_branch_policies"])
+        state["environment"] = {**(environment or {"name": "gate"}), **body}
+        if not rules["custom_branch_policies"]:
+            state["policies"] = []
+        raise response(200, state["environment"])
+    if environment is None:
+        raise response(404)
+    if what == "":
+        raise response(200, environment)
+    if what.startswith("secrets/"):
+        name = what.removeprefix("secrets/")
+        if name not in state["secrets"]:
+            raise response(404)
+        raise response(200, {"name": name})
+
+    rules = environment["deployment_branch_policy"]
+    if not (rules and rules["custom_branch_policies"]):
+        raise response(404)
+    what, _, query = what.partition("?")
+    policies = state["policies"]
+    if method == "DELETE":
+        number = int(what.split("/")[1])
+        policy, = [p for p in policies if p["id"] == number]
+        policies.remove(policy)
+        raise response(204)
+    assert what == "deployment-branch-policies", what
+    if method == "POST":
+        require(body.get("name") and body.get("type") in ("branch", "tag"))
+        policies.append({"id": 200 + len(policies), **body})
+        raise response(200, policies[-1])
+    # One to a page, whatever is asked for, so that a script that reads only
+    # the first page misses the others.
+    page = int(parse_qs(query).get("page", ["1"])[0])
+    link = ""
+    if page < len(policies):
+        link = (f"Link: <https://api.github.com/{REPO}/environments/gate/"
+                f"{what}?per_page=100&page={page + 1}>; rel=\"next\"\r\n")
+    raise response(200, {"total_count": len(policies),
+                         "branch_policies": policies[page - 1:page]}, link)
+
+
 OWNER = {"actor_id": 5, "actor_type": "RepositoryRole",
          "bypass_mode": "always"}
+APP = {"actor_id": 6410044, "actor_type": "Integration",
+       "bypass_mode": "always"}
 RULESET = {
     "name": "master",
     "target": "branch",
     "enforcement": "active",
     "conditions": {"ref_name": {"include": ["refs/heads/master"],
                                 "exclude": []}},
+    "bypass_actors": [APP, OWNER],
+    "rules": [{"type": "update"}, {"type": "deletion"},
+              {"type": "non_fast_forward"},
+              {"type": "required_linear_history"}],
+}
+# As it was before the merge gate moved to GitHub.
+EARLIER_RULESET = {
+    **RULESET,
     "bypass_actors": [OWNER],
     "rules": [{"type": "deletion"}, {"type": "non_fast_forward"},
-              {"type": "pull_request", "parameters": PULL_REQUEST}],
+              {"type": "pull_request", "parameters": {
+                  "required_approving_review_count": 1,
+                  "allowed_merge_methods": ["merge"]}}],
 }
+MASTER_ONLY = {"protected_branches": False, "custom_branch_policies": True}
+MASTER_POLICY = {"id": 11, "name": "master", "type": "branch"}
 ENABLED = {"status": "enabled"}
 DISABLED = {"status": "disabled"}
 
@@ -189,8 +224,8 @@ WANTED = {
     "alerts_bring_fixes": False,
     "repository": {
         "default_branch": "master",
-        "allow_merge_commit": True,
-        "allow_squash_merge": False,
+        "allow_merge_commit": False,
+        "allow_squash_merge": True,
         "allow_rebase_merge": False,
         "allow_update_branch": False,
         "allow_auto_merge": False,
@@ -212,6 +247,10 @@ WANTED = {
     "actions": {"enabled": True, "allowed_actions": "all",
                 "sha_pinning_required": True},
     "forks": {"approval_policy": "all_external_contributors"},
+    "environment": {"name": "gate", "deployment_branch_policy": MASTER_ONLY},
+    "policies": [MASTER_POLICY],
+    "secrets": ["GATE_APP_KEY"],
+    "repository_secrets": [],
 }
 
 
@@ -220,45 +259,99 @@ def github_defaults():
     2026-12-26."""
     state = copy.deepcopy(WANTED)
     state["repository"].update(
-        allow_squash_merge=True, allow_rebase_merge=True,
+        allow_merge_commit=True, allow_squash_merge=True,
+        allow_rebase_merge=True,
         delete_branch_on_merge=False, has_wiki=True, has_projects=True)
     state.update(rulesets=[], alerts=False, fixes=False, private=False)
     state["actions"]["sha_pinning_required"] = False
     state["forks"]["approval_policy"] = "first_time_contributors"
+    state.update(environment=None, policies=[], secrets=[])
     return state
 
 
 class GitHub:
-    """The stand-in gh and the repository it keeps, in a directory."""
+    """The stand-in gh and the repository it stands for, in a directory."""
 
     def __init__(self, where, state):
         self.where = where
         (where / "bin").mkdir()
         gh = where / "bin" / "gh"
-        gh.write_text(f"#!{sys.executable} -SI\n{GH}")
+        gh.write_text(GH)
         gh.chmod(0o755)
+        os.mkfifo(where / "request")
+        os.mkfifo(where / "reply")
         self.save(state)
 
     def save(self, state):
-        (self.where / "state.json").write_text(json.dumps(state))
+        self._state = copy.deepcopy(state)
 
     @property
     def state(self):
-        return json.loads((self.where / "state.json").read_text())
+        return copy.deepcopy(self._state)
+
+    def answer(self, text):
+        """The Answer to what the stand-in gh passed on."""
+        *args, text, _ = text.split("\n")
+        assert args[:5] == ["api", "--hostname", "github.com", "-i", "-X"]
+        assert args[7:] in ([], ["--input", "-"]), args
+        method, path = args[5], args[6]
+        body = json.loads(text) if args[7:] else None
+        written = any(entry[0] != "GET" for entry in self.requests)
+        self.requests.append((method, path, copy.deepcopy(body)))
+        state = self._state
+        if not state["logged_in"]:
+            return Answer(4, "To get started with GitHub CLI, please run:  "
+                          "gh auth login")
+        # "GET rulesets": 500, or "network" for no answer at all. "after"
+        # holds it back until something has been written.
+        request = f"{method} {path.removeprefix(REPO).lstrip('/')}".strip()
+        fault = state["fail"].get(request)
+        written = written or method != "GET"
+        if fault and (written or not state["fail_after_write"]):
+            if fault == "network":
+                return Answer(1, "error connecting to api.github.com")
+            if fault == "garbage":
+                return Answer(0, output="HTTP/2.0 200 OK\n\r\nnot JSON")
+            return response(fault)
+        # A request that is ignored is answered as if it had worked.
+        if request in state["ignore"]:
+            state = copy.deepcopy(state)
+        try:
+            answer(state, method, path, body)
+        except Answer as answered:
+            return answered
+        raise AssertionError(f"no answer to {request}")
+
+    def serve(self):
+        while True:
+            with open(self.where / "request") as file:
+                text = file.read()
+            if text == "stop":
+                return
+            try:
+                reply = self.answer(text)
+            except Exception:
+                self.broken = traceback.format_exc()
+                reply = Answer(70, "the stand-in failed")
+            with open(self.where / "reply", "w", newline="") as file:
+                file.write(f"{reply.status}\n{reply.error}\n{reply.output}")
 
     def run(self, *args, path=None):
         """The script's exit status and output, and the writes it tried."""
-        log = self.where / "log"
-        log.unlink(missing_ok=True)
-        done = subprocess.run(
-            [sys.executable, str(SCRIPT), *args], cwd=self.where,
-            env={"PATH": str(path or self.where / "bin"),
-                 "HOME": str(self.where)},
-            capture_output=True, text=True, timeout=60)
-        requests = [json.loads(line) for line in
-                    log.read_text().splitlines()] if log.exists() else []
-        done.writes = [(method, path, body)
-                       for method, path, body in requests if method != "GET"]
+        self.requests, self.broken = [], None
+        server = threading.Thread(target=self.serve, daemon=True)
+        server.start()
+        try:
+            done = subprocess.run(
+                [sys.executable, str(SCRIPT), *args], cwd=self.where,
+                env={"PATH": str(path or self.where / "bin"),
+                     "HOME": str(self.where)},
+                capture_output=True, text=True, timeout=60)
+        finally:
+            (self.where / "request").write_text("stop")
+            server.join()
+        assert self.broken is None, self.broken
+        done.writes = [entry for entry in self.requests if entry[0] != "GET"]
         return done
 
 
@@ -290,7 +383,21 @@ def put(path, body=None):
     return [("PUT", f"{REPO}/{path}", body)]
 
 
+def post(path, body):
+    return [("POST", f"{REPO}/{path}", body)]
+
+
+def delete(number):
+    return [("DELETE", f"{REPO}/environments/gate/"
+             f"deployment-branch-policies/{number}", None)]
+
+
 PUT_RULESET = put("rulesets/7", RULESET)
+PUT_ENVIRONMENT = put("environments/gate",
+                      {"deployment_branch_policy": MASTER_ONLY})
+ADD_MASTER = post("environments/gate/deployment-branch-policies",
+                  {"name": "master", "type": "branch"})
+MAY_USE = "environment gate, what may use it"
 
 
 def in_repository(**fields):
@@ -299,14 +406,6 @@ def in_repository(**fields):
 
 def in_ruleset(**fields):
     return lambda state: state["rulesets"][0].update(fields)
-
-
-def in_rule(name, value):
-    def change(state):
-        rules = copy.deepcopy(state["rulesets"][0]["rules"])
-        rules[2]["parameters"][name] = value
-        state["rulesets"][0]["rules"] = rules
-    return change
 
 
 def in_analysis(name):
@@ -322,8 +421,23 @@ def switched_off(name):
     return lambda state: state.update({name: False})
 
 
+def without_rule(kind):
+    return in_ruleset(rules=[rule for rule in RULESET["rules"]
+                             if rule["type"] != kind])
+
+
+def may_use(rules, *policies):
+    return lambda state: state.update(
+        environment={"name": "gate", "deployment_branch_policy": rules},
+        policies=list(policies))
+
+
+def policy(number, name, kind="branch"):
+    return {"id": number, "name": name, "type": kind}
+
+
 def merge_methods():
-    return patch(allow_merge_commit=True, allow_squash_merge=False,
+    return patch(allow_merge_commit=False, allow_squash_merge=True,
                  allow_rebase_merge=False)
 
 
@@ -353,39 +467,51 @@ CASES = {
         in_ruleset(conditions={"ref_name": {
             "include": ["refs/heads/main"], "exclude": []}}),
         "ruleset master, conditions", PUT_RULESET),
-    "no bypass actor": (
-        in_ruleset(bypass_actors=[]),
-        "ruleset master, bypass_actors", PUT_RULESET),
-    "force pushes allowed": (
-        in_ruleset(rules=[rule for rule in RULESET["rules"]
-                          if rule["type"] != "non_fast_forward"]),
-        "ruleset master, rules", PUT_RULESET),
-    "deletion allowed": (
-        in_ruleset(rules=[rule for rule in RULESET["rules"]
-                          if rule["type"] != "deletion"]),
-        "ruleset master, rules", PUT_RULESET),
-    "extra bypass actor": (
-        in_ruleset(bypass_actors=[OWNER, {**OWNER, "actor_id": 4}]),
-        "ruleset master, bypass_actors", PUT_RULESET),
+    **{name: (in_ruleset(bypass_actors=actors),
+              "ruleset master, bypass_actors", PUT_RULESET)
+       for name, actors in {
+           "no bypass actor": [],
+           "the App is no exception": [OWNER],
+           "the owner is no exception": [APP],
+           "extra bypass actor": [APP, OWNER, {**OWNER, "actor_id": 4}],
+           "another App": [{**APP, "actor_id": 1}, OWNER],
+           "App only by pull request": [
+               {**APP, "bypass_mode": "pull_request"}, OWNER]}.items()},
+    **{f"no rule {kind}": (
+        without_rule(kind), "ruleset master, rules", PUT_RULESET)
+       for kind in ("update", "deletion", "non_fast_forward",
+                    "required_linear_history")},
     "extra rule": (
-        in_ruleset(rules=RULESET["rules"] + [{"type": "creation"}]),
+        in_ruleset(rules=RULESET["rules"] + [{"type": "pull_request"}]),
         "ruleset master, rules", PUT_RULESET),
-    **{name: (in_rule(name, value), f"ruleset master, {name}", PUT_RULESET)
-       for name, value in {
-           "required_approving_review_count": 0,
-           "dismiss_stale_reviews_on_push": False,
-           "require_last_push_approval": False,
-           "require_code_owner_review": True,
-           "required_review_thread_resolution": True,
-           "allowed_merge_methods": ["merge", "squash"]}.items()},
+    "every branch may use the environment": (
+        may_use(None), MAY_USE, PUT_ENVIRONMENT + ADD_MASTER),
+    "protected branches may use the environment": (
+        may_use({"protected_branches": True,
+                 "custom_branch_policies": False}),
+        MAY_USE, PUT_ENVIRONMENT + ADD_MASTER),
+    "no policy": (may_use(MASTER_ONLY), MAY_USE, ADD_MASTER),
+    "another branch only": (
+        may_use(MASTER_ONLY, policy(12, "main")),
+        MAY_USE, delete(12) + ADD_MASTER),
+    "a tag named master only": (
+        may_use(MASTER_ONLY, policy(12, "master", "tag")),
+        MAY_USE, delete(12) + ADD_MASTER),
+    "another branch too": (
+        may_use(MASTER_ONLY, MASTER_POLICY, policy(12, "*")),
+        MAY_USE, delete(12)),
+    "tags too": (
+        may_use(MASTER_ONLY, MASTER_POLICY, policy(12, "v*", "tag"),
+                policy(13, "master", "tag")),
+        MAY_USE, delete(12) + delete(13)),
     "default branch": (
         in_repository(default_branch="main"), "default_branch",
         patch(default_branch="master")),
     "merge commits": (
-        in_repository(allow_merge_commit=False), "allow_merge_commit",
+        in_repository(allow_merge_commit=True), "allow_merge_commit",
         merge_methods()),
     "squash": (
-        in_repository(allow_squash_merge=True), "allow_squash_merge",
+        in_repository(allow_squash_merge=False), "allow_squash_merge",
         merge_methods()),
     "rebase": (
         in_repository(allow_rebase_merge=True), "allow_rebase_merge",
@@ -474,24 +600,104 @@ def test_a_setting_that_differs_is_named_and_put_right(case_runs, case):
     assert (again.returncode, again.writes) == (0, [])
 
 
-def test_a_new_repository_is_set_up_with_the_ruleset_first(github):
+def writes_without_bodies(done):
+    return [(method, path.removeprefix(REPO))
+            for method, path, _ in done.writes]
+
+
+SECRET_LINE = (
+    "secret GATE_APP_KEY in environment gate: is missing, should be present. "
+    "The script can't set it. With the App's private key in key.pem, run: "
+    "gh secret set GATE_APP_KEY --repo carby/trlc-gui --env gate < key.pem\n")
+
+
+def test_a_new_repository_is_set_up_with_the_merge_methods_first(github):
     # lobster-trace: TRLC_GUI_Process.Repository_Settings
+    # lobster-trace: TRLC_GUI_Process.Only_Gate_Changes_Master
     github.save(github_defaults())
     done = github.run()
-    assert done.returncode == 0, done.stdout + done.stderr
-    assert [(method, path.removeprefix(REPO))
-            for method, path, _ in done.writes] == [
-        ("POST", "/rulesets"),
+    # All but the App's key, which only the owner can put there.
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert done.stdout.endswith(f"still differs: {SECRET_LINE}")
+    assert writes_without_bodies(done) == [
         ("PATCH", ""),
+        ("POST", "/rulesets"),
         ("PUT", "/vulnerability-alerts"),
         ("PUT", "/automated-security-fixes"),
         ("PUT", "/private-vulnerability-reporting"),
         ("PUT", "/actions/permissions"),
         ("PUT", "/actions/permissions/fork-pr-contributor-approval"),
+        ("PUT", "/environments/gate"),
+        ("POST", "/environments/gate/deployment-branch-policies"),
     ]
-    assert done.writes[0][2] == RULESET
+    assert done.writes[1][2] == RULESET
     assert github.state["repository"] == WANTED["repository"]
+
+    github.save({**github.state, "secrets": ["GATE_APP_KEY"]})
     assert github.run("--check").returncode == 0
+
+
+def test_the_earlier_settings_are_changed_for_the_hosted_gate(github):
+    # lobster-trace: TRLC_GUI_Process.Repository_Settings
+    # lobster-trace: TRLC_GUI_Process.Only_Gate_Changes_Master
+    state = github.state
+    state["repository"].update(allow_merge_commit=True,
+                               allow_squash_merge=False)
+    state["rulesets"][0].update(EARLIER_RULESET)
+    state.update(environment=None, policies=[], secrets=[])
+    github.save(state)
+
+    checked = github.run("--check")
+    assert checked.returncode == 1
+    assert [line.split(": is ")[0] for line in checked.stdout.splitlines()
+            ] == [
+        "allow_merge_commit", "allow_squash_merge",
+        "ruleset master, bypass_actors", "ruleset master, rules",
+        "environment gate", "secret GATE_APP_KEY in environment gate"]
+    assert "environment gate: is missing, should be present\n" in (
+        checked.stdout)
+    assert checked.writes == []
+
+    done = github.run()
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert done.writes == (
+        merge_methods() + PUT_RULESET + PUT_ENVIRONMENT + ADD_MASTER)
+    assert "changed: environment gate\n" in done.stdout
+
+
+@pytest.mark.parametrize("secrets", [[], ["ANOTHER_KEY"]])
+def test_a_missing_key_is_named_and_cannot_be_set(github, secrets):
+    # lobster-trace: TRLC_GUI_Process.Repository_Settings
+    github.save({**github.state, "secrets": secrets})
+    checked = github.run("--check")
+    assert (checked.returncode, checked.stdout, checked.writes) == (
+        1, SECRET_LINE, [])
+
+    done = github.run()
+    assert (done.returncode, done.writes) == (1, [])
+    assert done.stdout == f"{SECRET_LINE}still differs: {SECRET_LINE}"
+
+
+def test_a_key_that_every_branch_can_read_is_named(github):
+    # lobster-trace: TRLC_GUI_Process.Repository_Settings
+    # lobster-trace: TRLC_GUI_Process.Gate_Isolation
+    github.save({**github.state, "repository_secrets": ["GATE_APP_KEY"]})
+    for args in [], ["--check"]:
+        done = github.run(*args)
+        assert (done.returncode, done.writes) == (1, [])
+        assert ("secret GATE_APP_KEY outside the environment: is true, "
+                "should be false. ") in done.stdout
+        assert "gh secret delete GATE_APP_KEY --repo carby/trlc-gui" in (
+            done.stdout)
+
+
+def test_the_order_of_the_exceptions_is_no_difference(github):
+    # lobster-trace: TRLC_GUI_Process.Repository_Settings
+    state = github.state
+    state["rulesets"][0]["bypass_actors"] = [OWNER, APP]
+    github.save(state)
+    done = github.run("--check")
+    assert done.returncode == 0, done.stdout + done.stderr
 
 
 def test_security_updates_that_alerts_turned_on_are_left_alone(github):
@@ -503,20 +709,15 @@ def test_security_updates_that_alerts_turned_on_are_left_alone(github):
     assert done.writes == put("vulnerability-alerts")
 
 
-def test_a_parameter_the_script_does_not_know_is_kept(github):
+def test_parameters_that_github_adds_to_a_rule_are_no_difference(github):
     # lobster-trace: TRLC_GUI_Process.Repository_Settings
     state = github.state
-    in_rule("required_reviewers", [])(state)
+    state["rulesets"][0]["rules"] = [
+        {**rule, "parameters": {"update_allows_fetch_and_merge": False}}
+        for rule in RULESET["rules"]]
     github.save(state)
-    assert github.run("--check").returncode == 0
-
-    in_rule("require_last_push_approval", False)(state)
-    github.save(state)
-    done = github.run()
+    done = github.run("--check")
     assert done.returncode == 0, done.stdout + done.stderr
-    (_, _, body), = done.writes
-    assert body["rules"][2]["parameters"] == {
-        **PULL_REQUEST, "required_reviewers": []}
 
 
 def test_another_ruleset_is_left_alone(github):
@@ -593,6 +794,10 @@ def test_help_names_the_option(github):
     ("GET automated-security-fixes", 500, "status 500"),
     ("GET private-vulnerability-reporting", 404, "status 404"),
     ("GET actions/permissions", "garbage", "JSONDecodeError"),
+    ("GET environments/gate", 500, "status 500"),
+    ("GET environments/gate/deployment-branch-policies?per_page=100", 404,
+     "status 404"),
+    ("GET environments/gate/secrets/GATE_APP_KEY", 403, "status 403"),
 ])
 def test_a_read_that_fails_is_not_a_difference(github, request_, fault, words):
     # lobster-trace: TRLC_GUI_Process.Repository_Settings
@@ -603,22 +808,23 @@ def test_a_read_that_fails_is_not_a_difference(github, request_, fault, words):
 
 def test_a_write_that_fails_stops_the_script(github):
     # lobster-trace: TRLC_GUI_Process.Repository_Settings
-    github.save({**github_defaults(), "fail": {"PATCH": 422}})
+    github.save({**github_defaults(), "fail": {"POST rulesets": 422}})
     done = github.run()
     assert done.returncode == 1
-    assert "PATCH repos/carby/trlc-gui failed with status 422" in done.stderr
+    assert ("POST repos/carby/trlc-gui/rulesets failed with status 422"
+            in done.stderr)
     assert "may have taken effect" in done.stderr
-    assert [method for method, _, _ in done.writes] == ["POST", "PATCH"]
-    assert "changed: ruleset master\n" in done.stdout
-    assert "changed: has_wiki" not in done.stdout
+    assert [method for method, _, _ in done.writes] == ["PATCH", "POST"]
+    assert "changed: has_wiki\n" in done.stdout
+    assert "changed: ruleset master" not in done.stdout
 
 
 def test_a_first_write_without_an_answer_may_have_changed_something(github):
     # lobster-trace: TRLC_GUI_Process.Repository_Settings
-    github.save({**github_defaults(), "fail": {"POST rulesets": "network"}})
+    github.save({**github_defaults(), "fail": {"PATCH": "network"}})
     done = github.run()
     assert done.returncode == 1
-    assert "POST repos/carby/trlc-gui/rulesets failed" in done.stderr
+    assert "PATCH repos/carby/trlc-gui failed" in done.stderr
     assert "may have taken effect" in done.stderr
     assert "changed:" not in done.stdout
 

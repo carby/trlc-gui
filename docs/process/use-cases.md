@@ -94,6 +94,9 @@ flowchart LR
   by the application's tests, and fails below 98% (`Code_Coverage`).
 - The suite fails if any of its six parts fails (`Continuous_Integration`).
 
+The hosted merge gate that is to replace the git hooks is designed in
+[`merge-gate.md`](merge-gate.md).
+
 ## 2. Getting started
 
 The system is the **repository as a new person finds it**: `README.md`
