@@ -185,6 +185,7 @@ def answer_environment(state, method, what, body):
                          "branch_policies": policies[page - 1:page]}, link)
 
 
+# Role 5 is the admin role, which only the owner has.
 OWNER = {"actor_id": 5, "actor_type": "RepositoryRole",
          "bypass_mode": "always"}
 APP = {"actor_id": 6410044, "actor_type": "Integration",
@@ -195,7 +196,7 @@ RULESET = {
     "enforcement": "active",
     "conditions": {"ref_name": {"include": ["refs/heads/master"],
                                 "exclude": []}},
-    "bypass_actors": [APP, OWNER],
+    "bypass_actors": [APP],
     "rules": [{"type": "update"}, {"type": "deletion"},
               {"type": "non_fast_forward"},
               {"type": "required_linear_history"}],
@@ -471,12 +472,12 @@ CASES = {
               "ruleset master, bypass_actors", PUT_RULESET)
        for name, actors in {
            "no bypass actor": [],
-           "the App is no exception": [OWNER],
-           "the owner is no exception": [APP],
-           "extra bypass actor": [APP, OWNER, {**OWNER, "actor_id": 4}],
-           "another App": [{**APP, "actor_id": 1}, OWNER],
+           "the owner instead of the App": [OWNER],
+           "the owner too": [APP, OWNER],
+           "another role too": [{**OWNER, "actor_id": 4}, APP],
+           "another App": [{**APP, "actor_id": 1}],
            "App only by pull request": [
-               {**APP, "bypass_mode": "pull_request"}, OWNER]}.items()},
+               {**APP, "bypass_mode": "pull_request"}]}.items()},
     **{f"no rule {kind}": (
         without_rule(kind), "ruleset master, rules", PUT_RULESET)
        for kind in ("update", "deletion", "non_fast_forward",
@@ -689,15 +690,6 @@ def test_a_key_that_every_branch_can_read_is_named(github):
                 "should be false. ") in done.stdout
         assert "gh secret delete GATE_APP_KEY --repo carby/trlc-gui" in (
             done.stdout)
-
-
-def test_the_order_of_the_exceptions_is_no_difference(github):
-    # lobster-trace: TRLC_GUI_Process.Repository_Settings
-    state = github.state
-    state["rulesets"][0]["bypass_actors"] = [OWNER, APP]
-    github.save(state)
-    done = github.run("--check")
-    assert done.returncode == 0, done.stdout + done.stderr
 
 
 def test_security_updates_that_alerts_turned_on_are_left_alone(github):

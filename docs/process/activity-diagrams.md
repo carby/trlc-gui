@@ -321,8 +321,7 @@ flowchart TD
 ```
 
 - **Nothing guards the clone itself.** A commit made on the local master by
-  mistake can't be pushed, once the owner is no exception any more
-  ([`merge-gate.md`](merge-gate.md#5-the-changeover)).
+  mistake can't be pushed: GitHub refuses it (`Only_Gate_Changes_Master`).
 - **Node.js is a tool too.** The roadmap CLI is an npm package: installed
   with `npm install -g`, or run through `npx` with the network
   (diagram 2).
@@ -382,7 +381,7 @@ The settings, which the script holds as data:
 | Setting | Value | Why |
 |---|---|---|
 | Merge methods | squash only | Each pull request becomes one commit on a linear master (`Linear_Master`) |
-| Ruleset `master`, on `refs/heads/master` | active; the merge gate's App, `carby-merge-gate` (ID 6410044), and the admin role may always bypass it, and nobody else | The gate merges as the App (`Only_Gate_Changes_Master`). In a repository owned by a user, only the owner has the admin role, and is an exception until step 3 of [the changeover](merge-gate.md#5-the-changeover) |
+| Ruleset `master`, on `refs/heads/master` | active; the merge gate's App, `carby-merge-gate` (ID 6410044), may always bypass it, and nobody else, the owner included | The gate merges as the App (`Only_Gate_Changes_Master`) |
 | Its rules | no updates; no force push; no deletion; linear history | "No updates" refuses every change that isn't by an exception |
 | Default branch | `master` | The ruleset and the README name it |
 | Offer to update a pull request's branch | off | It merges master into the branch, and this project rebases instead (`Up_To_Date_Branch`) |
@@ -402,12 +401,11 @@ The settings, which the script holds as data:
 
 - **The ruleset is found by its name**, and made if there is none. Its
   state, branches, exceptions and list of rules have to match exactly, so an
-  added exception is a difference, in whatever order GitHub gives them. The
-  parameters of a rule aren't compared, and changing the ruleset sends the
-  rules without any.
-- **Until step 3 of the changeover the owner is an exception too**, beside
-  the App, and can push to master past the gate. That step takes the owner
-  out of the script's exceptions, and out of this table.
+  added exception is a difference. The parameters of a rule aren't compared,
+  and changing the ruleset sends the rules without any.
+- **The owner can still suspend the ruleset**, to repair master or the gate
+  ([`merge-gate.md`](merge-gate.md#4-settings)). It stops mistakes, not an
+  owner who means to pass the gate by.
 - **The repository's settings are changed before the ruleset**, since
   GitHub's documentation wants squash or rebase merging allowed before
   linear history can be required.
@@ -455,6 +453,6 @@ The settings, which the script holds as data:
 | Where do missing fonts, or a missing Tkinter, show? | At the first start, not the install, which succeeds without them. So the flow checks that the window opened, and trlc-gui itself says what to install. Found in the DevOps review, for Tkinter. | `Missing_Fonts_Hint`, `Missing_Tkinter_Hint`, `Getting_Started_Guide`, diagram 3 |
 | Requirements with no test yet, because they aren't implemented? | Pending while their roadmap item is open, read from the item's "Implement and verify `<package>.<Name>`" line, where the package is `TRLC_GUI` or `TRLC_GUI_Process`. They must have a test, or a `verified_without_test` justification, once the item closes. Found while implementing: a strict report would have failed every merge. | Diagram 2 |
 | Where is a requirement's reason for having no test recorded? | In a `verified_without_test` field on the requirement in TRLC. `# lobster-exclude:` can't do it: in a test it excuses the test from tracing, not a requirement. | Diagram 2 |
-| Does the protection of the remote's master hold for the owner too? | Not until the hosted gate has been seen to work: until then the owner is an exception beside the gate's App. Then nobody is, force pushes and deletion included ([`merge-gate.md`](merge-gate.md), part 5). Until 2026-12-27 the plan was to leave force pushes to the owner, but GitHub can't allow those alone. | `Only_Gate_Changes_Master`, diagram 6 |
+| Does the protection of the remote's master hold for the owner too? | Yes, force pushes and deletion included, since the hosted gate was seen to work on 2026-12-27. The plan had been to leave force pushes to the owner, but GitHub can't allow those alone. | `Only_Gate_Changes_Master`, diagram 6 |
 | Set GitHub up by hand, or with a script? | A script, `scripts/setup-github`, so the settings are reviewed, can be applied again, and can be checked for changes made on the web page. | `Repository_Settings`, diagram 6 |
 | How many approvals does GitHub ask for? | None: the gate asks for the owner's, and only its App changes master. GitHub lets nobody approve their own pull request, so a rule there would stop the owner's. On 2026-12-26, before the gate, it was one. | `Owner_Starts_Gate`, diagram 6 |
