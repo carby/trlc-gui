@@ -154,8 +154,10 @@ flowchart TD
 
 Covers `Local_Build_And_Install` and `Getting_Started_Guide`: the use case
 *Install trlc-gui from a clone*, as the README walks a user through it.
-Until trlc-gui is on PyPI, which waits for a workflow to publish it,
-this is the only way to install it.
+Until trlc-gui is on PyPI, which waits for a workflow to publish it
+(roadmap item `delivery-pipeline`), this is the only way to install it. Then
+users follow [diagram 7](#7-install-trlc-gui-from-pypi), and this one is for
+developers.
 
 ```mermaid
 flowchart TD
@@ -243,8 +245,7 @@ flowchart TD
   that comes earlier on the PATH, as it did on Debian 13 on 2026-12-24.
   `--no-managed-python` says outright that no Python of uv's is wanted.
   `uv tool upgrade --reinstall` stays on the same path. The rest of the flow
-  is the same. pip in a virtual environment gives the same install; that way
-  waits for PyPI to be worth describing.
+  is the same.
 - **The dependencies come from the package index, not from `uv.lock`.**
   `uv tool install` resolves within the ranges in `pyproject.toml`, as an
   install from PyPI will, so the user may get a newer trlc 4.x than the
@@ -426,6 +427,69 @@ The settings, which the script holds as data:
   of that, and the ruleset refuses every change that isn't by an
   exception.
 
+## 7. Install trlc-gui from PyPI
+
+Covers `Install_From_PyPI`: the use case *Install trlc-gui from PyPI*.
+README.md gives these commands once the first release is on PyPI, which is
+part of the roadmap item `delivery-pipeline`. Until then the tests run them
+with the built wheel in PyPI's place.
+
+```mermaid
+flowchart TD
+    start((" ")):::initial --> have("have a Python of a supported version<br/>with Tkinter, not free-threaded;<br/>and uv, for its commands")
+    have --> where{"install where?"}
+    where -->|"[an existing virtual<br/>environment, active]"| venv("pip install trlc-gui, if it has pip,<br/>or uv pip install trlc-gui")
+    where -->|"[the system's Python, with no<br/>virtual environment active]"| tool("uv tool install --no-managed-python<br/>--python &quot;$(command -v python3)&quot; trlc-gui")
+    venv --> m1{" "}
+    tool --> m1
+    m1 --> ok{"did it install?"}
+    ok -->|"[no]"| other("choose a supported Python: make the<br/>environment again on it, or have<br/>uv tool install use it")
+    other --> where
+    ok -->|"[yes]"| path{"is trlc-gui on the PATH?"}
+    path -->|"[no]"| shell("activate the environment, or run<br/>uv tool update-shell and<br/>open a new terminal")
+    shell --> m2{" "}
+    path -->|"[yes]"| m2
+    m2 --> run("trlc-gui DIR")
+    run --> started{"did its window open?"}
+    started -->|"[yes]"| app("the application's<br/>activity diagram 1")
+    started -->|"[no]"| fix("run the fix that the message or<br/>the README's known problems give")
+    fix --> m2
+    app --> later{"later?"}
+    later -->|"[update]"| up("pip install --upgrade trlc-gui,<br/>uv pip install --upgrade trlc-gui, or<br/>uv tool upgrade trlc-gui")
+    up --> m1
+    later -->|"[uninstall]"| un("pip uninstall trlc-gui,<br/>uv pip uninstall trlc-gui, or<br/>uv tool uninstall trlc-gui")
+    un --> e1(((" "))):::final
+
+    classDef initial fill:#000,stroke:#000
+    classDef final fill:#000,stroke:#000
+```
+
+- **The user brings the Python, so no command names a version**
+  (`Install_From_PyPI`, `Python_With_Tk`). It can be the distribution's, uv's
+  or another; trlc-gui works the same on each.
+- **uv tool install, not pip, on the system's Python.** Debian and Ubuntu
+  refuse a plain `pip install` outside a virtual environment. The full path
+  of `python3` is needed for the reason in diagram 3. With a virtual
+  environment active, it would be that environment's Python.
+- **An unsupported Python fails the install**, with an error that names trlc or
+  cvc5 and not the Python to use, so the README has to list it.
+- **A trlc-gui installed from a clone is uninstalled first.** Otherwise
+  `uv tool install` reports success and keeps the clone's code.
+- **Updating needs no `--reinstall`**, unlike from a clone, since each release
+  has a version of its own. `uv tool upgrade` stays on the system's Python.
+- **Tried on 2026-12-28** on Debian 13's Python 3.13.5, with uv 0.14.0 and two
+  versions of the wheel in a directory: each of the three ways installed the
+  first, updated to the second and uninstalled it. pip asks before it
+  uninstalls, and neither pip nor uv pip removes trlc and its dependencies.
+- **The tests stand in for PyPI with a directory of wheels**, given in the
+  variables `UV_FIND_LINKS` and `PIP_FIND_LINKS`, so the commands run as they
+  are here, but for pip's question. The dependencies come from the real index, which is searched
+  as well, and the highest version wins. So the two wheels are built from a
+  copy, with versions that no release will reach, 9999.0.N and 9999.1.N, and each
+  test checks which one it got. N is new for each run: uv would install its
+  cached copy of a wheel rebuilt with the same version. That the commands work from PyPI
+  itself is seen after the first release.
+
 ## Traceability
 
 | Diagram | Requirements |
@@ -434,6 +498,7 @@ The settings, which the script holds as data:
 | 3. Install trlc-gui from a clone | `Local_Build_And_Install`, `Getting_Started_Guide`, `Python_With_Tk`, `Missing_Fonts_Hint`, `Missing_Tkinter_Hint`, `Smooth_Fonts`, `Run_Without_Xft`, `Command_Line_Launch` |
 | 4. Set up a clone for development | `Developer_Guide`, `Run_CI_Locally` |
 | 6. Apply the GitHub settings | `Repository_Settings`, `Only_Gate_Changes_Master` |
+| 7. Install trlc-gui from PyPI | `Install_From_PyPI`, `Python_With_Tk`, `Command_Line_Launch`, `Missing_Fonts_Hint`, `Missing_Tkinter_Hint` |
 
 ## Decisions made while drawing
 
@@ -444,7 +509,7 @@ The settings, which the script holds as data:
 | Install from the clone, or from a wheel built first? | From the clone: one command, and `uv tool install` builds the wheel with the same backend. `uv build` is its own branch, for packaging. | `Local_Build_And_Install`, diagram 3 |
 | Which Python does the install command name? | uv's own 3.13, with `--managed-python --python 3.13`, since 2026-12-24: from uv 0.14.0 on its Tk has Xft, so users need no system package, on any distribution. For two days before, the distribution's `/usr/bin/python3`; now the system's Python is the alternative, with `--no-managed-python` and the full path of `python3`. Not 3.14, which uv can answer with a free-threaded build. | `Local_Build_And_Install`, `Python_With_Tk`, diagram 3 |
 | What if the installed Python's Tk can't smooth text? | trlc-gui runs with jagged text and says nothing. The README has the user bring uv's Python up to date before the install, and lists the cure as a known problem. Until 2026-12-24 each start printed a message. | `Run_Without_Xft`, `Getting_Started_Guide`, diagram 3 |
-| Which Python do the checks run on? | The one users get: uv's 3.13, which `.python-version` names, unless `scripts/check --python` names another, such as `/usr/bin/python3` for the alternative install. The hosted CI is to run them on each. | `Python_Project`, `Python_With_Tk`, diagram 2 |
+| Which Python do the checks run on? | One known Python, uv's 3.13, which `.python-version` names, unless `scripts/check --python` names another, such as `/usr/bin/python3`. A user's can be any supported one. The hosted CI is to run them on each. | `Python_Project`, `Python_With_Tk`, diagram 2 |
 | Where does the default Python to test come from? | From `.python-version`, in the commit under test. The script used to have the path in it too. The gate runs master's script on the branch's commits, so with the default in the script, no branch could change the project's Python and pass. | `Hosted_Merge_Gate`, `Python_With_Tk`, diagram 2 |
 | Name another Python to test with an option, or an environment variable? | An option, `--python`. A variable left set in a shell would put the merge gate's run on another Python than the gate promises, which is why the script unsets `UV_PYTHON`. | Diagram 2 |
 | An install error the README doesn't list? | Reported, with uv's output, rather than guessed at. Each one found becomes a known problem in the README. | `Getting_Started_Guide`, diagram 3 |

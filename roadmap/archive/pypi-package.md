@@ -1,10 +1,11 @@
 +++
 id = "pypi-package"
 title = "Make the package ready for PyPI, and test its installs"
-bucket = "now"
-rank = 2
 filed = 2026-12-28
 gate = "tests tagged with Package_Contents and Install_From_PyPI pass on the built wheel and sdist, and the message of Missing_Tkinter_Hint is as the requirement says"
+closed = 2026-12-28
+outcome = "shipped"
+shipped_as = "branch pypi-package"
 
 [refs]
 files = ["pyproject.toml", "README.md", "src/trlc_gui/cli.py"]
@@ -27,3 +28,5 @@ What it needs:
 README.md's install commands switch to PyPI in `delivery-pipeline`, since they fail until something is published. `Install_From_PyPI` is seen to work from PyPI itself there too.
 
 Done when the gate is met.
+
+**2026-12-28: shipped in branch pypi-package.** The commands are tested with built wheels in PyPI's place. That they work from PyPI itself is seen after the first release, in delivery-pipeline, which also switches README.md to them. The name trlc-gui on PyPI is still not reserved.

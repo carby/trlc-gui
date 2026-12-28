@@ -84,7 +84,7 @@ flowchart TB
   as the system package python3-tk. `.python-version` says `3.13`, and
   `python-preference = "only-managed"` keeps to uv's builds, so the
   project's own environment, where the tests and the CI run happen, is on
-  the Python the README's install command gives a user.
+  one known Python. A user's can be another (`Install_From_PyPI`).
   `required-version = ">=0.14.0"` stops an older uv, whose builds have a Tk
   without Xft. It can't stop such a build that is already on the machine:
   scripts/check refuses that. These three settings and the tests that hold
@@ -242,14 +242,22 @@ build-backend = "uv_build"
 - **The `src/` layout** means tests import the installed package, never the
   source directory by accident. So a test also catches a module missing
   from the wheel.
-- `uv tool install .` or `uv tool install trlc-gui` then puts `trlc-gui` on
-  the user's `PATH`, with its own environment. uv's tool commands read
-  neither the project's `[tool.uv]` nor its `.python-version`, and the
-  wheel carries neither, so the install command names the Python:
-  `uv tool install --managed-python --python 3.13 trlc-gui`. The environment
-  sees the tkinter of the Python it is made from. If uv already has an
-  older 3.13 of its own, without Xft, it takes that, and the text isn't
-  smoothed; so the README runs `uv python upgrade 3.13` first.
+- **The wheel holds the application and nothing else** (`Package_Contents`):
+  the modules in `src/trlc_gui`, the `trlc-gui` entry point, `LICENSE` and the
+  metadata. The sdist adds `pyproject.toml` and `README.md`, which building
+  that wheel needs, and what `uv_build` adds itself. `uv_build` does both without configuration.
+- **PyPI's page comes from `[project]`** (`Package_Contents`): `description`,
+  `readme = "README.md"`, the project URLs, and a classifier for Linux and for
+  each Python version in `Python_Project`. `requires-python` stays `>=3.11`,
+  with no upper bound: uv ignores one when it picks a Python, as tried on
+  2026-12-28. PyPI has none of the repository's other files, so README.md's
+  links to them are full URLs; links within the README work there as they are.
+- **Which Python it is installed on is the user's choice** (`Python_With_Tk`,
+  `Install_From_PyPI`). Neither `[tool.uv]` nor `.python-version` is in the
+  wheel's metadata, and uv's tool commands don't read them. The environment
+  that trlc-gui is installed into sees the tkinter of the Python it is made
+  from. Installed from a clone, for developers, the command names uv's 3.13,
+  the Python that the checks run on (`Local_Build_And_Install`).
 
 ## 4. Requirements packages
 
@@ -293,9 +301,10 @@ flowchart LR
 |---|---|
 | `Python_Project` | `pyproject.toml`, `uv.lock`, `.python-version`, `uv_build` |
 | `Minimal_Dependencies` | Only `trlc` is declared. `PyVCG` and `cvc5` come with it |
-| `Command_Line_Launch` | `[project.scripts]` and `[build-system]` in `pyproject.toml`; `uv tool install` |
+| `Package_Contents` | `[project]` and `uv_build`: what the wheel, the sdist and their metadata hold |
+| `Command_Line_Launch` | `[project.scripts]` and `[build-system]` in `pyproject.toml`; `uv tool install`, pip and `uv pip` |
 | `Tkinter_GUI` | `tkinter` from the standard library, imported only by `cli` and `ui`. A widget ttk has comes from ttk, and no module imports another standard library UI, such as `curses` or `turtle`. The import-rule test checks all three |
-| `Python_With_Tk` | `.python-version`, `python-preference = "only-managed"` and `required-version`. Tests check all three, and that the tests run on the Python they give, unless `scripts/check --python` names another, with a Tk built with Xft |
+| `Python_With_Tk` | A user may install on any Python it allows. The project's own: `.python-version`, `python-preference = "only-managed"` and `required-version`. Tests check all three, and that the tests run on the Python they give, unless `scripts/check --python` names another, with a Tk built with Xft |
 | `Use_TRLC_API` | Only `trlc_gui.model.loader` imports `trlc` |
 | `Requirements_Traceability` | The requirements' two packages, and the one rule in `lobster/trlc.yaml` that takes in both |
 

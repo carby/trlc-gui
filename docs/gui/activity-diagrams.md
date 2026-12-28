@@ -91,7 +91,7 @@ flowchart TD
   `missing_tkinter()`'s message and returns 1, with no stack trace. The
   message names both cures, since it can't tell for certain whose Python
   it runs on: the distribution's package for the distribution's Python,
-  and a reinstall as the README says for any other. Only this import is
+  and for any other a reinstall on a Python that has Tkinter, such as uv's. Only this import is
   caught, so an `ImportError` in trlc-gui's own modules still shows its
   trace (`Errors_To_Stderr`).
 - **Smooth text is left to Tk** (`Smooth_Fonts`). With Xft, Tk's own

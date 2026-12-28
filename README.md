@@ -291,7 +291,8 @@ To work on trlc-gui, in a fresh clone:
    commit on master. It takes one pull request at a time and refuses one that
    is behind master or has several commits: then make it one commit on top of
    master, force-push and start again.
-   [The merge gate](docs/process/merge-gate.md) describes all of it.
+   [The merge gate](https://github.com/carby/trlc-gui/blob/master/docs/process/merge-gate.md)
+   describes all of it.
 
 5. **Update master** with `git pull --ff-only`. In a clone of a fork, make
    master follow carby/trlc-gui first:
@@ -324,7 +325,7 @@ To work on trlc-gui, in a fresh clone:
    ```
 
    The first gives carby/trlc-gui the settings listed in
-   [diagram 6](docs/process/activity-diagrams.md#6-apply-the-github-settings),
+   [diagram 6](https://github.com/carby/trlc-gui/blob/master/docs/process/activity-diagrams.md#6-apply-the-github-settings),
    changing only those that differ. The second changes nothing: it names
    each setting that differs, and fails if any does, so it also shows what
    was changed on the web page. Run the first again when the settings in

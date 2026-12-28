@@ -1,19 +1,31 @@
 [project]
 name = "trlc-gui"
 version = "0.1.0"
+# Package_Contents: what PyPI's page shows.
+description = "A read-only desktop browser for requirements written in TRLC"
+readme = "README.md"
 requires-python = ">=3.11"
 # License: GPLv3 or later, as trlc is, whose code the loader has some of. The
 # build fails without the file.
 license = "GPL-3.0-or-later"
 license-files = ["LICENSE"]
-# Supported_Platforms: Linux only, WSL included.
+# Supported_Platforms: Linux only, WSL included. Python_Project: the Python
+# versions supported.
 classifiers = [
     "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
 ]
 dependencies = [
     # The loader copies part of trlc 4 (the checks loop), so stay on 4.x.
     "trlc>=4.0.0,<5",
 ]
+
+[project.urls]
+Repository = "https://github.com/carby/trlc-gui"
+Issues = "https://github.com/carby/trlc-gui/issues"
 
 [project.scripts]
 # Command_Line_Launch: installing the package puts trlc-gui on the PATH.
@@ -35,8 +47,8 @@ dev = [
 
 [tool.uv]
 # Python_With_Tk: the project's environment is on uv's own build of the
-# version .python-version names, as the README's install command gives a user.
-# This keeps the distribution's and other Pythons out.
+# version .python-version names, as the README's install from a clone gives a
+# user. This keeps the distribution's and other Pythons out.
 python-preference = "only-managed"
 # From this release on, the Pythons uv downloads have a Tk built with Xft. An
 # older build already on the machine can still be taken; scripts/check refuses

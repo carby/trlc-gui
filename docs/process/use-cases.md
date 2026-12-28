@@ -72,9 +72,8 @@ everything a user can do, a developer can do too.
 
 trlc-gui will be published on PyPI (`roadmap/decisions.md`, 2026-12-18),
 once a workflow publishes it. Until then a clone is the only way
-to get it, so installing means building and installing from a clone. A
-use case for installing from PyPI comes with the `delivery-pipeline`
-roadmap item. Starting trlc-gui on a directory, once it is installed, is
+to get it. From the first release on (roadmap item `delivery-pipeline`),
+users install from PyPI, and only developers from a clone. Starting trlc-gui on a directory, once it is installed, is
 the application's *Open project directory* in `../gui/use-cases.md`.
 
 ```mermaid
@@ -85,6 +84,7 @@ flowchart LR
     subgraph repo [Repository: README.md and the uv build]
         direction TB
         learn([Learn what trlc-gui is and why it uses Tkinter])
+        pypi([Install trlc-gui from PyPI])
         install([Install trlc-gui from a clone])
         build([Build the wheel and sdist])
         uvpy([Install on uv's own Python])
@@ -96,7 +96,9 @@ flowchart LR
     end
 
     user --- learn
-    user --- install
+    user --- pypi
+    user -. "until the first release" .- install
+    dev --- install
     user --- update
     dev --- setup
 
@@ -104,6 +106,7 @@ flowchart LR
     install -. "«include»" .-> uvpy
     own -. "«extend»" .-> install
     fix -. "«extend»" .-> install
+    fix -. "«extend»" .-> pypi
     setup -. "«include»" .-> local
 ```
 
@@ -114,18 +117,25 @@ flowchart LR
   promise, no source locations and no diagnostics), so the GUI uses
   trlc's Python package, and Tkinter keeps trlc the only dependency
   (`Getting_Started_Guide`, `Use_TRLC_API`, `Tkinter_GUI`).
+- **Install trlc-gui from PyPI** is one command, into a virtual environment
+  the user has, with pip or uv, or on the system's Python, with uv tool
+  install. The user brings the Python, with Tkinter, and no command names its
+  version (`Install_From_PyPI`, `Python_With_Tk`). The same tool updates and
+  uninstalls it ([diagram 7](activity-diagrams.md#7-install-trlc-gui-from-pypi)).
 - **Install trlc-gui from a clone** is one `uv tool install` of the clone
   that names uv's Python 3.13 (`Local_Build_And_Install`). It includes
   *Install on uv's own Python*, which brings Tkinter and a Tk that smooths
-  text, so the user needs no system package for either (`Python_With_Tk`);
+  text, so the user needs no system package for either;
   uv tool install ignores the project's own choice of Python. The README
   gives the command as it is run (`Getting_Started_Guide`).
 - **Install on the system's Python** extends it, for a user who prefers
   the `python3` they have: of a version in range, and with Tkinter
   (`Python_With_Tk`).
 - **Build the wheel and sdist** is one `uv build`, the same distributions
-  PyPI will later get (`Local_Build_And_Install`).
-- **Update or uninstall trlc-gui**: after `git pull --ff-only`, `uv tool
+  PyPI will later get (`Local_Build_And_Install`), with what PyPI's page shows
+  (`Package_Contents`).
+- **Update or uninstall trlc-gui**, installed from a clone (from PyPI, see
+  diagram 7): after `git pull --ff-only`, `uv tool
   upgrade --reinstall trlc-gui` installs the clone's new code, every time;
   `uv tool uninstall trlc-gui` removes it (`Local_Build_And_Install`).
 - **Fix a known installation problem** extends the install when it, or a
@@ -208,8 +218,9 @@ flowchart LR
 | Build the traceability report | `Requirements_Traceability` |
 | Measure the code coverage | `Code_Coverage` |
 | Learn what trlc-gui is and why it uses Tkinter | `Getting_Started_Guide` |
+| Install trlc-gui from PyPI | `Install_From_PyPI`, `Python_With_Tk`, `Command_Line_Launch` |
 | Install trlc-gui from a clone | `Local_Build_And_Install`, `Getting_Started_Guide`, `Command_Line_Launch` |
-| Build the wheel and sdist | `Local_Build_And_Install`, `License` |
+| Build the wheel and sdist | `Local_Build_And_Install`, `Package_Contents`, `License` |
 | Install on uv's own Python | `Local_Build_And_Install`, `Python_With_Tk` |
 | Install on the system's Python | `Local_Build_And_Install`, `Python_With_Tk` |
 | Update or uninstall trlc-gui | `Local_Build_And_Install`, `Getting_Started_Guide` |

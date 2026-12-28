@@ -116,9 +116,10 @@ def missing_tkinter(error):
         "- If that is your Linux distribution's own Python, in /usr,"
         " install the\n"
         "  distribution's Tkinter package: python3-tk on Debian.\n"
-        "- If it is any other Python, install trlc-gui again on uv's"
-        " Python,\n"
-        f'  as "{INSTALL_SECTION}" in trlc-gui\'s README.md says.')
+        "- If it is any other Python, install trlc-gui again on a Python"
+        " that\n"
+        f'  has Tkinter, such as uv\'s, as "{INSTALL_SECTION}" in\n'
+        "  trlc-gui's README.md says.")
 
 
 def no_fonts(error):

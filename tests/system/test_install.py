@@ -41,7 +41,7 @@ def installed(tmp_path_factory):
     # From a copy, so the build can't write into the checkout.
     source = where / "source"
     source.mkdir()
-    for name in ("pyproject.toml", "LICENSE"):
+    for name in ("pyproject.toml", "LICENSE", "README.md"):
         shutil.copy(ROOT / name, source)
     shutil.copytree(ROOT / "src", source / "src",
                     ignore=shutil.ignore_patterns("__pycache__"))
