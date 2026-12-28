@@ -642,6 +642,49 @@ def test_the_owner_pushed_the_commit_or_approved_it(runs, name, words):
         check(done) if words is None else check_refused(done, words)
 
 
+# Each text that makes GitHub skip workflows, in the title and the description.
+SKIPS = [
+    decision(f"{found} in the {where}", f"has `{found}`",
+             in_pull(**{where: text.format(found)}))
+    for found in ("[Skip CI]", "[CI SKIP]", "[No Ci]", "[skip ACTIONS]",
+                  "[Actions Skip]", "Skip-Checks:")
+    for where, text in (
+        ("title", "{} true" if found.endswith(":") else "Add {} a thing"),
+        ("body", "Because.\r\n\r\n{} true"))
+] + [
+    # Near misses.
+    decision("no brackets", None, in_pull(
+        title="Skip CI", body="skip ci, ci skip, no ci, actions skip")),
+    decision("other brackets", None, in_pull(
+        body="(skip ci) [skip-ci] [skip  ci] [skip the ci]")),
+    decision("skip-checks within a line", None, in_pull(
+        title="Refuse skip-checks: true", body="No skip-checks: here.")),
+]
+
+
+@pytest.mark.parametrize("name, words", SKIPS)
+def test_a_text_that_would_skip_workflows_is_refused(runs, name, words):
+    # lobster-trace: TRLC_GUI_Process.Delivery_Pipeline
+    for command, check in (("admit", check_admitted), ("merge", check_merged)):
+        done = runs[f"{command}: {name}"]
+        check(done) if words is None else check_refused(done, words)
+
+
+# The pull request is clean by now, but what was remembered isn't.
+REMEMBERED = {
+    "TITLE": ("Add a thing [skip ci]", "[skip ci]"),
+    "MESSAGE": ("Because.\r\n\r\nskip-checks: true", "skip-checks:"),
+}
+for name_, (text_, _) in REMEMBERED.items():
+    scenario(f"remembered {name_}", "merge", **{name_: text_})
+
+
+@pytest.mark.parametrize("name", REMEMBERED)
+def test_the_remembered_text_is_looked_at_before_the_merge(runs, name):
+    # lobster-trace: TRLC_GUI_Process.Delivery_Pipeline
+    check_refused(runs[f"remembered {name}"], f"has `{REMEMBERED[name][1]}`")
+
+
 # --- one at a time ----------------------------------------------------------
 
 def other_runs(name, busy, *entries, number="11"):

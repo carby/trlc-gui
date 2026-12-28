@@ -109,6 +109,7 @@ checked at the start, and again just before the merge:
 | Master's tip is the commit that this gate run is from, and the pull request contains it | rebase onto master as one commit, force-push, and start again |
 | The pull request has one commit on top of master's tip | squash the branch into one commit, force-push, and start again; or, if it has none, that it changes nothing |
 | The description isn't empty | write one: it becomes the commit message |
+| Neither the title nor the description has a text that makes GitHub skip workflows, such as `[skip ci]` | take it out: nothing would be delivered, and nobody would see it |
 | The owner opened the pull request and pushed the commit, or has approved that very commit | the owner has to approve it; or, for a pull request of the owner's that someone else pushed to, which GitHub doesn't let the owner approve, amend the commit and force-push it as the owner |
 
 - **How many commits** is in the same answer from GitHub as whether the branch

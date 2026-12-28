@@ -1,0 +1,174 @@
+#!/usr/bin/env python3
+"""The release pipeline's decisions, for .github/workflows/delivery.yml
+(Release_On_Package_Change, Semantic_Version). The design is in
+docs/process/delivery.md.
+
+    scripts/release plan    what is to be released, if anything
+
+It works in the checkout it is started in, which has all of master and its
+tags, and only reads. The version and the commit go to GITHUB_OUTPUT, both
+empty if there is nothing to release. By hand, without GITHUB_OUTPUT and
+GITHUB_STEP_SUMMARY, it only says what it decided.
+
+Exit 1 means that something failed. Whatever couldn't be read never counts
+as nothing to release.
+"""
+
+import argparse
+import os
+import subprocess
+import sys
+import tomllib
+
+from github_api import Failed, api
+from version_rules import WrongLine, asked_for, newest, next_version
+
+# GitHub sets GITHUB_REPOSITORY. By hand it is this one.
+REPOSITORY = "carby/trlc-gui"
+# What users install, beside the metadata. From the top, wherever it starts.
+FILES = (":/src", ":/LICENSE")
+
+
+def run_git(*arguments, may_exit=()):
+    """A finished git command. Any exit status but 0, and those that
+    may_exit names, is a failure."""
+    try:
+        done = subprocess.run(["git", *arguments], capture_output=True,
+                              encoding="utf-8")
+    except FileNotFoundError:
+        raise Failed("git isn't installed") from None
+    except UnicodeDecodeError:
+        raise Failed(f"git {arguments[0]} gave text that isn't UTF-8") from None
+    if done.returncode not in (0, *may_exit):
+        raise Failed(f"git {arguments[0]} failed: {done.stderr.strip()}")
+    return done
+
+
+def git(*arguments):
+    return run_git(*arguments).stdout
+
+
+def commit_of(name):
+    return git("rev-parse", "--verify", f"{name}^{{commit}}").strip()
+
+
+def latest_tag():
+    """The highest version tag on HEAD's history, or None."""
+    # A shallow checkout hides tags, and would look like one before any
+    # release.
+    if git("rev-parse", "--is-shallow-repository").strip() != "false":
+        raise Failed("the checkout is shallow: it needs all of master")
+    return newest(git("tag", "--merged", "HEAD", "--no-column").splitlines())
+
+
+def metadata(commit):
+    """What pyproject.toml at the commit says of what users install. As
+    values, so that a comment makes no release."""
+    text = git("show", f"{commit}:pyproject.toml")
+    try:
+        data = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as error:
+        raise Failed(f"pyproject.toml at {commit}: {error}") from None
+    project = dict(data.get("project", {}))
+    # A placeholder. The tag has the version.
+    project.pop("version", None)
+    return (project, data.get("build-system"),
+            data.get("tool", {}).get("uv", {}).get("build-backend"))
+
+
+def differs(tag):
+    """Whether what users install differs between the tag and HEAD."""
+    ref = f"refs/tags/{tag}"
+    # 1: they differ.
+    files = run_git("diff", "--quiet", ref, "HEAD", "--", *FILES,
+                    may_exit=(1,))
+    return files.returncode == 1 or metadata(ref) != metadata("HEAD")
+
+
+def messages_since(tag):
+    """The messages of master's commits since the tag, for next_version()."""
+    log = git("log", "--first-parent", "--no-show-signature",
+              "--encoding=UTF-8", "-z", "--format=%H%n%B",
+              f"refs/tags/{tag}..HEAD")
+    messages = []
+    for entry in filter(None, log.split("\0")):
+        commit, _, message = entry.partition("\n")
+        try:
+            asked_for(message)
+        except WrongLine:
+            # Only a repair by hand puts one on master, and it must not stop
+            # every later release. Its text stays out of the log, where
+            # GitHub's runner could take it for a command.
+            print(f"::warning::The Release lines of commit {commit[:12]} "
+                  "aren't valid, so it counts as a patch.")
+            message = ""
+        messages.append(message)
+    return messages
+
+
+def released(tag):
+    """Whether the tag has a published GitHub release. A draft has none."""
+    repository = os.environ.get("GITHUB_REPOSITORY", REPOSITORY)
+    path = f"repos/{repository}/releases/tags/{tag}"
+    try:
+        release = api("GET", path, may_be_absent=True)
+    except ValueError:
+        raise Failed(f"GET {path}: the answer isn't JSON") from None
+    if release is None:
+        return False
+    if release.get("tag_name") != tag:
+        raise Failed(f"GET {path}: the answer isn't that release")
+    return True
+
+
+def decide():
+    """The version and the commit to release, or two empty texts, and why."""
+    tag = latest_tag()
+    if tag is None:
+        version = next_version(None, [])
+        return (version, commit_of("HEAD"),
+                f"Release {version}: master has no version tag yet.")
+    if differs(tag):
+        version = next_version(tag, messages_since(tag))
+        return (version, commit_of("HEAD"),
+                f"Release {version}: what users install differs from {tag}.")
+    if not released(tag):
+        version = tag.removeprefix("v")
+        return (version, commit_of(f"refs/tags/{tag}"),
+                f"Complete {version}: {tag} has no GitHub release.")
+    return ("", "", f"Nothing to release: what users install is as in {tag}, "
+            "which has its GitHub release.")
+
+
+def append(variable, text):
+    """To the file that GitHub names in the variable, if it names one."""
+    path = os.environ.get(variable)
+    if path:
+        with open(path, "a", encoding="utf-8") as file:
+            file.write(text)
+
+
+def plan():
+    version, commit, why = decide()
+    print(why)
+    append("GITHUB_STEP_SUMMARY", f"{why}\n")
+    append("GITHUB_OUTPUT", f"version={version}\ncommit={commit}\n")
+    return 0
+
+
+def main():
+    commands = {"plan": plan}
+    parser = argparse.ArgumentParser(
+        prog="scripts/release", allow_abbrev=False,
+        description="The release pipeline's decisions, for delivery.yml.")
+    parser.add_argument("command", choices=commands)
+    args = parser.parse_args()
+    try:
+        return commands[args.command]()
+    except Failed as error:
+        print(f"release: {error}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

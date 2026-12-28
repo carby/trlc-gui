@@ -197,3 +197,47 @@ def test_two_lines_that_differ():
 def test_whether_a_stable_release_is_out(tags, stable):
     # lobster-trace: TRLC_GUI_Process.Semantic_Version
     assert version_rules.is_stable(tags) is stable
+
+
+@pytest.mark.parametrize("tags, newest", [
+    ([], None),
+    (["v0.1.0"], "v0.1.0"),
+    (["v0.9.0", "v0.10.0", "v0.2.0"], "v0.10.0"),
+    (["v0.1.9", "v0.1.10"], "v0.1.10"),
+    (["v9.0.0", "v10.0.0"], "v10.0.0"),
+    (["v0.10.0", "v1.0.0"], "v1.0.0"),
+    (["v0.1.0", "v1", "v1.0", "v1.0.0-rc1", "vtest", "1.0.0", "v01.0.0",
+      "v1.00.0", "v1.0.00", "v1.0.0.0", "v1.0.0\n", "v\u0661.0.0"],
+     "v0.1.0"),
+    (["v1", "vtest"], None),
+])
+def test_the_newest_release(tags, newest):
+    # lobster-trace: TRLC_GUI_Process.Semantic_Version
+    assert version_rules.newest(tags) == newest
+
+
+@pytest.mark.parametrize("tag, parts, version", [
+    (None, [], "0.1.0"),
+    (None, ["major"], "0.1.0"),
+    ("v0.1.0", [None], "0.1.1"),
+    ("v0.1.0", ["patch"], "0.1.1"),
+    ("v0.1.0", [], "0.1.1"),
+    ("v0.1.9", [None], "0.1.10"),
+    ("v0.1.2", ["minor"], "0.2.0"),
+    ("v0.1.2", [None, "minor", "patch"], "0.2.0"),
+    ("v0.1.2", ["major"], "1.0.0"),
+    ("v1.2.3", ["minor", "major", None], "2.0.0"),
+    ("v1.2.3", ["minor", "minor"], "1.3.0"),
+    ("v9.9.9", ["minor"], "9.10.0"),
+])
+def test_the_next_version(tag, parts, version):
+    # lobster-trace: TRLC_GUI_Process.Semantic_Version
+    messages = [f"T\n\nRelease: {part}" if part else "T\n\nBecause."
+                for part in parts]
+    assert version_rules.next_version(tag, messages) == version
+
+
+def test_the_next_version_leaves_a_wrong_line_to_the_caller():
+    # lobster-trace: TRLC_GUI_Process.Semantic_Version
+    with pytest.raises(WrongLine):
+        version_rules.next_version("v0.1.0", ["Release: none"])

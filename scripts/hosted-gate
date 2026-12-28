@@ -58,6 +58,11 @@ fragment files on Tree { entries { name type object { ...text } } }
 GUI = "requirements/gui.trlc"
 ITEMS = "roadmap/items"
 
+# What GitHub looks for in a commit message as a reason to skip workflows.
+SKIPS = re.compile(
+    r"\[(?:skip ci|ci skip|no ci|skip actions|actions skip)\]|^skip-checks:",
+    re.IGNORECASE | re.MULTILINE)
+
 NUMBER = re.compile(r"[0-9]+")
 COMMIT = re.compile(r"[0-9a-f]{40}")
 
@@ -160,6 +165,17 @@ def approved_by_owner(number, sha):
         verdicts[-1]["state"], verdicts[-1]["commit_id"]) == ("APPROVED", sha)
 
 
+def skips_workflows(title, description):
+    """Why the commit that they would make couldn't be delivered, or None
+    (Delivery_Pipeline)."""
+    found = SKIPS.search(f"{title}\n\n{description}")
+    if found is None:
+        return None
+    return (f"The title or the description has `{found[0]}`, which makes "
+            "GitHub skip workflows: nothing would be delivered. Take it out, "
+            "and start again.")
+
+
 def may_be_merged(number, sha):
     """Why the commit may not be merged, or None, and the pull request as it
     was read. The conditions are in the order of the design's table."""
@@ -201,6 +217,9 @@ def may_be_merged(number, sha):
     if not (pull["body"] or "").strip():
         return refuse("The description is empty. Write one: it becomes the "
                       "commit message.")
+    reason = skips_workflows(pull["title"], pull["body"])
+    if reason is not None:
+        return refuse(reason)
     if any(len(pull[text].encode()) > TEXT_LIMIT
            for text in ("title", "body")):
         return refuse("The title or the description is too long for a commit "
@@ -413,6 +432,9 @@ def merge():
         number, sha, reason = inputs()
     if reason is None:
         reason, _ = may_be_merged(number, sha)
+    if reason is None:
+        # What gets merged is the text as it was remembered.
+        reason = skips_workflows(os.environ["TITLE"], os.environ["MESSAGE"])
     if reason is not None:
         not_merged(reason)
         return 0

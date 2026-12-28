@@ -9,8 +9,9 @@ notices when one changes. The settings, and why each has its value, are listed
 in docs/process/activity-diagrams.md, diagram 6. Needs gh, logged in as an
 admin of the repository.
 
-One thing the script can only look for: whether the merge gate's environment
-has the App's private key. The key is put there by hand.
+Some things the script can only look for, since they are made by hand: the
+merge gate's App key in its environment, and the deploy key that makes version
+tags, with its private half in the environment pypi. It never sees a key.
 
 Exits 0 if every setting matches. Exits 1 if one differs (with --check, or
 still after changing), or if something failed once a change had been tried.
@@ -28,7 +29,6 @@ from github_api import Failed, api, pages, write_tried
 # Named here: left to work it out from the clone's remotes, gh could choose a
 # fork.
 REPOSITORY = "repos/carby/trlc-gui"
-RULESET_NAME = "master"
 MERGE_METHODS = ("allow_merge_commit", "allow_squash_merge",
                  "allow_rebase_merge")
 # The merge gate's environment, which holds the App's key, and the two that the
@@ -39,12 +39,15 @@ ENVIRONMENTS = (GATE, "testpypi", "pypi")
 # branches or every branch.
 LISTED_POLICIES = {"protected_branches": False, "custom_branch_policies": True}
 SECRET = "GATE_APP_KEY"
+# The private half of the one deploy key, for the pipeline's job tag.
+RELEASE_SECRET = "RELEASE_KEY"
+RELEASE_ENVIRONMENT = "pypi"
 
 # The App that the merge gate signs in as, carby-merge-gate.
 APP = {"actor_id": 6410044, "actor_type": "Integration",
        "bypass_mode": "always"}
-RULESET = {
-    "name": RULESET_NAME,
+MASTER_RULESET = {
+    "name": "master",
     "target": "branch",
     "enforcement": "active",
     "conditions": {"ref_name": {"include": ["refs/heads/master"],
@@ -55,6 +58,20 @@ RULESET = {
               {"type": "deletion"},
               {"type": "non_fast_forward"},
               {"type": "required_linear_history"}],
+}
+# Any deploy key or none, so the repository is held to exactly one.
+DEPLOY_KEY = {"actor_id": None, "actor_type": "DeployKey",
+              "bypass_mode": "always"}
+VERSIONS_RULESET = {
+    "name": "versions",
+    "target": "tag",
+    "enforcement": "active",
+    "conditions": {"ref_name": {"include": ["refs/tags/v*"], "exclude": []}},
+    # Only the delivery pipeline makes a version (Version_Override).
+    "bypass_actors": [DEPLOY_KEY],
+    "rules": [{"type": "creation"},
+              {"type": "update"},
+              {"type": "deletion"}],
 }
 
 
@@ -77,42 +94,47 @@ class Group(NamedTuple):
     read_again: bool = False
 
 
-def read_ruleset():
+def read_ruleset(name):
     listed = api("GET", f"{REPOSITORY}/rulesets?includes_parents=false")
     for ruleset in listed:
-        if ruleset["name"] == RULESET_NAME:
+        if ruleset["name"] == name:
             return api("GET", f"{REPOSITORY}/rulesets/{ruleset['id']}")
     return None
 
 
-def write_ruleset(ruleset, differing):
+def write_ruleset(ruleset, wanted):
     if ruleset is None:
-        api("POST", f"{REPOSITORY}/rulesets", RULESET)
+        api("POST", f"{REPOSITORY}/rulesets", wanted)
     else:
-        api("PUT", f"{REPOSITORY}/rulesets/{ruleset['id']}", RULESET)
+        api("PUT", f"{REPOSITORY}/rulesets/{ruleset['id']}", wanted)
+
+
+def bypass_actors(ruleset):
+    # GitHub may leave out an id that is null, as a deploy key's is.
+    return [{"actor_id": None, **actor}
+            for actor in ruleset.get("bypass_actors", [])]
 
 
 def rule_types(rules):
     return sorted(rule["type"] for rule in rules)
 
 
-def ruleset_group():
-    what = f"ruleset {RULESET_NAME}"
+def ruleset_group(wanted):
+    what = f"ruleset {wanted['name']}"
 
     def setting(name, value, wanted):
         return Setting(f"{what}, {name}", value, wanted)
 
     settings = [
-        setting(key, lambda ruleset, key=key: ruleset.get(key), RULESET[key])
+        setting(key, lambda ruleset, key=key: ruleset.get(key), wanted[key])
         for key in ("target", "enforcement", "conditions")]
     settings.append(setting(
-        "bypass_actors",
-        lambda ruleset: ruleset.get("bypass_actors"),
-        RULESET["bypass_actors"]))
+        "bypass_actors", bypass_actors, wanted["bypass_actors"]))
     settings.append(setting(
         "rules", lambda ruleset: rule_types(ruleset["rules"]),
-        rule_types(RULESET["rules"])))
-    return Group(what, tuple(settings), read_ruleset, write_ruleset)
+        rule_types(wanted["rules"])))
+    return Group(what, tuple(settings), lambda: read_ruleset(wanted["name"]),
+                 lambda ruleset, differing: write_ruleset(ruleset, wanted))
 
 
 def repository_group():
@@ -170,9 +192,9 @@ def alerts_on():
                may_be_absent=True) is not None
 
 
-def security_updates_on():
-    answer = api("GET", f"{REPOSITORY}/automated-security-fixes",
-                 may_be_absent=True)
+def enabled(path):
+    """Whether a feature is on, whose GET may give a 404 if it isn't."""
+    answer = api("GET", f"{REPOSITORY}/{path}", may_be_absent=True)
     return answer is not None and answer["enabled"]
 
 
@@ -259,47 +281,100 @@ def environment_group(name):
         lambda read, differing: write_environment(name, read))
 
 
-def secret_group():
+def secret_path(secret, environment=None):
+    where = (environment_path(environment) if environment
+             else f"{REPOSITORY}/actions")
+    return f"{where}/secrets/{secret}"
+
+
+def secret_group(secret, environment, by_hand):
     """GitHub never gives a secret's value, so only that it is there can be
     seen, and only the one who has the key can put it there."""
-    repository = REPOSITORY.removeprefix("repos/")
     return Group(
-        f"secret {SECRET} in environment {GATE}", (),
-        lambda: api("GET", f"{environment_path(GATE)}/secrets/{SECRET}",
+        f"secret {secret} in environment {environment}", (),
+        lambda: api("GET", secret_path(secret, environment),
                     may_be_absent=True),
-        write=None,
-        by_hand="The script can't set it. With the App's private key in "
-        f"key.pem, run: gh secret set {SECRET} --repo {repository} "
-        f"--env {GATE} < key.pem")
+        write=None, by_hand=by_hand)
 
 
-def exposed_secret_group():
-    """The same secret set without --env is one that a workflow on any branch
-    can read."""
-    repository = REPOSITORY.removeprefix("repos/")
-    name = f"secret {SECRET} outside the environment"
+def unwanted_secret_group(name, path, by_hand):
+    """A key that is where others can read it."""
     return Group(
         name, (Setting(name, lambda there: there, False),),
-        lambda: api("GET", f"{REPOSITORY}/actions/secrets/{SECRET}",
-                    may_be_absent=True) is not None,
-        write=None,
-        by_hand="Workflows on every branch can read it there. Run: gh secret "
-        f"delete {SECRET} --repo {repository}, and give the App a new key")
+        lambda: api("GET", path, may_be_absent=True) is not None,
+        write=None, by_hand=by_hand)
+
+
+def deploy_keys_group(by_hand):
+    name = "deploy keys"
+
+    def access(keys):
+        return ["read only" if key["read_only"] else "can write"
+                for key in keys]
+
+    return Group(
+        name, (Setting(name, access, ["can write"]),),
+        lambda: pages(f"{REPOSITORY}/keys"), write=None, by_hand=by_hand)
+
+
+def key_groups():
+    """The keys, which are all made and put in place by hand."""
+    repo = f"--repo {REPOSITORY.removeprefix('repos/')}"
+    # A key that has been where others could read it has to be replaced.
+    new_key = (
+        f"delete each deploy key there is (gh repo deploy-key list {repo}, "
+        f"then gh repo deploy-key delete ID {repo}), and in a new, empty "
+        "directory outside the checkout run: ssh-keygen -q -t ed25519 -N '' -C release -f release_key && "
+        f"gh repo deploy-key add release_key.pub {repo} --allow-write "
+        f"--title release && gh secret set {RELEASE_SECRET} {repo} "
+        f"--env {RELEASE_ENVIRONMENT} < release_key; "
+        "rm release_key release_key.pub")
+    remake = f"The script can't set it. To make it, {new_key}"
+    groups = [
+        secret_group(
+            SECRET, GATE,
+            "The script can't set it. With the App's private key in key.pem, "
+            f"run: gh secret set {SECRET} {repo} --env {GATE} < key.pem"),
+        # Set without --env, a workflow on any branch can read it.
+        unwanted_secret_group(
+            f"secret {SECRET} outside the environment", secret_path(SECRET),
+            "Workflows on every branch can read it there. Run: gh secret "
+            f"delete {SECRET} {repo}, and give the App a new key"),
+        deploy_keys_group(remake),
+        secret_group(RELEASE_SECRET, RELEASE_ENVIRONMENT, remake),
+        unwanted_secret_group(
+            f"secret {RELEASE_SECRET} outside the environment",
+            secret_path(RELEASE_SECRET),
+            "Workflows on every branch can read it there. Run: gh secret "
+            f"delete {RELEASE_SECRET} {repo}. Then {new_key}"),
+    ]
+    for other in ENVIRONMENTS:
+        if other != RELEASE_ENVIRONMENT:
+            groups.append(unwanted_secret_group(
+                f"secret {RELEASE_SECRET} in environment {other}",
+                secret_path(RELEASE_SECRET, other),
+                f"Only environment {RELEASE_ENVIRONMENT} may have it. Run: "
+                f"gh secret delete {RELEASE_SECRET} {repo} --env {other}. "
+                f"Then {new_key}"))
+    return groups
 
 
 # In the order they are changed. The repository's merge methods come before
 # the ruleset, since GitHub's documentation wants squash or rebase merging
 # allowed before linear history is required. Dependabot's alerts come before
-# its pull requests, which need them, and the gate's environment before the
-# secret in it.
+# its pull requests, which need them, and the environments before the secrets
+# in them.
 GROUPS = (
     repository_group(),
-    ruleset_group(),
+    ruleset_group(MASTER_RULESET),
+    ruleset_group(VERSIONS_RULESET),
     switch_group("Dependabot alerts", "vulnerability-alerts", alerts_on),
     switch_group("Dependabot security updates", "automated-security-fixes",
-                 security_updates_on, read_again=True),
+                 lambda: enabled("automated-security-fixes"), read_again=True),
     switch_group("private vulnerability reporting",
                  "private-vulnerability-reporting", private_reports_on),
+    switch_group("immutable releases", "immutable-releases",
+                 lambda: enabled("immutable-releases")),
     object_group(
         "actions/permissions/workflow",
         (field("workflow token permissions", "default_workflow_permissions",
@@ -319,8 +394,7 @@ GROUPS = (
                "all_external_contributors"),),
         lambda read: {"approval_policy": "all_external_contributors"}),
     *(environment_group(name) for name in ENVIRONMENTS),
-    secret_group(),
-    exposed_secret_group(),
+    *key_groups(),
 )
 
 
