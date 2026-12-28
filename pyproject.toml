@@ -1,6 +1,8 @@
 [project]
 name = "trlc-gui"
-version = "0.1.0"
+# A placeholder that never changes: the release's tag has the version, and the
+# delivery pipeline sets it when it builds (docs/process/delivery.md).
+version = "0.0.0"
 # Package_Contents: what PyPI's page shows.
 description = "A read-only desktop browser for requirements written in TRLC"
 readme = "README.md"

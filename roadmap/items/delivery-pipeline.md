@@ -24,17 +24,15 @@ Agreed with the user on 2026-12-28, in three pull requests:
 - Implement and verify `TRLC_GUI_Process.Semantic_Version`
 - Implement and verify `TRLC_GUI_Process.Version_Override`
 
-These requirements changed on 2026-12-28 and are ahead of what is built:
-- **`Getting_Started_Guide`:** README.md, and `tests/process/test_readme.py` with it, still gives the install from a clone on uv's Python 3.13. It switches to the commands of `Install_From_PyPI` in the pull request that turns the pipeline on, and the install from a clone moves to its part for developers (`Developer_Guide`).
-- **`docs/process/activity-diagrams.md`**: diagram 7 becomes the users' way to install, and diagram 3, whose notes still call uv's Python 3.13 the normal install, the developers'.
+Why it matters: before this, trlc-gui could be installed only from a clone, and nothing published it.
 
-Why it matters: trlc-gui can be installed only from a clone today, and nothing publishes it.
+The design is in `docs/process/delivery.md`. Seen on GitHub on 2026-12-28, before the last pull request:
+- **The trigger**: the merge of pull request 15 started the pipeline by itself, which planned 0.1.0 and built it.
+- **The tags' protection**: a tag `vtest` was refused to the owner, and made and deleted with the deploy key. In `carby/gate-trial`, under the same rules, a workflow's own token was refused too.
+- **The key can't bring in new workflow files**, since `gh` registered it with a login that may not. The pipeline only tags commits that are on master, which works.
+- **The GitHub release**, in `carby/gate-trial`: made with both files and locked, also with a draft of the same tag left behind.
 
-The design is in `docs/process/delivery.md`. Still to be seen on GitHub, before the last pull request:
-- **The trigger.** The gate merges as a GitHub App, whose merges should start a workflow on master, unlike those made with the token of a workflow. Not tried yet; merging the first of the two pull requests shows it, and that `plan` says 0.1.0.
-- **The tags' protection.** That a deploy key can make a tag `v*`, tried as `vtest`, that the owner and a workflow's token can't.
-- **The GitHub release**, with a run that is interrupted and done again, in the repository `carby/gate-trial`.
-- **The name** `trlc-gui` still being free on PyPI, just before the merge that publishes.
+Still to be seen after the merge: the release on PyPI and GitHub, the install commands in README.md, and a merge that changes only documentation and releases nothing.
 
 Approving a merge that changes `src/` then also approves publishing it, and a version on PyPI can be withdrawn but not replaced. `docs/process/roadmap-item-workflow.md` has to say so.
 

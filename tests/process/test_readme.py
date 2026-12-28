@@ -3,13 +3,14 @@ checked without running its commands. The rest is reviewed and tried."""
 
 import re
 
-from conftest import (README_INSTALL, README_INSTALL_SECTION,
+from conftest import (PYPI_COMMANDS, README_INSTALL, README_INSTALL_SECTION,
                       README_INSTALL_SYSTEM, README_PREPARE,
                       README_PROBLEMS_SECTION, README_UNINSTALL,
                       README_UPGRADE, ROOT)
 
 # The parts that may name a distribution.
-MAY_NAME_DISTRIBUTIONS = {README_PROBLEMS_SECTION, "For developers"}
+DEVELOPERS_SECTION = "For developers"
+MAY_NAME_DISTRIBUTIONS = {README_PROBLEMS_SECTION, DEVELOPERS_SECTION}
 
 
 def sections():
@@ -57,7 +58,26 @@ def bash_lines(lines):
 
 def test_the_install_section_gives_the_commands():
     # lobster-trace: TRLC_GUI_Process.Getting_Started_Guide
+    # lobster-trace: TRLC_GUI_Process.Install_From_PyPI
     commands = bash_lines(sections()[README_INSTALL_SECTION])
+    # These and no others, so none that names a Python version.
+    assert sorted(commands) == sorted(
+        command for way in PYPI_COMMANDS.values() for command in way.values())
+
+
+def test_no_command_for_users_names_a_python_version():
+    # lobster-trace: TRLC_GUI_Process.Install_From_PyPI
+    # The known problems have commands too.
+    named = [command for heading, lines in sections().items()
+             if heading != DEVELOPERS_SECTION
+             for command in bash_lines(lines)
+             if re.search(r"\b3\.\d+", command)]
+    assert named == []
+
+
+def test_developers_get_the_commands_for_a_clone():
+    # lobster-trace: TRLC_GUI_Process.Getting_Started_Guide
+    commands = bash_lines(sections()[DEVELOPERS_SECTION])
     for command in (README_PREPARE, README_INSTALL, README_INSTALL_SYSTEM,
                     README_UPGRADE, README_UNINSTALL):
         assert command in commands

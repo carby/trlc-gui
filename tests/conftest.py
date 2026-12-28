@@ -48,8 +48,7 @@ README_INSTALL_SECTION = "Install, update and uninstall"
 README_PROBLEMS_SECTION = "Known problems"
 
 # The command lines of process activity diagram 7, as given there: for each
-# way of installing the latest release from PyPI. README.md is to give them
-# once there is a release.
+# way of installing the latest release from PyPI. README.md gives them too.
 PYPI_COMMANDS = {
     "pip": {
         "install": "pip install trlc-gui",

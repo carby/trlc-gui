@@ -21,63 +21,55 @@ changes on disk, it offers to reload.
 You need:
 
 - **Linux**, or WSL 2 on Windows, with a display.
-- **git**.
-- **uv 0.14.0 or newer**: check with `uv --version`. To install it, see
+- **Python 3.11 to 3.14 with Tkinter.** Any will do: the system's, or another
+  you have. Free-threaded versions, such as `3.14t`, are blocked by lack of
+  support in trlc. If the system has none that fits,
+  [uv](https://docs.astral.sh/uv/) can download one: name one of these versions
+  to `uv python install`.
+- **uv 0.14.0 or newer**, to install on the system's Python; in a virtual
+  environment, pip will do. See
   [uv's installation guide](https://docs.astral.sh/uv/getting-started/installation/).
-  Update an older one with `uv self update`, or the way you installed it.
-- **Network access**, to the Python package index (PyPI) and to uv's Python
-  downloads.
+- **Network access**, to the Python package index (PyPI).
 
-trlc-gui works with Python 3.11 to 3.14. Free-threaded versions, such as
-`3.14t`, are blocked by lack of support in trlc.
+To see whether a Python has Tkinter, run `python3 -m tkinter`: it opens a small
+window.
 
 ## Install, update and uninstall
 
-trlc-gui isn't on PyPI yet, so you install it from a clone of its
-repository:
+If you installed trlc-gui from a clone before, uninstall that first, with
+`uv tool uninstall trlc-gui`.
+
+**In a virtual environment** that is active, with pip:
 
 ```bash
-git clone https://github.com/carby/trlc-gui.git
-cd trlc-gui
+pip install trlc-gui
+pip install --upgrade trlc-gui
+pip uninstall trlc-gui
 ```
 
-**Install** the `trlc-gui` command:
+The first command installs it, the second updates it and the third uninstalls
+it. With uv, for an environment that has no pip:
 
 ```bash
-uv python upgrade 3.13
-uv tool install --managed-python --python 3.13 .
+uv pip install trlc-gui
+uv pip install --upgrade trlc-gui
+uv pip uninstall trlc-gui
 ```
 
-The first command is for smooth text: it downloads uv's Python 3.13, about
-30 MB, or replaces an older build of it that uv has. Without it, the text may
-be jagged.
-
-To install on **the system's Python** instead, run this in place of the two
-commands above:
+**On the system's Python**, with no virtual environment active:
 
 ```bash
-uv tool install --no-managed-python --python "$(command -v python3)" .
+uv tool install --no-managed-python --python "$(command -v python3)" trlc-gui
 ```
 
-It must be Python 3.11 to 3.14, not free-threaded, and have Tkinter.
+To install on any other Python, make a virtual environment on it, and install
+trlc-gui there as above.
 
-**Update** to newer code: pull it into the clone, then reinstall from it.
-uv rebuilds from the directory you installed from, so keep the clone
-there. In the clone:
-
-```bash
-git pull --ff-only
-uv tool upgrade --reinstall trlc-gui
-```
-
-Keep `--reinstall`: the version stays 0.1.0 until releases begin, so
-without it uv may keep the code it built before. uv may still say
-`Nothing to upgrade`, as the version hasn't changed; the new code is
-installed anyway.
-
-**Uninstall**:
+uv keeps trlc-gui apart from the system's own packages, and puts the `trlc-gui`
+command on your `PATH`. To update and to uninstall it:
 
 ```bash
+uv tool upgrade trlc-gui
 uv tool uninstall trlc-gui
 ```
 
@@ -99,21 +91,22 @@ found to standard error.
 
 ## Known problems
 
-Each entry gives what you see, and how to fix it. Run the `uv tool install`
-commands in the clone.
+Each entry gives what you see, and how to fix it.
 
 **The text is jagged**, with no message, **or `trlc-gui` stops at once with
-lines beginning `[xcb]`.** It runs on an older build of uv's Python. Most
-only draw jagged text; 3.13.5 stops on some machines. With uv 0.14.0 or
-newer, replace the build; you don't need to install trlc-gui again:
+lines beginning `[xcb]`.** It runs on an older build of one of uv's own
+Pythons. Most only draw jagged text; 3.13.5 stops on some machines. With uv
+0.14.0 or newer, replace the builds; you rarely need to install trlc-gui again:
 
 ```bash
-uv python upgrade 3.13
+uv python upgrade
 ```
 
-If that doesn't help, trlc-gui is installed on another Python: install it
-again with the two commands under
-[Install](#install-update-and-uninstall).
+A virtual environment made on an exact version, such as 3.13.5, stays on it:
+make it again, and install trlc-gui in it.
+
+If that doesn't help, the Python that trlc-gui is installed on has a Tkinter
+without smooth text: install trlc-gui on another Python.
 
 **`trlc-gui` stops with `trlc-gui: cannot load Tkinter:`** and the reason.
 The Python it is installed on has no working Tkinter. If that is Debian's
@@ -123,12 +116,7 @@ own `/usr/bin/python3`, install the package, then start trlc-gui again:
 sudo apt install python3-tk
 ```
 
-For any other Python, install trlc-gui again, on uv's:
-
-```bash
-uv python upgrade 3.13
-uv tool install --managed-python --python 3.13 .
-```
+Otherwise install trlc-gui on a Python that has Tkinter, such as one of uv's.
 
 **`trlc-gui` stops with `trlc-gui: cannot open a window: no font was
 found`.** The machine has no fonts, as can happen without a desktop.
@@ -138,16 +126,15 @@ Install the package that brings one, then start trlc-gui again:
 sudo apt install fontconfig
 ```
 
-**The install fails with `No solution found when resolving
-dependencies`**, saying that `cvc5==1.3.4 has no wheels with a
-free-threading compatible ABI tag`. uv picked a free-threaded Python, which
-trlc doesn't support yet: cvc5 is one of its dependencies. Install on uv's
-Python 3.13:
+**The install fails with `error: externally-managed-environment`.** The
+distribution doesn't let pip install on the system's Python. Use a virtual
+environment, or install with `uv tool install`, as given under
+[Install](#install-update-and-uninstall).
 
-```bash
-uv python upgrade 3.13
-uv tool install --managed-python --python 3.13 .
-```
+**The install fails, and the error names `trlc` or `cvc5`**, such as
+`cvc5==1.3.4 has no wheels with a free-threading compatible ABI tag`. The
+Python isn't 3.11 to 3.14, or is a free-threaded one, which trlc doesn't
+support yet: cvc5 is one of its dependencies. Install on another Python.
 
 **After a system upgrade, `trlc-gui` stops with
 `ModuleNotFoundError: No module named 'trlc_gui'`.** You installed it on
@@ -157,10 +144,14 @@ the system's Python, and the upgrade replaced that. Rebuild it:
 uv tool upgrade --reinstall trlc-gui
 ```
 
+In a virtual environment, make the environment again and install trlc-gui in
+it.
+
 **`trlc-gui: command not found`**, or your shell's equivalent, after a
-successful install. The directory uv puts commands in, usually
-`~/.local/bin`, isn't on your `PATH`; uv warned about it during the
-install. Add it, then open a new terminal:
+successful install. In a virtual environment, activate it. After
+`uv tool install`, the directory uv puts commands in, usually `~/.local/bin`,
+isn't on your `PATH`; uv warned about it during the install. Add it, then
+open a new terminal:
 
 ```bash
 uv tool update-shell
@@ -254,7 +245,35 @@ To work on trlc-gui, in a fresh clone:
    scripts/check --python /usr/bin/python3
    ```
 
-3. **Propose a change.** Work on a branch from the newest master. When it is
+3. **Install your clone's code** as the `trlc-gui` command, to try a change
+   before it is released. In the clone:
+
+   ```bash
+   uv python upgrade 3.13
+   uv tool install --managed-python --python 3.13 .
+   ```
+
+   The first command is for smooth text: it downloads uv's Python 3.13, about
+   30 MB, or replaces an older build of it. To install on the system's Python
+   instead:
+
+   ```bash
+   uv tool install --no-managed-python --python "$(command -v python3)" .
+   ```
+
+   Update it to the clone's current code, and uninstall it, with:
+
+   ```bash
+   uv tool upgrade --reinstall trlc-gui
+   uv tool uninstall trlc-gui
+   ```
+
+   Keep `--reinstall`: the version in a clone is always 0.0.0, a placeholder,
+   so without it uv may keep the code it built before. uv may still say
+   `Nothing to upgrade`; the new code is installed anyway. `uv build` builds
+   the wheel and the source distribution.
+
+4. **Propose a change.** Work on a branch from the newest master. When it is
    done, rebase it onto master if that has moved, squash it into one commit in
    a throwaway branch, with a message that says all that the change does, run
    every check on that commit, and push it:
@@ -282,7 +301,7 @@ To work on trlc-gui, in a fresh clone:
    After a review, or when master has moved, change that one commit, rebase
    it onto master, and push again with `git push --force-with-lease`.
 
-4. **Merge a pull request**, as the owner. This needs `python3` 3.11 or newer,
+5. **Merge a pull request**, as the owner. This needs `python3` 3.11 or newer,
    and [GitHub's CLI](https://cli.github.com/), `gh`, logged in as the owner
    (`gh auth login`). See that the pull request is one commit, and for someone
    else's, approve that commit on GitHub. Then:
@@ -293,13 +312,15 @@ To work on trlc-gui, in a fresh clone:
 
    It starts the merge gate for the newest commit, waits, and says how it
    went. The gate runs every check again, and makes the pull request one
-   commit on master. It takes one pull request at a time and refuses one that
+   commit on master. **If the change is one that users get, merging it also
+   publishes a new version on PyPI**, which can't be replaced afterwards. The
+   gate takes one pull request at a time and refuses one that
    is behind master or has several commits: then make it one commit on top of
    master, force-push and start again.
    [The merge gate](https://github.com/carby/trlc-gui/blob/master/docs/process/merge-gate.md)
    describes all of it.
 
-5. **Update master** with `git pull --ff-only`. In a clone of a fork, make
+6. **Update master** with `git pull --ff-only`. In a clone of a fork, make
    master follow carby/trlc-gui first:
 
    ```bash
@@ -320,7 +341,7 @@ To work on trlc-gui, in a fresh clone:
    Otherwise the update is refused, with advice to merge and push that no
    longer holds: don't follow it.
 
-6. **Set up the GitHub repository**, as the owner, with the tools of step 4
+7. **Set up the GitHub repository**, as the owner, with the tools of step 5
    and from an up-to-date master, since the settings are those in the
    script:
 
@@ -346,13 +367,14 @@ To work on trlc-gui, in a fresh clone:
    gh secret set GATE_APP_KEY --repo carby/trlc-gui --env gate < key.pem
    ```
 
+   The release pipeline needs a deploy key, as the secret `RELEASE_KEY` in the
+   environment `pypi`. If it is missing, the script gives the commands that make
+   it.
+
    To repair master, or a gate too broken to merge its own repair, turn the
    ruleset `master` off on GitHub, under *Rulesets* in the repository's
    settings, push the repair, and turn it on again with
    `scripts/setup-github`.
-
-To build the wheel and the source distribution into `dist/`, run
-`uv build`. Installing doesn't need it.
 
 Where things are:
 

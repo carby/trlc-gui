@@ -321,7 +321,7 @@ again.
    refused as second, as behind master and for a failing test.
 
 **Before a clone pulls the first squashed commit, its hooks have to be
-turned off**, with the commands in step 5 of "For developers" in
+turned off**, with the commands in step 6 of "For developers" in
 [`README.md`](../../README.md#for-developers). They refuse that commit and
 advise a merge and a push, which is wrong now. If they are still on once the
 commit is in, they refuse every new commit and branch.
