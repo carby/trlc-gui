@@ -183,7 +183,7 @@ trlc-gui/
 ├── roadmap/                 one Markdown file per roadmap item
 ├── lobster/                 LOBSTER configuration for the traceability report
 ├── scripts/                 check (the CI run), merge, hosted-gate, setup-github, github_api.py, traceability.py
-├── .github/                 the check pipeline and the merge gate, as workflows
+├── .github/                 the check pipeline, the merge gate and the delivery, as workflows
 ├── src/
 │   └── trlc_gui/
 │       ├── __init__.py      __version__ from importlib.metadata

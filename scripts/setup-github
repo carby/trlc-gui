@@ -31,10 +31,11 @@ REPOSITORY = "repos/carby/trlc-gui"
 RULESET_NAME = "master"
 MERGE_METHODS = ("allow_merge_commit", "allow_squash_merge",
                  "allow_rebase_merge")
-ENVIRONMENT = "gate"
-ENVIRONMENT_PATH = f"{REPOSITORY}/environments/{ENVIRONMENT}"
-POLICIES_PATH = f"{ENVIRONMENT_PATH}/deployment-branch-policies"
-# The environment lists what may use it, instead of GitHub's protected
+# The merge gate's environment, which holds the App's key, and the two that the
+# delivery pipeline publishes from.
+GATE = "gate"
+ENVIRONMENTS = (GATE, "testpypi", "pypi")
+# An environment lists what may use it, instead of GitHub's protected
 # branches or every branch.
 LISTED_POLICIES = {"protected_branches": False, "custom_branch_policies": True}
 SECRET = "GATE_APP_KEY"
@@ -204,12 +205,20 @@ def lists_policies(environment):
     return rules.get("custom_branch_policies", False)
 
 
-def read_environment():
-    environment = api("GET", ENVIRONMENT_PATH, may_be_absent=True)
+def environment_path(name):
+    return f"{REPOSITORY}/environments/{name}"
+
+
+def policies_path(name):
+    return f"{environment_path(name)}/deployment-branch-policies"
+
+
+def read_environment(name):
+    environment = api("GET", environment_path(name), may_be_absent=True)
     if environment is None:
         return None
     # GitHub has no list to give unless the environment keeps one.
-    policies = (pages(POLICIES_PATH, "branch_policies")
+    policies = (pages(policies_path(name), "branch_policies")
                 if lists_policies(environment) else [])
     return {"environment": environment, "policies": policies}
 
@@ -225,27 +234,29 @@ def may_use(read):
                   for policy in read["policies"])
 
 
-def write_environment(read, differing):
+def write_environment(name, read):
     if read is None or not lists_policies(read["environment"]):
-        api("PUT", ENVIRONMENT_PATH,
+        api("PUT", environment_path(name),
             {"deployment_branch_policy": LISTED_POLICIES})
     present = False
-    for policy in pages(POLICIES_PATH, "branch_policies"):
+    for policy in pages(policies_path(name), "branch_policies"):
         if not present and (policy.get("type"), policy["name"]) == (
                 "branch", "master"):
             present = True
         else:
-            api("DELETE", f"{POLICIES_PATH}/{policy['id']}")
+            api("DELETE", f"{policies_path(name)}/{policy['id']}")
     if not present:
-        api("POST", POLICIES_PATH, {"name": "master", "type": "branch"})
+        api("POST", policies_path(name),
+            {"name": "master", "type": "branch"})
 
 
-def environment_group():
-    what = f"environment {ENVIRONMENT}"
+def environment_group(name):
+    what = f"environment {name}"
     return Group(
         what, (Setting(f"{what}, what may use it", may_use,
                        ["branch master"]),),
-        read_environment, write_environment)
+        lambda: read_environment(name),
+        lambda read, differing: write_environment(name, read))
 
 
 def secret_group():
@@ -253,13 +264,13 @@ def secret_group():
     seen, and only the one who has the key can put it there."""
     repository = REPOSITORY.removeprefix("repos/")
     return Group(
-        f"secret {SECRET} in environment {ENVIRONMENT}", (),
-        lambda: api("GET", f"{ENVIRONMENT_PATH}/secrets/{SECRET}",
+        f"secret {SECRET} in environment {GATE}", (),
+        lambda: api("GET", f"{environment_path(GATE)}/secrets/{SECRET}",
                     may_be_absent=True),
         write=None,
         by_hand="The script can't set it. With the App's private key in "
         f"key.pem, run: gh secret set {SECRET} --repo {repository} "
-        f"--env {ENVIRONMENT} < key.pem")
+        f"--env {GATE} < key.pem")
 
 
 def exposed_secret_group():
@@ -279,8 +290,8 @@ def exposed_secret_group():
 # In the order they are changed. The repository's merge methods come before
 # the ruleset, since GitHub's documentation wants squash or rebase merging
 # allowed before linear history is required. Dependabot's alerts come before
-# its pull requests, which need them, and the environment before the secret in
-# it.
+# its pull requests, which need them, and the gate's environment before the
+# secret in it.
 GROUPS = (
     repository_group(),
     ruleset_group(),
@@ -307,7 +318,7 @@ GROUPS = (
         (field("approval of workflows from forks", "approval_policy",
                "all_external_contributors"),),
         lambda read: {"approval_policy": "all_external_contributors"}),
-    environment_group(),
+    *(environment_group(name) for name in ENVIRONMENTS),
     secret_group(),
     exposed_secret_group(),
 )

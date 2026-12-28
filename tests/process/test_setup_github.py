@@ -121,8 +121,9 @@ def answer(state, method, path, body):
         name = what.removeprefix("actions/secrets/")
         done(200 if name in state["repository_secrets"] else 404,
              {"name": name})
-    if what.startswith("environments/gate"):
-        answer_environment(state, method, what, body)
+    if what.startswith("environments/"):
+        name, _, rest = what.removeprefix("environments/").partition("/")
+        answer_environment(state, method, name, rest, body)
 
     key, required = {
         "actions/permissions/workflow": ("workflow", ()),
@@ -137,33 +138,36 @@ def answer(state, method, path, body):
     done(200, state[key])
 
 
-def answer_environment(state, method, what, body):
-    """The environment gate, its policies and its secrets."""
-    environment = state["environment"]
-    what = what.removeprefix("environments/gate").lstrip("/")
+def answer_environment(state, method, name, what, body):
+    """An environment, its policies and the gate's secrets."""
+    kept = state["environments"].get(name)
+    environment = kept and kept["environment"]
     if what == "" and method == "PUT":
         rules = body["deployment_branch_policy"]
         require(rules["protected_branches"] !=
                 rules["custom_branch_policies"])
-        state["environment"] = {**(environment or {"name": "gate"}), **body}
+        kept = state["environments"].setdefault(
+            name, {"environment": {"name": name}, "policies": []})
+        kept["environment"].update(body)
         if not rules["custom_branch_policies"]:
-            state["policies"] = []
-        raise response(200, state["environment"])
+            kept["policies"] = []
+        raise response(200, kept["environment"])
     if environment is None:
         raise response(404)
     if what == "":
         raise response(200, environment)
     if what.startswith("secrets/"):
-        name = what.removeprefix("secrets/")
-        if name not in state["secrets"]:
+        assert name == "gate", f"{name} has no secret to look for"
+        secret = what.removeprefix("secrets/")
+        if secret not in state["secrets"]:
             raise response(404)
-        raise response(200, {"name": name})
+        raise response(200, {"name": secret})
 
     rules = environment["deployment_branch_policy"]
     if not (rules and rules["custom_branch_policies"]):
         raise response(404)
     what, _, query = what.partition("?")
-    policies = state["policies"]
+    policies = kept["policies"]
     if method == "DELETE":
         number = int(what.split("/")[1])
         policy, = [p for p in policies if p["id"] == number]
@@ -179,7 +183,7 @@ def answer_environment(state, method, what, body):
     page = int(parse_qs(query).get("page", ["1"])[0])
     link = ""
     if page < len(policies):
-        link = (f"Link: <https://api.github.com/{REPO}/environments/gate/"
+        link = (f"Link: <https://api.github.com/{REPO}/environments/{name}/"
                 f"{what}?per_page=100&page={page + 1}>; rel=\"next\"\r\n")
     raise response(200, {"total_count": len(policies),
                          "branch_policies": policies[page - 1:page]}, link)
@@ -212,8 +216,16 @@ EARLIER_RULESET = {
 }
 MASTER_ONLY = {"protected_branches": False, "custom_branch_policies": True}
 MASTER_POLICY = {"id": 11, "name": "master", "type": "branch"}
+ENVIRONMENTS = ("gate", "testpypi", "pypi")
 ENABLED = {"status": "enabled"}
 DISABLED = {"status": "disabled"}
+
+
+def environment(name, rules, *policies):
+    """An environment as the stand-in keeps it."""
+    return {"environment": {"name": name, "deployment_branch_policy": rules},
+            "policies": list(policies)}
+
 
 # A repository with every setting as wanted.
 WANTED = {
@@ -248,8 +260,8 @@ WANTED = {
     "actions": {"enabled": True, "allowed_actions": "all",
                 "sha_pinning_required": True},
     "forks": {"approval_policy": "all_external_contributors"},
-    "environment": {"name": "gate", "deployment_branch_policy": MASTER_ONLY},
-    "policies": [MASTER_POLICY],
+    "environments": {name: environment(name, MASTER_ONLY, MASTER_POLICY)
+                     for name in ENVIRONMENTS},
     "secrets": ["GATE_APP_KEY"],
     "repository_secrets": [],
 }
@@ -266,7 +278,7 @@ def github_defaults():
     state.update(rulesets=[], alerts=False, fixes=False, private=False)
     state["actions"]["sha_pinning_required"] = False
     state["forks"]["approval_policy"] = "first_time_contributors"
-    state.update(environment=None, policies=[], secrets=[])
+    state.update(environments={}, secrets=[])
     return state
 
 
@@ -393,11 +405,19 @@ def delete(number):
              f"deployment-branch-policies/{number}", None)]
 
 
+def put_environment(name):
+    return put(f"environments/{name}",
+               {"deployment_branch_policy": MASTER_ONLY})
+
+
+def add_master(name):
+    return post(f"environments/{name}/deployment-branch-policies",
+                {"name": "master", "type": "branch"})
+
+
 PUT_RULESET = put("rulesets/7", RULESET)
-PUT_ENVIRONMENT = put("environments/gate",
-                      {"deployment_branch_policy": MASTER_ONLY})
-ADD_MASTER = post("environments/gate/deployment-branch-policies",
-                  {"name": "master", "type": "branch"})
+PUT_ENVIRONMENT = put_environment("gate")
+ADD_MASTER = add_master("gate")
 MAY_USE = "environment gate, what may use it"
 
 
@@ -427,10 +447,13 @@ def without_rule(kind):
                              if rule["type"] != kind])
 
 
-def may_use(rules, *policies):
-    return lambda state: state.update(
-        environment={"name": "gate", "deployment_branch_policy": rules},
-        policies=list(policies))
+def may_use(rules, *policies, name="gate"):
+    return lambda state: state["environments"].update(
+        {name: environment(name, rules, *policies)})
+
+
+def without_environment(name):
+    return lambda state: state["environments"].pop(name)
 
 
 def policy(number, name, kind="branch"):
@@ -505,6 +528,14 @@ CASES = {
         may_use(MASTER_ONLY, MASTER_POLICY, policy(12, "v*", "tag"),
                 policy(13, "master", "tag")),
         MAY_USE, delete(12) + delete(13)),
+    **{f"no environment {name}": (
+        without_environment(name), f"environment {name}",
+        put_environment(name) + add_master(name))
+       for name in ("testpypi", "pypi")},
+    **{f"every branch may use {name}": (
+        may_use(None, name=name), f"environment {name}, what may use it",
+        put_environment(name) + add_master(name))
+       for name in ("testpypi", "pypi")},
     "default branch": (
         in_repository(default_branch="main"), "default_branch",
         patch(default_branch="master")),
@@ -630,9 +661,14 @@ def test_a_new_repository_is_set_up_with_the_merge_methods_first(github):
         ("PUT", "/actions/permissions/fork-pr-contributor-approval"),
         ("PUT", "/environments/gate"),
         ("POST", "/environments/gate/deployment-branch-policies"),
+        ("PUT", "/environments/testpypi"),
+        ("POST", "/environments/testpypi/deployment-branch-policies"),
+        ("PUT", "/environments/pypi"),
+        ("POST", "/environments/pypi/deployment-branch-policies"),
     ]
     assert done.writes[1][2] == RULESET
     assert github.state["repository"] == WANTED["repository"]
+    assert sorted(github.state["environments"]) == sorted(ENVIRONMENTS)
 
     github.save({**github.state, "secrets": ["GATE_APP_KEY"]})
     assert github.run("--check").returncode == 0
@@ -645,7 +681,8 @@ def test_the_earlier_settings_are_changed_for_the_hosted_gate(github):
     state["repository"].update(allow_merge_commit=True,
                                allow_squash_merge=False)
     state["rulesets"][0].update(EARLIER_RULESET)
-    state.update(environment=None, policies=[], secrets=[])
+    del state["environments"]["gate"]
+    state.update(secrets=[])
     github.save(state)
 
     checked = github.run("--check")
