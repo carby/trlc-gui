@@ -17,7 +17,7 @@ Have a pipeline on GitHub, `delivery.yml`, bring external services up to date af
 Agreed with the user on 2026-12-28, in three pull requests:
 1. **Trial**: `delivery.yml`, started by hand, builds the package with a trial version, such as 0.1.0.dev1, and uploads it to TestPyPI. That shows the login and the project's page to work. Done on 2026-12-28: 0.1.0.dev1 was uploaded by the first run, the user found the page right, and it was seen to install from TestPyPI on Debian's Python and to open a project.
 2. **Versions**: the gate works out which part of the version a change raises, shows it and records it in the commit on master, with the override. The number itself is worked out by the release, in step 3. Done on 2026-12-28.
-3. **Going live**: each merge that changes the package makes a release, and README.md switches to the commands of `Install_From_PyPI`. Merging the last of it publishes 0.1.0. In two pull requests: first the version tags' protection and `scripts/release`, which decides whether there is a release and which version. After each merge `delivery.yml` then runs `plan` and `build`, and publishes nothing. Then the jobs that publish, the placeholder version and README.md.
+3. **Going live**: each merge that changes the package makes a release, and README.md switches to the commands of `Install_From_PyPI`. Merging the last of it publishes 0.1.0. In two pull requests: first the version tags' protection and `scripts/release`, which decides whether there is a release and which version. After each merge `delivery.yml` then runs `plan` and `build`, and publishes nothing. Then the jobs that publish, the placeholder version and README.md. Done on 2026-12-28.
 
 - Implement and verify `TRLC_GUI_Process.Delivery_Pipeline`
 - Implement and verify `TRLC_GUI_Process.Release_On_Package_Change`
@@ -32,9 +32,13 @@ The design is in `docs/process/delivery.md`. Seen on GitHub on 2026-12-28, befor
 - **The key can't bring in new workflow files**, since `gh` registered it with a login that may not. The pipeline only tags commits that are on master, which works.
 - **The GitHub release**, in `carby/gate-trial`: made with both files and locked, also with a draft of the same tag left behind.
 
-Still to be seen after the merge: the release on PyPI and GitHub, the install commands in README.md, and a merge that changes only documentation and releases nothing.
+Seen after the merge of the last one, pull request 16, on 2026-12-28:
+- **The release**: the pipeline tagged v0.1.0, uploaded to PyPI and made the GitHub release, on its first attempt. PyPI and GitHub have the same two files.
+- **The install commands in README.md**: pip, `uv pip` and `uv tool install` each installed 0.1.0 from PyPI on Debian's Python and uninstalled it, and it opened a window. The update commands ran, with nothing newer to update to.
 
-Approving a merge that changes `src/` then also approves publishing it, and a version on PyPI can be withdrawn but not replaced. `docs/process/roadmap-item-workflow.md` has to say so.
+Still to be seen, before this can close:
+- **A merge that changes only documentation** releases nothing. The merge of this very note is one.
+- **A merge that changes `src/`** gives a version that raises the part the gate showed, 0.1.1 or 0.2.0, and the update commands then install it. 0.1.0 was the first, with nothing to raise.
 
 Published documentation and reports are an example of what the pipeline can deliver later, not part of this.
 
