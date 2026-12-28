@@ -25,6 +25,7 @@ flowchart LR
     subgraph pipeline [Check pipeline]
         direction TB
         local([Run checks locally])
+        propose([Squash, check and push a branch])
         push([Have a pushed commit checked])
         gate([Pass the merge gate])
         suite([Run the check suite])
@@ -37,10 +38,12 @@ flowchart LR
     end
 
     dev --- local
+    dev --- propose
     dev --- push
     owner --- gate
 
     local -. "«include»" .-> suite
+    propose -. "«include»" .-> suite
     push -. "«include»" .-> suite
     gate -. "«include»" .-> suite
     suite -. "«include»" .-> reqs
@@ -51,9 +54,13 @@ flowchart LR
     suite -. "«include»" .-> trace
 ```
 
-- **Run the check suite** is the one command. All three ways to run it
+- **Run the check suite** is the one command. All four ways to run it
   include it, which is what keeps them from drifting apart
   (`Run_CI_Locally`).
+- **Squash, check and push a branch** is `scripts/squash-and-push`
+  ([diagram](merge-gate.md#7-squash-check-and-push-a-branch)). It makes one commit on the
+  newest master, runs the suite on that commit, and pushes it only if
+  everything passes (`Squash_Before_Push`).
 - **Have a pushed commit checked** happens on each push to a branch, for its
   newest commit (`Check_Pipeline`). A branch is squashed into one commit
   before it is pushed, so that is the only one.
@@ -207,6 +214,7 @@ flowchart LR
 | Use case | Requirements |
 |---|---|
 | Run checks locally | `Run_CI_Locally` |
+| Squash, check and push a branch | `Squash_Before_Push` |
 | Have a pushed commit checked | `Check_Pipeline` |
 | Pass the merge gate | `Hosted_Merge_Gate`, `One_Merge_At_A_Time`, `Up_To_Date_Branch`, `Single_Commit_Branch`, `Linear_Master`, `Gate_Isolation` |
 | Run the check suite | `Continuous_Integration`, `Run_CI_Locally` |

@@ -1,11 +1,12 @@
 +++
 id = "squash-before-push"
 title = "Squash a branch before it is pushed, and have the gate hold it to that"
-bucket = "now"
-rank = 5
 filed = 2026-12-27
 gate = "the command is seen to push one checked commit and leave the working branch alone, and to push nothing when a check fails or master conflicts; and the merge gate is seen to refuse a pull request of two commits"
 depends_on = ["hosted-merge-gate"]
+closed = 2026-12-28
+outcome = "shipped"
+shipped_as = "pull request 7 and scripts/squash-and-push"
 
 [refs]
 files = ["scripts/hosted-gate", "docs/process/merge-gate.md", "docs/process/roadmap-item-workflow.md", "README.md"]
@@ -23,8 +24,14 @@ Decided by the user on 2026-12-27, both parts:
 
 Rejected: a git hook that refuses the push, since every clone would have to turn it on; and leaving the squash to the gate alone, which checks no commit but the newest before it.
 
-Both need a requirement in `requirements/process.trlc`, with a row in the test plan, to be agreed with the user first. The gate's part changes `docs/process/merge-gate.md`.
+- Implement and verify `TRLC_GUI_Process.Squash_Before_Push`
 
-The gate's part is done (`Single_Commit_Branch`). Left: a pull request of two commits is seen to be refused in carby/gate-trial, and the command.
+Decided by the user on 2026-12-28: the name is `scripts/squash-and-push`, not `scripts/propose`, which doesn't say that it squashes; the message is given with `-F`, a file or the command's input, or else is the one from the last time; and `--no-push` checks now, so that the commit can be approved before it is pushed. The design is in `docs/process/merge-gate.md`, section 7.
+
+The gate's part is done (`Single_Commit_Branch`), and a pull request of two commits was seen to be refused in carby/gate-trial on 2026-12-27. Left: the command.
 
 Done when the gate is met.
+
+**2026-12-28: shipped in pull request 7 and scripts/squash-and-push.** The gate refuses a pull request of several commits since pull request 7. The command is `scripts/squash-and-push`, designed in `docs/process/merge-gate.md`, section 7. It checks in a temporary clone rather than in a throwaway branch and folder of the repository, which would stay behind if it were killed.
+
+That it pushes nothing when a check fails or master conflicts, and leaves the working branch alone, is seen in `tests/process/test_squash_and_push.py`, on real git repositories. The pull request that adds the command is pushed with it, which is where it is seen on GitHub.

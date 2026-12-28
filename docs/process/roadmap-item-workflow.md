@@ -23,7 +23,7 @@ flowchart TD
     impl --> diffrev("5. another agent<br/>reviews the diff")
     diffrev --> ok3{"user approves<br/>the diff?"}
     ok3 -->|"[no]"| impl
-    ok3 -->|"[yes]"| gate("6. squash, push, open the pull request;<br/>a cheaper agent runs scripts/merge")
+    ok3 -->|"[yes]"| gate("6. push the approved commit, open the pull request;<br/>a cheaper agent runs scripts/merge")
     gate --> passed{"gate passed?"}
     passed -->|"[no]"| impl
     passed -->|"[yes]"| done(((" "))):::final
@@ -94,7 +94,7 @@ own git worktree, and bring their work together on the item's branch.
   reports it. The lead takes a changed design back to step 2, and a changed
   plan back to step 3.
 - The commits made on the way stay local, and needn't pass every check: they
-  are squashed before the first push.
+  are squashed before the first push, by `scripts/squash-and-push`.
 - The lead closes the roadmap item on the same branch, and runs
   `scripts/check` before the review.
 
@@ -102,15 +102,17 @@ own git worktree, and bring their work together on the item's branch.
 
 1. An agent **that didn't write the code** reviews the whole branch against
    the requirement, the architecture and the plan. Choose it as in step 3.
-2. The **user** approves it.
+2. The lead runs `scripts/squash-and-push --no-push -F <message>`
+   ([diagram](merge-gate.md#7-squash-check-and-push-a-branch)). It makes the
+   branch **one commit on top of the newest master** and runs `scripts/check` on
+   it. The message lists all that the change does.
+3. The **user** approves that commit, its message included.
 
 ## 6. Merge
 
-1. The lead squashes the branch into **one commit on top of the newest
-   master**, with a message that lists all that the change does, in a
-   throwaway branch. It runs `scripts/check` on that commit, pushes it if it
-   passes, and opens a pull request with `gh pr create --fill`. The gate makes the
-   title and the description the message on master.
+1. The lead runs `scripts/squash-and-push`, which pushes the approved commit, and
+   opens a pull request with the message as its title and description. The gate
+   makes those the message on master.
 2. The check pipeline passes on GitHub.
 3. An agent on a cheaper model runs `scripts/merge <number>` and reports the
    result. It doesn't fix failures or work around the gate.
@@ -131,8 +133,8 @@ build system in `pyproject.toml`. A version on PyPI can be withdrawn but not
 replaced. The lead says so when asking, and names the version to expect.
 
 - **Busy**: the agent waits until the other merge is done and tries again.
-- **Behind master**, or **several commits**: the lead makes the branch one
-  commit on top of master, pushes with `--force-with-lease` and starts again.
+- **Behind master**, or **several commits**: the lead runs
+  `scripts/squash-and-push` again, and starts again.
   If that gives no conflicts, it needs no new approval.
 - **Failed checks**, or a conflict: back to the lead. If fixing it changes the
   diff, the new diff goes through step 5 again.

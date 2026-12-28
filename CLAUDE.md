@@ -15,6 +15,8 @@ xvfb-run -a uv run --locked pytest tests/ui/test_app.py -k <name>   # UI tests: 
 uv run --locked trlc requirements                    # validate the requirements
 uv run --locked python scripts/traceability.py       # requirement-to-test report, in build/lobster/
 roadmap check                                        # validate the roadmap
+scripts/squash-and-push --no-push -F -               # squash the branch, check that commit, push nothing; the message on stdin
+scripts/squash-and-push                              # push that commit; only with the user's OK
 scripts/merge <number>                               # have the merge gate merge a pull request; only with the user's OK
 scripts/setup-github --check                         # compare the GitHub repository's settings with the script's; needs gh, logged in as the owner
 ```
@@ -28,8 +30,8 @@ scripts/setup-github --check                         # compare the GitHub reposi
 The main branch is `master` on GitHub, `carby/trlc-gui`. It is linear, and changes only through the merge gate there (`docs/process/merge-gate.md`):
 
 - Never commit on master or push to it. Work on a branch from the newest master.
-- **Squash the branch into one commit on top of the newest master, run `scripts/check` on that commit, and only then push it.** Do it in a throwaway branch; the commits made while working stay local. After a review or a rebase, amend that commit and `git push --force-with-lease` the branch.
-- Its message says all that the change does, and is the title and description of the pull request too (`gh pr create --fill`): the gate makes those the commit on master, and refuses an empty description. Change both if one changes.
+- **Push only with `scripts/squash-and-push`**, on the working branch. It makes one commit of the branch on top of the newest master, runs `scripts/check` on that commit, and pushes it only if everything passes; the working branch and its commits stay local, as they are. Run it with `--no-push` first, show the user that commit, and push it with the plain command after their OK. After a review, or when master has moved, commit on the same branch and run it again.
+- Its message says all that the change does, and is the title and description of the pull request too (`gh pr create --title ... --body-file ...`; not `--fill`, which reads the working branch's own commits): the gate makes those the commit on master, and refuses an empty description. Change both if one changes.
 - The gate works out which part of the version a change raises: minor if it implements a product requirement, major if it removes one (minor before 1.0.0), else patch. A line `Release: major`, `Release: minor` or `Release: patch` in both the commit message and the description replaces that; major only by the owner. See `docs/process/merge-gate.md`, section 3.
 - **A merge that changes `src/`, `LICENSE` or the project's metadata or build system in `pyproject.toml` publishes a new version on PyPI by itself**, which can't be replaced (`docs/process/delivery.md`). Say so when asking for the OK to merge. The version in `pyproject.toml` is a placeholder, `0.0.0`: never change it.
 - Each push has its newest commit checked on GitHub, with `scripts/check`.
@@ -46,7 +48,7 @@ Follow `docs/process/roadmap-item-workflow.md`; read it before starting an item.
 3. Plan the implementation and the verification, following `docs/test-plan.md`. Agents that suit the change (architect, DevOps, front-end, UX...) review the plan, then the user approves it.
 4. Agents on a cheaper model implement it, in parallel where tasks don't share files.
 5. Another agent reviews the finished diff, then the user approves it.
-6. The branch is squashed, pushed and opened as a pull request. After the user's OK, an agent on a cheaper model runs `scripts/merge <number>`.
+6. `scripts/squash-and-push` pushes the approved commit, and the lead opens the pull request. After the user's OK, an agent on a cheaper model runs `scripts/merge <number>`.
 
 This workflow is a standing request to use subagents for those steps. Never pass a user approval without the user's explicit OK.
 

@@ -1,0 +1,513 @@
+#!/usr/bin/env python3
+"""Squash the branch that is checked out into one commit on the newest
+master, check that very commit and push it as the branch
+(Squash_Before_Push). The design is in docs/process/merge-gate.md, section 7.
+
+    scripts/squash-and-push [-F <file>|-F -] [--no-push]
+
+-F gives the commit's message, from a file or from the input. --no-push makes
+and checks the commit but keeps it here, to be shown; the command without it
+then pushes it.
+
+The working branch is only read. The squash is made without a checkout, and
+checked in a temporary clone, so that nothing that isn't committed gets in.
+
+Exit 0: done. Exit 1: stopped. Exit 2: wrong use, or this machine lacks what
+the checks need.
+"""
+
+import argparse
+import contextlib
+import hashlib
+import os
+import re
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+# The gate's own rules are beside this script; leave nothing there.
+sys.dont_write_bytecode = True
+
+from version_rules import WrongLine, asked_for, skips_workflows  # noqa: E402
+
+# git merge-tree --write-tree came with it.
+GIT_NEEDED = (2, 38)
+# Seconds that the checks get to end before they are killed.
+GRACE = 5
+# A line such as Co-Authored-By or Release, which describes no change.
+TRAILER = re.compile(r"(?:[A-Za-z0-9]+(?:-[A-Za-z0-9]+)+|Release):")
+
+
+class Stop(Exception):
+    """Why the command goes no further, and what to do."""
+
+    def __init__(self, reason, status=1):
+        super().__init__(reason)
+        self.status = status
+
+
+class Interrupted(Exception):
+    """A signal to stop."""
+
+
+class Signals:
+    """Turns a signal into an exception, which can be held back so that
+    cleaning up isn't cut short."""
+
+    def __init__(self):
+        self.held = 0
+        self.got = False
+
+    def catch(self):
+        for number in (signal.SIGINT, signal.SIGQUIT, signal.SIGTERM,
+                       signal.SIGHUP):
+            # nohup has SIGHUP ignored, and means it.
+            if (number != signal.SIGHUP
+                    or signal.getsignal(number) != signal.SIG_IGN):
+                signal.signal(number, self.handle)
+
+    def handle(self, number, frame):
+        self.got = True
+        if not self.held:
+            raise Interrupted
+
+    @contextlib.contextmanager
+    def hold(self):
+        self.held += 1
+        try:
+            yield
+        finally:
+            self.held -= 1
+            if self.got and not self.held:
+                raise Interrupted
+
+
+SIGNALS = Signals()
+
+
+def redacted(text):
+    """Without the password or token that an address may have."""
+    text = re.sub(r"(\w[\w+.-]*://)[^/\s'\"]*@", r"\1", text)
+    return re.sub(r"(://[^\s'\"?]*)\?[^\s'\"]*", r"\1", text)
+
+
+def run_git(*arguments, may_exit=(), text=None):
+    """A finished git command. Any exit status but 0, and those that
+    may_exit names, stops."""
+    # A replaced object would be checked here as something else than GitHub
+    # gets. Decided on exit statuses only, as git may speak another language.
+    try:
+        done = subprocess.run(
+            ["git", "--no-replace-objects", *arguments], capture_output=True,
+            encoding="utf-8", errors="surrogateescape", input=text,
+            stdin=subprocess.DEVNULL if text is None else None)
+    except FileNotFoundError:
+        raise Stop("git isn't installed.", 2) from None
+    if done.returncode not in (0, *may_exit):
+        command = " ".join(["git", *arguments])
+        raise Stop(f"`{redacted(command)}` failed:\n"
+                   f"{redacted(done.stderr.strip())}\n"
+                   "Put right what it says, and run this again.")
+    return done
+
+
+def git(*arguments, **options):
+    return run_git(*arguments, **options).stdout.strip()
+
+
+def say(text):
+    # Flushed, so that it stays in order with what the checks and git print.
+    print(text, flush=True)
+
+
+def require_git():
+    found = re.search(r"(\d+)\.(\d+)", git("--version"))
+    if not found or (int(found[1]), int(found[2])) < GIT_NEEDED:
+        needed = ".".join(map(str, GIT_NEEDED))
+        raise Stop(f"git {needed} or newer is needed. Update git.", 2)
+
+
+def setting(key, local=False):
+    """A value from git's settings, as it is, or None."""
+    where = ["--local"] if local else []
+    done = run_git("config", *where, "--null", "--get", key, may_exit=(1,))
+    return done.stdout[:-1] if done.returncode == 0 else None
+
+
+class Notes:
+    """What is remembered of a branch, in git's settings for it, so that it
+    follows a rename and goes when the branch is deleted."""
+
+    def __init__(self, branch):
+        self.prefix = f"branch.{branch}.squash"
+
+    def get(self, name):
+        return setting(self.prefix + name, local=True)
+
+    # A git that is killed while it writes would leave its settings locked.
+    def set(self, name, value):
+        with SIGNALS.hold():
+            git("config", "--local", "--replace-all", "--",
+                self.prefix + name, value)
+
+    def remove(self, name):
+        with SIGNALS.hold():
+            # 5: there was none.
+            git("config", "--local", "--unset-all", self.prefix + name,
+                may_exit=(5,))
+
+
+def address_of(remote, *options):
+    done = run_git("remote", "get-url", *options, "--all", remote,
+                   may_exit=(2, 128))
+    if done.returncode != 0:
+        raise Stop(f"`{redacted(remote)}` isn't a remote of this repository. "
+                   "Add it with `git remote add`, or correct git's settings.")
+    return done.stdout.splitlines()
+
+
+def remotes(branch):
+    """The remote of master and its address, and the remote that the branch
+    goes to and the address to push to."""
+    upstream = setting("branch.master.remote")
+    if upstream in (None, "."):
+        raise Stop("git doesn't know which remote master is from. Set it: "
+                   "`git config branch.master.remote <remote>`.")
+    # Not branch.<name>.remote, which is where the branch is pulled from.
+    target = (setting(f"branch.{branch}.pushRemote")
+              or setting("remote.pushDefault") or upstream)
+    source = address_of(upstream)[0]
+    addresses = address_of(target, "--push")
+    if len(addresses) != 1:
+        raise Stop(f"`{target}` has several addresses to push to, and only "
+                   "one branch can be looked at. Leave one, with `git remote "
+                   "set-url --delete --push`.")
+    return (upstream, source), (target, addresses[0])
+
+
+def tip(address, ref):
+    """The commit that the ref is at there, or None."""
+    for line in git("ls-remote", address, ref).splitlines():
+        found, _, name = line.partition("\t")
+        # ls-remote also gives refs that only end the same way.
+        if name == ref:
+            return found
+    return None
+
+
+def exists(commit):
+    return run_git("cat-file", "-e", f"{commit}^{{commit}}",
+                   may_exit=(1, 128)).returncode == 0
+
+
+def in_branch(commit, head):
+    return exists(commit) and run_git(
+        "merge-base", "--is-ancestor", commit, head,
+        may_exit=(1,)).returncode == 0
+
+
+def only_message(master, head):
+    """The message of the branch's only commit on top of master."""
+    commits = git("rev-list", f"{master}..{head}").split()
+    if len(commits) != 1:
+        return None
+    return git("log", "-1", "--no-show-signature", "--encoding=UTF-8",
+               "--format=%B", commits[0])
+
+
+def tidy(message):
+    return message.replace("\r\n", "\n").replace("\r", "\n").rstrip()
+
+
+def check_message(message):
+    """Refuses now what the gate would refuse after the push."""
+    again = "Give another with -F <file> or -F -."
+    try:
+        message.encode()
+    except UnicodeError:
+        raise Stop(f"The message isn't UTF-8. {again}") from None
+    if "\0" in message:
+        raise Stop(f"The message has a NUL character. {again}")
+    title, _, rest = message.partition("\n")
+    between, _, description = rest.partition("\n")
+    if not title.strip() or between.strip() or not any(
+            line.strip() and not TRAILER.match(line)
+            for line in description.split("\n")):
+        raise Stop("The message needs a title of one line, an empty line, "
+                   "and a description, which becomes the pull request's. "
+                   f"{again}")
+    reason = skips_workflows(title, description)
+    if reason is None:
+        try:
+            asked_for(message)
+        except WrongLine as wrong:
+            reason = str(wrong)
+    if reason is not None:
+        raise Stop(f"{reason}\n{again}")
+
+
+def squash(master, head):
+    """The content of the branch merged with master, worked out without a
+    checkout."""
+    done = run_git("merge-tree", "--write-tree", "--name-only", master, head,
+                   may_exit=(1,))
+    lines = done.stdout.splitlines()
+    if done.returncode == 1:
+        # The files come first, then an empty line and what git says.
+        files = lines[1:lines.index("")] if "" in lines else lines[1:]
+        raise Stop("The branch conflicts with master in:\n"
+                   + "".join(f"  {name}\n" for name in files)
+                   + "Merge or rebase onto master on this branch, solve it, "
+                   "and run this again.")
+    if lines[0] == git("rev-parse", f"{master}^{{tree}}"):
+        raise Stop("The branch changes nothing on top of master, so there is "
+                   "nothing to push.")
+    return lines[0]
+
+
+def is_commit_of(commit, tree, parent, message):
+    """Whether the commit is here, with this content, parent and message."""
+    if not exists(commit):
+        return False
+    raw = run_git("cat-file", "commit", commit).stdout
+    header, _, text = raw.partition("\n\n")
+    found = [line for line in header.split("\n")
+             if line.startswith(("tree ", "parent "))]
+    return (found == [f"tree {tree}", f"parent {parent}"]
+            and text == f"{message}\n")
+
+
+def show(commit, master, message, source, target):
+    indented = "".join(f"    {line}\n" for line in message.split("\n"))
+    say(f"The commit to check, {commit}, on top of master:\n\n{indented}")
+    changes = run_git("diff", "--stat", "--no-color", master, commit)
+    say(changes.stdout.rstrip())
+    say(f"\nmaster is from {source[0]}: {redacted(source[1])}\n"
+        f"The branch goes to {target[0]}: {redacted(target[1])}\n")
+
+
+def end(process):
+    """Ends the whole process group of the checks, whatever they started."""
+    for number in signal.SIGTERM, signal.SIGKILL:
+        try:
+            os.killpg(process.pid, number)
+            until = time.monotonic() + GRACE
+            while time.monotonic() < until:
+                # Reaps the leader, which would else keep the group there.
+                process.poll()
+                os.killpg(process.pid, 0)
+                time.sleep(0.02)
+        except ProcessLookupError:
+            return
+
+
+def check(commit):
+    """Runs the commit's own scripts/check on it, in a clone that shares the
+    objects. The repository doesn't know of the clone, so none is left
+    registered, and no git hooks run in it."""
+    repository = git("rev-parse", "--path-format=absolute",
+                     "--git-common-dir")
+    no_hooks = ("-c", "core.hooksPath=/dev/null")
+    folder = process = None
+    try:
+        with SIGNALS.hold():
+            folder = tempfile.TemporaryDirectory(prefix="squash-and-push-")
+        clone = os.path.join(folder.name, "clone")
+        # With the line ends that the commit has, whatever the user has set.
+        git(*no_hooks, "clone", "--quiet", "--shared", "--no-checkout",
+            "--template=", "--config", "core.autocrlf=false", repository,
+            clone)
+        git("-C", clone, *no_hooks, "checkout", "--quiet", "--detach", commit)
+        with SIGNALS.hold():
+            try:
+                # A group of its own, so that it can be ended as a whole.
+                process = subprocess.Popen(
+                    [os.path.join(clone, "scripts", "check")], cwd=clone,
+                    stdin=subprocess.DEVNULL, process_group=0)
+            except OSError as error:
+                raise Stop("The commit's scripts/check can't be run: "
+                           f"{error.strerror}.") from None
+        status = process.wait()
+    finally:
+        with SIGNALS.hold():
+            if process is not None:
+                end(process)
+            if folder is not None:
+                folder.cleanup()
+    if status == 2:
+        raise Stop("This machine lacks what the checks need, so nothing was "
+                   "checked or pushed. Put right what they say above, and run "
+                   "this again.", 2)
+    if status != 0:
+        raise Stop("The checks didn't pass, so nothing was pushed. Fix what "
+                   "they show above, commit it, and run this again.")
+
+
+def push(commit, address, ref, seen):
+    """Replaces the branch only if it is still as it was seen. git's and the
+    user's hook's output goes straight through."""
+    sys.stdout.flush()
+    done = subprocess.run(
+        ["git", "push", "--no-follow-tags",
+         f"--force-with-lease={ref}:{seen or ''}", address, f"{commit}:{ref}"],
+        stdin=subprocess.DEVNULL)
+    if done.returncode != 0:
+        raise Stop("The push failed, so nothing was pushed. See what git says "
+                   "above. If the branch on GitHub changed during the checks, "
+                   "run this again.")
+
+
+def squash_and_push(given, no_push):
+    top = git("rev-parse", "--show-toplevel")
+    os.chdir(top)
+    found = run_git("symbolic-ref", "--quiet", "HEAD", may_exit=(1,))
+    ref = found.stdout.strip()
+    branch = ref.removeprefix("refs/heads/")
+    if found.returncode != 0 or branch == "master":
+        where = "master" if branch == "master" else "a detached HEAD"
+        raise Stop(f"This is {where}. Switch to the branch to push.")
+    notes = Notes(branch)
+    if no_push and notes.get("Shown") is None:
+        # If this run fails, the command without --no-push has to stop.
+        notes.set("Shown", "nothing yet")
+    if git("rev-parse", "--is-shallow-repository") == "true":
+        raise Stop("This clone doesn't have all of the history. Get it with "
+                   "`git fetch --unshallow`, and run this again.")
+    # Whatever git is set to show: it would be missing from the commit.
+    if git("status", "--porcelain", "--untracked-files=normal"):
+        raise Stop("There are uncommitted changes or untracked files, which "
+                   "wouldn't be in the commit. Commit them, or put them away "
+                   "with `git stash --include-untracked`.")
+    head = git("rev-parse", "--verify", "HEAD")
+
+    source, target = remotes(branch)
+    master = tip(source[0], "refs/heads/master")
+    if master is None:
+        raise Stop(f"`{source[0]}` has no master. Correct "
+                   "`branch.master.remote`.")
+    theirs = tip(target[1], ref)
+    git("fetch", "--quiet", "--no-tags", "--no-write-fetch-head",
+        "--no-recurse-submodules", source[0], "refs/heads/master")
+    if not exists(master):
+        raise Stop("master moved while it was fetched. Run this again.")
+
+    passed, pushed = notes.get("Passed"), notes.get("Pushed")
+    if theirs is not None and theirs == passed:
+        # Also if the command was killed right after the push. Noted before
+        # another commit can take its place as the one that passed.
+        notes.set("Pushed", theirs)
+    elif (theirs is not None and theirs != pushed
+            and not in_branch(theirs, head)):
+        raise Stop(f"`{branch}` on {target[0]} is at {theirs}, which is "
+                   "neither in this branch nor made by this command, and "
+                   "would be lost. Merge it in, with `git fetch "
+                   f"{target[0]} {branch}` and `git merge {theirs}`, and run "
+                   "this again.")
+
+    message = given
+    if message is None:
+        message = notes.get("Message")
+    if message is None:
+        message = only_message(master, head)
+    if message is None:
+        raise Stop("There is no message for the commit. Give one with "
+                   "-F <file> or -F -.")
+    message = tidy(message)
+    check_message(message)
+    # What --no-push showed: the branch's commit, and the message.
+    mark = f"{head} {hashlib.sha256(message.encode()).hexdigest()}"
+    if not no_push and notes.get("Shown") not in (None, mark):
+        raise Stop("--no-push hasn't shown this state of the branch and the "
+                   "message, so nobody has seen what would be pushed. Run "
+                   "this with --no-push first.")
+    notes.set("Message", message)
+
+    tree = squash(master, head)
+    if passed is not None and is_commit_of(passed, tree, master, message):
+        commit = passed
+        say(f"{commit} passed the checks before, so they aren't run again.")
+    else:
+        commit = git("-c", "i18n.commitEncoding=utf-8", "commit-tree", tree,
+                     "-p", master, "-F", "-", text=f"{message}\n")
+        show(commit, master, message, source, target)
+        check(commit)
+        notes.set("Passed", commit)
+
+    if no_push:
+        notes.set("Shown", mark)
+        say(f"\n{commit} passed, and isn't pushed. See it with "
+            f"`git show {commit}`.\nThe same command without --no-push "
+            "pushes this commit.")
+        return
+    if tip(source[0], "refs/heads/master") != master:
+        raise Stop("master has moved, so nothing was pushed. Run this again: "
+                   "it makes a commit on the new master, and checks it.")
+    if theirs == commit:
+        say(f"\n`{branch}` on {target[0]} is {commit} already.")
+    else:
+        push(commit, target[1], ref, theirs)
+        say(f"\nPushed {commit} as `{branch}` to {target[0]}.")
+    notes.set("Pushed", commit)
+    notes.remove("Shown")
+    say(f"Next: open a pull request from `{branch}`, with the commit's "
+        f"message (`git log -1 {commit}`) as title and description; `gh pr "
+        "create --fill` can't, since this branch has other commits. If there "
+        "is one already, change its title and description if the message "
+        "changed.")
+
+
+def read_message(parser, name):
+    try:
+        if name == "-":
+            data = sys.stdin.buffer.read()
+        else:
+            with open(name, "rb") as file:
+                data = file.read()
+    except OSError as error:
+        parser.error(f"can't read {name}: {error.strerror}")
+    # What isn't UTF-8 is kept, for check_message() to refuse.
+    return data.decode("utf-8", "surrogateescape")
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        prog="scripts/squash-and-push", allow_abbrev=False,
+        description="Squash, check and push the branch that is checked out.")
+    parser.add_argument("-F", dest="file",
+                        help="the commit's message, from a file or - for "
+                        "the input")
+    parser.add_argument("--no-push", action="store_true",
+                        help="make and check the commit, and keep it here")
+    args = parser.parse_args()
+    SIGNALS.catch()
+    # A file's name can have what the terminal's encoding hasn't.
+    sys.stdout.reconfigure(errors="backslashreplace")
+    try:
+        require_git()
+        # An alias or a hook points git at its repository with these.
+        for name in git("rev-parse", "--local-env-vars").split():
+            os.environ.pop(name, None)
+        # Before the current folder changes, and before anything else could
+        # read the input.
+        given = None
+        if args.file is not None:
+            given = read_message(parser, args.file)
+        squash_and_push(given, args.no_push)
+    except Stop as stop:
+        print(f"squash-and-push: {stop}", file=sys.stderr)
+        return stop.status
+    except Interrupted:
+        print("squash-and-push: interrupted. Run it again to go on.",
+              file=sys.stderr)
+        return 1
+    except OSError as error:
+        print(f"squash-and-push: {error}. Put that right, and run this again.",
+              file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

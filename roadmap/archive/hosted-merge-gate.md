@@ -1,10 +1,11 @@
 +++
 id = "hosted-merge-gate"
 title = "Run the merge gate on GitHub"
-bucket = "now"
-rank = 4
 filed = 2026-12-26
 gate = "the requirements named below are verified as the test plan says, on carby/trlc-gui where it needs GitHub; the requirements they replace are removed with their code; and `scripts/setup-github --check` finds no difference with master changed only by the gate"
+closed = 2026-12-28
+outcome = "shipped"
+shipped_as = "pull requests 1 and 3 to 7"
 
 [refs]
 files = ["requirements/process.trlc", "docs/process/activity-diagrams.md", "docs/process/use-cases.md", "docs/process/merge-gate.md", "docs/test-plan.md", "scripts/check", "scripts/setup-github", "README.md"]
@@ -60,3 +61,10 @@ Left before this item closes, once the owner is no exception any more and `scrip
 Not part of it: the other Python versions (`test-every-python-version`, which builds on this) and publishing to PyPI (`delivery-pipeline`).
 
 Done when the gate is met and the diagrams in `docs/process/`, the test plan and `README.md` describe the hosted gate.
+
+**2026-12-28: shipped in pull requests 1 and 3 to 7.** What was left was seen in carby/trlc-gui on 2026-12-27, once the owner was no exception any more. GitHub's own record of the ruleset has all of these refusals:
+- **Refused for the owner**: a push to master, a force push, and GitHub's own merge of pull request 7, which was asked for through the API rather than with the button on the page.
+- **The ruleset turned off and on again**: turned off through the API, turned on by `scripts/setup-github`, after which `--check` found no difference and a push was refused again.
+- **Several commits**: in `carby/gate-trial`, a pull request of two commits was refused before any check ran (`Single_Commit_Branch`).
+
+On 2026-12-28 `scripts/setup-github --check` finds no difference, and pull requests 8 to 17 have been merged by the gate. Still not seen, since it needs a second account: an approval of someone else's pull request, and a start by someone else. Unit tests cover both.

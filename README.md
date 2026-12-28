@@ -273,18 +273,29 @@ To work on trlc-gui, in a fresh clone:
    `Nothing to upgrade`; the new code is installed anyway. `uv build` builds
    the wheel and the source distribution.
 
-4. **Propose a change.** Work on a branch from the newest master. When it is
-   done, rebase it onto master if that has moved, squash it into one commit in
-   a throwaway branch, with a message that says all that the change does, run
-   every check on that commit, and push it:
+4. **In a clone of a fork**, make master follow carby/trlc-gui, and have git
+   push to your fork:
 
    ```bash
-   git switch -c <branch>-squashed <branch>
-   git reset --soft master
-   git commit
-   scripts/check
-   git push origin <branch>-squashed:<branch>
+   git remote add github https://github.com/carby/trlc-gui.git
+   git fetch github
+   git branch -u github/master master
+   git config remote.pushDefault origin
    ```
+
+5. **Propose a change.** Work on a branch from the newest master, with as many
+   commits as you like. When it is done, write a message that says all that the
+   change does: a title, an empty line and a description. Then, on that branch:
+
+   ```bash
+   scripts/squash-and-push -F <file with the message>
+   ```
+
+   It makes one commit of the branch on top of the newest master, runs every
+   check on that commit, and pushes it only if all pass. Your branch stays as
+   it is. It needs git 2.38 and `python3` 3.11, or newer. With `--no-push` it stops before the push,
+   so that you can look at the commit first; the command without it then pushes
+   that commit.
 
    Then open a pull request against master of carby/trlc-gui. Its title and
    description become the message of the commit on master, so a pull request
@@ -298,10 +309,11 @@ To work on trlc-gui, in a fresh clone:
    put a line such as `Release: minor` in the commit message and the
    description. Only the owner may ask for `major`.
 
-   After a review, or when master has moved, change that one commit, rebase
-   it onto master, and push again with `git push --force-with-lease`.
+   After a review, commit on the same branch and run `scripts/squash-and-push`
+   again, also when master has moved. Without `-F` it uses the last message. If
+   the message changes, change the title and the description too.
 
-5. **Merge a pull request**, as the owner. This needs `python3` 3.11 or newer,
+6. **Merge a pull request**, as the owner. This needs `python3` 3.11 or newer,
    and [GitHub's CLI](https://cli.github.com/), `gh`, logged in as the owner
    (`gh auth login`). See that the pull request is one commit, and for someone
    else's, approve that commit on GitHub. Then:
@@ -315,19 +327,12 @@ To work on trlc-gui, in a fresh clone:
    commit on master. **If the change is one that users get, merging it also
    publishes a new version on PyPI**, which can't be replaced afterwards. The
    gate takes one pull request at a time and refuses one that
-   is behind master or has several commits: then make it one commit on top of
-   master, force-push and start again.
+   is behind master or has several commits: then run
+   `scripts/squash-and-push` again, and start the gate again.
    [The merge gate](https://github.com/carby/trlc-gui/blob/master/docs/process/merge-gate.md)
    describes all of it.
 
-6. **Update master** with `git pull --ff-only`. In a clone of a fork, make
-   master follow carby/trlc-gui first:
-
-   ```bash
-   git remote add github https://github.com/carby/trlc-gui.git
-   git fetch github
-   git branch -u github/master master
-   ```
+7. **Update master** with `git pull --ff-only`.
 
    **In a clone from before 2026-12-28 that ran `scripts/setup-hooks`**, turn
    its git hooks off before the first update:
@@ -341,7 +346,7 @@ To work on trlc-gui, in a fresh clone:
    Otherwise the update is refused, with advice to merge and push that no
    longer holds: don't follow it.
 
-7. **Set up the GitHub repository**, as the owner, with the tools of step 5
+8. **Set up the GitHub repository**, as the owner, with the tools of step 6
    and from an up-to-date master, since the settings are those in the
    script:
 
