@@ -2,7 +2,7 @@
 id = "hosted-merge-gate"
 title = "Run the merge gate on GitHub"
 bucket = "now"
-rank = 3
+rank = 4
 filed = 2026-12-26
 gate = "the requirements named below are verified as the test plan says, on carby/trlc-gui where it needs GitHub; the requirements they replace are removed with their code; and `scripts/setup-github --check` finds no difference with master changed only by the gate"
 
@@ -57,6 +57,6 @@ The design is in `docs/process/merge-gate.md`, with the order of the changeover.
 
 Left before this item closes, once the owner is no exception any more and `scripts/setup-github --check` finds no difference in carby/trlc-gui: a push, a force push and GitHub's merge button are seen to be refused for the owner, and turning the ruleset off and on again as `README.md` says is seen to work.
 
-Not part of it: the other Python versions (`test-every-python-version`, which builds on this) and publishing to PyPI (`packaging-requirements`).
+Not part of it: the other Python versions (`test-every-python-version`, which builds on this) and publishing to PyPI (`delivery-pipeline`).
 
 Done when the gate is met and the diagrams in `docs/process/`, the test plan and `README.md` describe the hosted gate.

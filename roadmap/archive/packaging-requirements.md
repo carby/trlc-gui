@@ -1,10 +1,13 @@
 +++
 id = "packaging-requirements"
 title = "Write requirements for packaging, installation, CI deployment and getting started"
-bucket = "now"
-rank = 1
 filed = 2026-12-15
 updated = 2026-12-27
+closed = 2026-12-28
+outcome = "shipped"
+shipped_as = "branch packaging-requirements"
+reason = "changed"
+continued_in = "pypi-package"
 
 [refs]
 files = ["requirements/gui.trlc", "requirements/process.trlc", "docs/gui/package-diagrams.md", "docs/process/use-cases.md", "docs/process/activity-diagrams.md"]
@@ -38,3 +41,5 @@ Done when those requirements are filed in `requirements/`, the test plan says ho
 When the repository is public: replace the README's `git clone <repository> trlc-gui` placeholder with its URL, and switch its install commands to PyPI. Point the messages of `Missing_Tkinter_Hint` and `Missing_Fonts_Hint` to the public instructions too.
 
 **2026-12-27: the publishing itself, with the version policy, is now `delivery-pipeline`** (`Delivery_Pipeline`, `Release_On_Source_Change`, `Semantic_Version`, `Version_Request_Check`), which depends on this item. So nothing blocks this one any more. The package metadata has to be in place before the first release, since a file on PyPI can't be changed. The README's switch to PyPI belongs in the pull request that turns the pipeline on: before it, the commands would fail, and after it, the page on PyPI would show the old ones until the next release.
+
+**2026-12-28: shipped in branch packaging-requirements, changed from the plan; the rest continues in `pypi-package`.** The requirements are Package_Contents, Install_From_PyPI and those of the Delivery section. The user dropped the one on installing in CI, a misunderstanding, and had the normal install move from uv's Python to the user's own (decisions.md, 2026-12-28).

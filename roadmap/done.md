@@ -14,8 +14,9 @@ append-only. See [`README.md`](README.md).
 
 - **Minimal release: every Must requirement implemented and tested** — 2026-12-16: 26 shipped, 1 declined
 
-### 2026-12 (65)
+### 2026-12 (66)
 
+- **shipped** [Write requirements for packaging, installation, CI deployment and getting started](archive/packaging-requirements.md) — closed 2026-12-28 as `branch packaging-requirements` — changed from the plan — the rest in [Make the package ready for PyPI, and test its installs](items/pypi-package.md)
 - **shipped** [Set up and protect the GitHub repository](archive/github-repo-setup.md) — closed 2026-12-26 as `branch github-repo-setup`
 - **shipped** [Skip the process tests and the application's tests separately in the merge gate](archive/separate-process-tests.md) — closed 2026-12-25 as `branch separate-process-tests` — changed from the plan
 - **shipped** [A check that is killed is recorded as a failure of the commit](archive/ci-gate-killed-check.md) — closed 2026-12-24 as `branch skip-unaffected-tests`

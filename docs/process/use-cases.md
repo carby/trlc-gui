@@ -73,7 +73,7 @@ everything a user can do, a developer can do too.
 trlc-gui will be published on PyPI (`roadmap/decisions.md`, 2026-12-18),
 once a workflow publishes it. Until then a clone is the only way
 to get it, so installing means building and installing from a clone. A
-use case for installing from PyPI comes with the `packaging-requirements`
+use case for installing from PyPI comes with the `delivery-pipeline`
 roadmap item. Starting trlc-gui on a directory, once it is installed, is
 the application's *Open project directory* in `../gui/use-cases.md`.
 
