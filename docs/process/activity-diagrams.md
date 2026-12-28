@@ -339,7 +339,7 @@ Covers `Only_Gate_Changes_Master` and `Repository_Settings`: the use cases *Appl
 *Check the settings for differences*.
 The owner runs `scripts/setup-github` by hand, once, and again when the
 settings in it change, or to turn the ruleset on again after a repair
-([`merge-gate.md`](merge-gate.md#4-settings)).
+([`merge-gate.md`](merge-gate.md#5-settings)).
 
 ```mermaid
 flowchart TD
@@ -406,7 +406,7 @@ The settings, which the script holds as data:
   added exception is a difference. The parameters of a rule aren't compared,
   and changing the ruleset sends the rules without any.
 - **The owner can still suspend the ruleset**, to repair master or the gate
-  ([`merge-gate.md`](merge-gate.md#4-settings)). It stops mistakes, not an
+  ([`merge-gate.md`](merge-gate.md#5-settings)). It stops mistakes, not an
   owner who means to pass the gate by.
 - **The repository's settings are changed before the ruleset**, since
   GitHub's documentation wants squash or rebase merging allowed before

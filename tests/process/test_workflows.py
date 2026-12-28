@@ -571,6 +571,7 @@ ENVIRONMENT = {
         "SHA": "inputs.sha",
         "TITLE": "needs.admit.outputs.title",
         "MESSAGE": "needs.admit.outputs.message",
+        "RELEASE": "needs.admit.outputs.release",
     },
     "report": {
         "GH_TOKEN": "github.token",
@@ -586,7 +587,7 @@ ENVIRONMENT = {
     },
 }
 OUTPUTS = {
-    "admit": ("admitted", "title", "message", "reason"),
+    "admit": ("admitted", "title", "message", "release", "reason"),
     "merge": ("merged", "reason"),
     "report": (),
 }

@@ -1,9 +1,10 @@
 # The merge gate on GitHub
 
 How a change gets from a branch to master: the two pipelines on GitHub, the
-gate's decisions, who may do what, and how the gate in each clone was
-retired. It covers the section "Hosted merge gate" of
-[`requirements/process.trlc`](../../requirements/process.trlc). The notation
+gate's decisions, which part of the version a change raises, who may do what,
+and how the gate in each clone was retired. It covers the section "Hosted merge
+gate" of [`requirements/process.trlc`](../../requirements/process.trlc), and
+`Semantic_Version` and `Version_Override` as far as the gate goes. The notation
 is that of [`activity-diagrams.md`](activity-diagrams.md).
 
 ## 1. From a branch to master
@@ -67,7 +68,7 @@ script, `scripts/hosted-gate`, so that tests can cover them without GitHub.
 
 | Job | Runs | Does |
 |---|---|---|
-| `admit` | always first | decides whether to go on, and remembers the title and description |
+| `admit` | always first | decides whether to go on, works out the part of the version, and remembers it with the title and description |
 | `check` | if admitted | the checks, by `check-commit.yml` |
 | `merge` | only if `check` passed and the run wasn't stopped | decides again, and merges |
 | `report` | whatever happened | says how it went on the pull request |
@@ -80,13 +81,15 @@ flowchart TD
     busy -->|"[yes]"| refuse
     busy -->|"[no]"| admit{"may this commit be merged?<br/>[table below]"}
     admit -->|"[no]"| refuse
-    admit -->|"[yes]"| note("remember the title<br/>and the description")
+    admit -->|"[yes]"| part{"which part of the version<br/>does it raise? [section 3]"}
+    part -->|"[a wrong Release line,<br/>or it can't be calculated]"| refuse
+    part -->|"[major, minor or patch]"| note("remember the title, the description and the part,<br/>and say the part on the pull request")
     note --> check("run the checks on the commit,<br/>with master's scripts/check")
     check --> passed{"passed?"}
     passed -->|"[no, stopped or timed out]"| report
     passed -->|"[yes]"| again{"still the owner's first attempt,<br/>and may the commit still be merged?"}
     again -->|"[no]"| report
-    again -->|"[yes]"| merge("have GitHub squash and merge that commit,<br/>with the title and description remembered")
+    again -->|"[yes]"| merge("have GitHub squash and merge that commit,<br/>with the title, description and part remembered")
     merge --> report("report: say on the pull request how it went,<br/>why, and what to do, with a link to the run")
     refuse --> report
     report --> e1(((" "))):::final
@@ -148,14 +151,82 @@ checked at the start, and again just before the merge:
   the pull request was merged before it calls that a failure.
 - **GitHub makes the commit**: its author is who opened the pull request, and
   its message the title and the description, without the carriage returns
-  that GitHub's web page puts in it, and a last line `Pull-request: #<number>`,
-  beside any `Co-Authored-By`. The number leads to the pull request, and a
+  that GitHub's web page puts in it, and last lines `Release: <part>` (section 3)
+  and `Pull-request: #<number>`, beside any `Co-Authored-By`. The number leads to the pull request, and a
   comment there, made before the checks start, to the run.
 - **A refusal isn't a failed run.** GitHub shows a gate run on master's
   commit, not the pull request's, so a refusal would mark a good commit as
   failed. Failed checks still do.
 
-## 3. Who can do what
+## 3. Which part of the version a change raises
+
+`admit` works it out once the commit may be merged, and says it on the pull
+request before the checks start, so the owner can still stop the run
+(`Semantic_Version`, `Version_Override`).
+
+```mermaid
+flowchart TD
+    start((" ")):::initial --> line{"Release lines in the title<br/>and the description?"}
+    line -->|"[one not valid,<br/>or two that differ]"| no("refuse: say which lines are valid")
+    line -->|"[major]"| own{"did the owner open the pull request and push the commit,<br/>and does the commit's own message ask for it too?"}
+    own -->|"[no]"| no2("refuse: only the owner<br/>may ask for a major version")
+    own -->|"[yes]"| asked("the part asked for")
+    line -->|"[minor or patch]"| asked
+    line -->|"[none]"| unsure{"is a product requirement gone<br/>that an open item names?"}
+    unsure -->|"[yes]"| no3("refuse: ask for<br/>a Release line")
+    unsure -->|"[no]"| gone{"is an implemented product requirement<br/>gone after the change?"}
+    gone -->|"[yes]"| one{"is there a release<br/>1.0.0 or later?"}
+    one -->|"[yes]"| major("major")
+    one -->|"[no]"| minor("minor")
+    gone -->|"[no]"| new{"does the change<br/>implement one?"}
+    new -->|"[yes]"| minor
+    new -->|"[no]"| patch("patch")
+
+    classDef initial fill:#000,stroke:#000
+```
+
+- **A `Release` line** is a whole line, `Release: major`, `Release: minor` or
+  `Release: patch`, in the title or the description. A line that starts with
+  `Release:`, indented or in other letter case too, and isn't exactly one of these
+  is refused, and quoted in the answer: a mistyped one would otherwise be passed
+  over in silence. One function finds the lines, for the gate and later for the
+  release, so the two can't disagree on what a line is.
+- **A major version has to be asked for in the pushed commit too.** Anyone with
+  write access can edit the description of the owner's pull request, but not what
+  the owner pushed.
+- **Implemented** means that the requirement is in `requirements/gui.trlc` and
+  that no open roadmap item says to implement and verify it, the phrase that
+  `scripts/traceability.py` looks for. "Before" is master's tip, "after" the pull
+  request's commit.
+- **Gone** means no longer in the file at all. An implemented requirement that an
+  open item names again, as when it is to be reworked, isn't gone. It counts as
+  implemented anew when that item closes. A renamed one is gone, and only the
+  author can say that nothing was removed.
+- **A requirement that is gone while an open item named it** may never have been
+  implemented, or have been one to rework. The gate can't tell, so it asks the
+  author for a `Release` line.
+- **Nothing of the pull request is checked out.** The gate reads the
+  requirements and the items of both commits as text, in one request to GitHub
+  (`Gate_Isolation`). If GitHub doesn't give them whole, the gate fails. If the
+  commit has no `requirements/gui.trlc`, it refuses and asks for a `Release`
+  line, with which such a change can still be merged.
+- **Whether 1.0.0 is out** is seen from the tags, `v1.0.0` and so on. There are
+  none before the first release. Right after the merge that asks for 1.0.0 its
+  tag isn't there yet, so a removal merged in those minutes would count as a
+  minor. That can happen once, and the gate says "before 1.0.0", so the owner can
+  see it.
+- **What the owner is told** is the part, whether it was asked for or
+  calculated, and the requirements that decided it. If it was asked for, the
+  calculated part is told too, so that a `Release: patch` can't hide a removal.
+  It is about the next release: a change that users don't install makes none by
+  itself (`Release_On_Package_Change`).
+- **The commit on master records the part.** If the message has no `Release`
+  line, the gate adds the calculated one. So each commit has one, and the
+  delivery pipeline only has to take the highest since the latest release: it
+  raises what the owner was shown, even if the rules have changed since. A commit
+  without one, as after a repair by hand, counts as a patch.
+
+## 4. Who can do what
 
 ```mermaid
 flowchart LR
@@ -216,7 +287,7 @@ flowchart LR
   the gate reading it; and someone, or an agent, with the owner's login
   (`separate-agent-login` in the roadmap).
 
-## 4. Settings
+## 5. Settings
 
 `scripts/setup-github` changes these from diagram 6 in
 [`activity-diagrams.md`](activity-diagrams.md#6-apply-the-github-settings):
@@ -237,7 +308,7 @@ says if it is missing.
 web page, repairs, and runs `scripts/setup-github`, which turns it on
 again.
 
-## 5. The changeover
+## 6. The changeover
 
 1. **The hosted gate was added** on 2026-12-27, through the gate in each
    clone, as the last merge commit.
@@ -260,8 +331,9 @@ commit is in, they refuse every new commit and branch.
 |---|---|
 | 1. From a branch to master | `Check_Pipeline`, `Up_To_Date_Branch`, `Single_Commit_Branch`, `One_Merge_At_A_Time` |
 | 2. The gate | `Hosted_Merge_Gate`, `One_Merge_At_A_Time`, `Up_To_Date_Branch`, `Single_Commit_Branch`, `Linear_Master`, `Owner_Starts_Gate` |
-| 3. Who can do what | `Gate_Isolation`, `Only_Gate_Changes_Master` |
-| 4. Settings | `Only_Gate_Changes_Master`, `Repository_Settings` |
+| 3. Which part of the version a change raises | `Semantic_Version`, `Version_Override`, `Gate_Isolation` |
+| 4. Who can do what | `Gate_Isolation`, `Only_Gate_Changes_Master` |
+| 5. Settings | `Only_Gate_Changes_Master`, `Repository_Settings` |
 
 ## Decisions made while drawing
 
@@ -273,6 +345,7 @@ commit is in, they refuse every new commit and branch.
 | Squash a branch of several commits, or refuse it? | Refuse it. Then the one commit that was checked and reviewed is the one that is merged, and squashing before the push stays a habit. |
 | Skip tests that passed before? | No. The gate checks one commit for each pull request, not every commit of a branch, and on GitHub's machines. |
 | Start the gate with a command, a label or a comment? | A command. A label or a comment starts a workflow with text from others in it, and names no commit. |
+| Record the calculated part, or calculate it again for the release? | Record it, as the line that an author can write too. Calculating again could give something else than the owner was shown. |
 | Keep the name `scripts/merge`? | Yes. It is still how a change is merged, and agents and people know it. |
 
 ## What was tried

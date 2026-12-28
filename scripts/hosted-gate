@@ -2,8 +2,10 @@
 """The merge gate's decisions, for .github/workflows/gate.yml
 (Hosted_Merge_Gate). The design is in docs/process/merge-gate.md.
 
-    scripts/hosted-gate admit    may the checks start? Remembers the title
-                                 and the description
+    scripts/hosted-gate admit    may the checks start? Works out which part
+                                 of the version the change raises, and
+                                 remembers it with the title and the
+                                 description
     scripts/hosted-gate merge    after the checks: decide again, then squash
                                  and merge
     scripts/hosted-gate report   say on the pull request how it went
@@ -28,6 +30,8 @@ import time
 from urllib.parse import quote
 
 from github_api import Failed, api, commit_message, pages
+from version_rules import (PARTS, Unclear, WrongLine, asked_for, calculate,
+                           is_stable)
 
 # Seconds before each look at a merge request that failed: GitHub may have
 # merged all the same, and not shown it yet. Ten in all.
@@ -36,6 +40,23 @@ MERGE_LOOKS = (0, 1, 2, 3, 4)
 # Linux takes at most 128 KiB in one environment variable, which is how the
 # title and the description reach the job that merges.
 TEXT_LIMIT = 120_000
+
+# The requirements and the open items of the two commits, in one request.
+SIDES = """
+query($owner: String!, $name: String!, $before_gui: String!,
+      $before_items: String!, $after_gui: String!, $after_items: String!) {
+  repository(owner: $owner, name: $name) {
+    before_gui: object(expression: $before_gui) { ...text }
+    before_items: object(expression: $before_items) { ...files }
+    after_gui: object(expression: $after_gui) { ...text }
+    after_items: object(expression: $after_items) { ...files }
+  }
+}
+fragment text on Blob { text isTruncated }
+fragment files on Tree { entries { name type object { ...text } } }
+"""
+GUI = "requirements/gui.trlc"
+ITEMS = "roadmap/items"
 
 NUMBER = re.compile(r"[0-9]+")
 COMMIT = re.compile(r"[0-9a-f]{40}")
@@ -198,6 +219,106 @@ def may_be_merged(number, sha):
     return refuse(f"{owner()} has to approve `{sha[:12]}`, then start again.")
 
 
+def whole(blob):
+    """The text of a file in GitHub's answer, which has to be all of it."""
+    if blob["isTruncated"] is not False or not isinstance(blob["text"], str):
+        raise Failed("GitHub didn't give the whole text of a file")
+    return blob["text"]
+
+
+def read_sides(before, after):
+    """For each of the two commits, the text of gui.trlc and the texts of the
+    open items. Nothing is checked out: it is only read (Gate_Isolation)."""
+    owner_name, name = os.environ["GITHUB_REPOSITORY"].split("/")
+    variables = {"owner": owner_name, "name": name}
+    for side, commit in (("before", before), ("after", after)):
+        variables[f"{side}_gui"] = f"{commit}:{GUI}"
+        variables[f"{side}_items"] = f"{commit}:{ITEMS}"
+    answer = api("POST", "graphql", {"query": SIDES, "variables": variables})
+    if answer.get("errors"):
+        raise Failed(f"GraphQL failed: {answer['errors']}")
+
+    def side(found, name):
+        gui = found[f"{name}_gui"]
+        items = [whole(entry["object"])
+                 for entry in found[f"{name}_items"]["entries"]
+                 if entry["type"] == "blob" and entry["name"].endswith(".md")]
+        return None if gui is None else whole(gui), items
+
+    try:
+        found = answer["data"]["repository"]
+        sides = side(found, "before"), side(found, "after")
+    except (KeyError, TypeError):
+        # Such as a null where the folder of the items should be.
+        raise Failed(f"GraphQL didn't give {GUI} and {ITEMS}") from None
+    if sides[0][0] is None:
+        raise Failed(f"master has no {GUI}")
+    return sides
+
+
+def release_tags():
+    refs = pages(f"{repository()}/git/matching-refs/tags/v")
+    return [ref["ref"].removeprefix("refs/tags/") for ref in refs]
+
+
+def commit_asks_for_major(sha):
+    """Whether the commit's own message asks too. Anyone with write access can
+    edit a description, but not what was pushed."""
+    message = api("GET", f"{repository()}/git/commits/{sha}")["message"]
+    try:
+        return asked_for(message) == "major"
+    except WrongLine:
+        return False
+
+
+def may_not_ask_for_major(pull, sha):
+    """Why a major version may not be asked for, or None (Version_Override).
+    An approval doesn't count."""
+    if not (login(pull["user"]) == owner() and pushed_by_owner(pull, sha)):
+        return (f"Only {owner()} may ask for a major version: {owner()} has "
+                f"to have opened the pull request and pushed `{sha[:12]}`.")
+    if not commit_asks_for_major(sha):
+        return (f"The message of commit `{sha[:12]}` has to ask for a major "
+                "version too, with a line `Release: major`. Amend the commit, "
+                "force-push it, and start again.")
+    return None
+
+
+def release_part(pull, sha):
+    """Which part of the version the change raises (Semantic_Version). Gives
+    why it is refused, or None, the part, and what to say about it."""
+    try:
+        asked = asked_for(f"{pull['title']}\n\n{pull['body']}")
+    except WrongLine as wrong:
+        return str(wrong), None, None
+    if asked == "major":
+        reason = may_not_ask_for_major(pull, sha)
+        if reason is not None:
+            return reason, None, None
+
+    # Also when a part is asked for, so that it can't hide a removal.
+    try:
+        calculated, why = calculate(
+            *read_sides(os.environ["GITHUB_SHA"], sha),
+            is_stable(release_tags()))
+    except Unclear as unclear:
+        if asked is None:
+            return ("Which part of the version this raises can't be "
+                    f"calculated: {unclear}. Say it with a line `Release: "
+                    "major`, `Release: minor` or `Release: patch` in the "
+                    "description, then start again."), None, None
+        calculated = None
+        told = f"It couldn't be calculated: {unclear}."
+    else:
+        told = (f"Calculated: {why}." if asked is None
+                else f"Calculated: {calculated}, {why}.")
+
+    part = asked or calculated
+    how = "" if asked is None else ", as asked for"
+    said = f"Raises the next release by a **{part}** version{how}. {told}"
+    return None, part, said
+
+
 def comment(number, text):
     api("POST", f"{repository()}/issues/{number}/comments", {"body": text})
 
@@ -214,16 +335,19 @@ def admit():
                       "moved.")
     if reason is None:
         reason, pull = may_be_merged(number, sha)
+    if reason is None:
+        reason, release, said = release_part(pull, sha)
     if reason is not None:
         print(f"Not admitted: {reason}")
         output("admitted", "false")
         output("reason", reason)
         return 0
 
-    comment(number, f"Merge gate: started for `{sha[:12]}`. "
+    comment(number, f"Merge gate: started for `{sha[:12]}`.\n\n{said}\n\n"
             f"[The run]({run_link()}).")
     output("title", pull["title"])
     output("message", pull["body"])
+    output("release", release)
     output("admitted", "true")
     print("Admitted.")
     return 0
@@ -263,7 +387,7 @@ def read_commit(sha):
     raise Failed(f"the commit {sha} couldn't be read")
 
 
-def wrong_result(merged, sha):
+def wrong_result(merged, sha, release):
     """What the new commit on master has that it shouldn't, or None."""
     commit = read_commit(merged)
     checked = read_commit(sha)
@@ -273,6 +397,13 @@ def wrong_result(merged, sha):
                 "master's tip")
     if commit["tree"]["sha"] != checked["tree"]["sha"]:
         return "its content isn't the content that was checked"
+    # The release will go by this line.
+    try:
+        asked = asked_for(commit["message"])
+    except WrongLine:
+        asked = None
+    if asked != release:
+        return f"its message doesn't have the line `Release: {release}`"
     return None
 
 
@@ -288,16 +419,21 @@ def merge():
 
     # As they were when the gate was started, not as they are now.
     title, message = os.environ["TITLE"], os.environ["MESSAGE"]
+    release = os.environ["RELEASE"]
     token = os.environ["APP_TOKEN"]
     # With an empty token gh would look for another login.
     if not (title and message.strip() and token):
         raise Failed("TITLE, MESSAGE or APP_TOKEN is empty")
+    if release not in PARTS:
+        raise Failed("RELEASE isn't major, minor or patch")
+    # An author's line stands, so that the commit has only one.
+    added = release if asked_for(f"{title}\n\n{message}") is None else None
     try:
         merged = api("PUT", f"{repository()}/pulls/{number}/merge", {
             "merge_method": "squash",
             "sha": sha,
             "commit_title": title,
-            "commit_message": commit_message(message, number),
+            "commit_message": commit_message(message, number, added),
         }, token=token)["sha"]
     except (Failed, ValueError) as error:
         print(f"hosted-gate: {error}", file=sys.stderr)
@@ -310,7 +446,7 @@ def merge():
     output("merged", merged)
     print(f"Merged as {merged}.", flush=True)
     try:
-        wrong = wrong_result(merged, sha)
+        wrong = wrong_result(merged, sha, release)
     except Failed as error:
         print(f"::error::Merged as {merged}, but whether that is what was "
               f"checked couldn't be verified: {error}.")
