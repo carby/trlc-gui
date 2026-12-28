@@ -186,18 +186,18 @@ section "Packaging and installation" {
 section "Delivery" {
 
   TRLC_GUI.Requirement Delivery_Pipeline {
-    description = "Each time the merge gate advances master, a pipeline on GitHub shall start by itself and deliver that commit, or a newer one on master, as Release_On_Source_Change says. A delivery that fails shall be shown as failed on the commit, and running it again, or the next merge, shall deliver what is missing."
+    description = "Each time the merge gate advances master, a pipeline on GitHub shall start by itself and bring the external services that the project delivers to up to date with that commit, or with a newer one on master. A requirement of its own shall say, for each service, what it gets and which changes lead to a delivery. A delivery that fails shall be shown as failed on the commit, shall not stop a delivery that doesn't depend on it, and shall be completed by running it again or by the next merge."
     kind        = TRLC_GUI.Kind.Constraint
     priority    = TRLC_GUI.Priority.Must
-    rationale   = "Users should get a change without anyone having to remember to release it. A release made by hand is made differently each time, and gets forgotten. The merge gate has checked the commit already, so the pipeline needs no approval of its own. Several merges in a short time may be delivered together. The pipeline may later deliver other things too, such as documentation, each with a requirement of its own."
+    rationale   = "Users should get a change without anyone having to remember to deliver it. A delivery made by hand is made differently each time, and gets forgotten. The merge gate has checked the commit already, so the pipeline needs no approval of its own. Several merges in a short time may be delivered together. The pipeline isn't only for the package: releases to PyPI and GitHub are its first delivery (Release_On_Package_Change), and others, such as published documentation, can join it with a requirement each."
     derived_from = [Hosted_Merge_Gate]
   }
 
-  TRLC_GUI.Requirement Release_On_Source_Change {
-    description = "If src/, or the runtime dependencies or supported Python versions in pyproject.toml, differ from those of the latest release, the pipeline shall tag the commit with a new version, build the wheel and the source distribution with that version, and upload them to PyPI. Only once PyPI has them shall it make a GitHub release of that version, with the same files. No other change shall make a new version."
+  TRLC_GUI.Requirement Release_On_Package_Change {
+    description = "If any of these differs from the latest release, the pipeline shall make a new release: src/, LICENSE, or the project's metadata or build system in pyproject.toml, which include the runtime dependencies, the supported Python versions and the trlc-gui command. No other change shall make one. For a release, the pipeline shall tag the commit with a new version, build the wheel and the source distribution with that version, and upload them to PyPI. Only once PyPI has them shall it make a GitHub release of that version, with the same files."
     kind        = TRLC_GUI.Kind.Constraint
     priority    = TRLC_GUI.Priority.Must
-    rationale   = "What a user installs changes only with these, so any other release would be an update with nothing new in it. The dependencies and Python versions are outside src/, but decide whether trlc-gui installs and works, so a fix to them has to reach users too. Comparing with the latest release, not with the commit before, keeps a change from being lost when its delivery fails. PyPI is where users install from (roadmap decision of 2026-12-18), so a GitHub release must not announce a version that isn't there."
+    rationale   = "What a user installs, and what PyPI says of it, changes only with these, so any other release would be an update with nothing new in it. pyproject.toml also has the development dependencies and the settings of tools, which no user gets, so a change of the file alone isn't enough. README.md is on PyPI's page too, but most of its changes are for developers, so they wait for the next release. The version in pyproject.toml is a placeholder that never changes: the tag has the real one, since only the merge gate changes master (Only_Gate_Changes_Master). Comparing with the latest release, not with the commit before, keeps a change from being lost when its delivery fails. PyPI is where users install from (roadmap decision of 2026-12-18), so a GitHub release must not announce a version that isn't there."
     derived_from = [Delivery_Pipeline]
   }
 
@@ -206,7 +206,7 @@ section "Delivery" {
     kind        = TRLC_GUI.Kind.Constraint
     priority    = TRLC_GUI.Priority.Must
     rationale   = "The version tells a user how much an update changes. The product requirements, those in requirements/gui.trlc, say what the application does, so a new or a removed one is a sign of a new or a removed feature that a program can see, and nobody has to remember to say it. A requirement that is only filed, with its work still on the roadmap, changes nothing for users, so it isn't implemented yet. A removed one makes a major version since someone may rely on it. In 0.x, semver allows any change, so nothing needs a major version there, and nothing leads to 1.0.0 unless the owner asks for it (Version_Override). Where the calculation is wrong, the author can override it. PyPI accepts each version only once."
-    derived_from = [Release_On_Source_Change, Hosted_Merge_Gate, Requirements_Traceability]
+    derived_from = [Release_On_Package_Change, Hosted_Merge_Gate, Requirements_Traceability]
   }
 
   TRLC_GUI.Requirement Version_Override {
