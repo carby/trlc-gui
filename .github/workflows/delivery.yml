@@ -1,17 +1,93 @@
-# The delivery pipeline (Delivery_Pipeline), as a trial: the package of
-# master's newest commit, uploaded to TestPyPI. See docs/process/delivery.md.
+# The delivery pipeline (Delivery_Pipeline). After each merge it plans a
+# release and builds it, and publishes nothing yet. By hand it is a trial: the
+# package of master's newest commit, uploaded to TestPyPI. See
+# docs/process/delivery.md.
 name: delivery
-run-name: trial delivery ${{ github.run_number }}
+run-name: >-
+  ${{ github.event_name == 'push' &&
+  format('release after {0}', github.sha) ||
+  format('trial delivery {0}', github.run_number) }}
 
 on:
+  push:
+    branches:
+      - master
   workflow_dispatch:
 
 # Each job says what it needs.
 permissions: {}
 
+# Releases wait for each other, all of them: GitHub would otherwise drop all
+# but the newest. Trials don't wait with them.
+concurrency:
+  group: delivery-${{ github.event_name }}
+  cancel-in-progress: false
+  queue: max
+
 jobs:
+  plan:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      commit: ${{ steps.plan.outputs.commit }}
+    steps:
+      # Master's newest commit, not the one that started the run, with all of
+      # its history and tags.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/master
+          fetch-depth: 0
+          persist-credentials: false
+
+      - id: plan
+        run: scripts/release plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   # Building runs code, the build backend's, so this job can't log in anywhere.
   build:
+    needs: plan
+    if: needs.plan.outputs.version != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+          enable-cache: false
+
+      # The planned version, in place of the placeholder. Only in this
+      # checkout.
+      - run: uv version --frozen "$VERSION"
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+
+      - run: uv build
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: |
+            dist/*.whl
+            dist/*.tar.gz
+          if-no-files-found: error
+          # As long as "Re-run failed jobs" can complete a release.
+          retention-days: 30
+
+  # The trial's build. It can't log in anywhere either.
+  build-trial:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -46,7 +122,8 @@ jobs:
   # Can log in to TestPyPI, with no stored secret (trusted publishing). So it
   # builds nothing and checks nothing out.
   testpypi:
-    needs: build
+    needs: build-trial
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     # Only master may use it, and TestPyPI's publisher names it.

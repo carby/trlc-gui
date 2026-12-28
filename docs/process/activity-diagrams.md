@@ -398,6 +398,9 @@ The settings, which the script holds as data:
 | Workflows on pull requests from forks | wait for approval, for everyone outside the project | They run code that nobody has read |
 | Environment `gate` | only the branch `master` may use it: one policy of its own, and none for a tag | A workflow on another branch, or on a tag named `master`, doesn't get what is in it (`Gate_Isolation`) |
 | Environments `testpypi` and `pypi` | the same policy as `gate` | Only a workflow on master gets a login to TestPyPI or PyPI ([`delivery.md`](delivery.md)) |
+| Ruleset `versions`, for the tags `v*` | no new, moved or deleted tag, but with a deploy key | Only the delivery pipeline makes a version ([`delivery.md`](delivery.md#3-settings)) |
+| Deploy key and secret `RELEASE_KEY` in `pypi` | exactly one, that can write, and the secret nowhere else; made by hand | The one login that can make a version's tag |
+| Immutable releases | on | What users get from a GitHub release can't be replaced ([`delivery.md`](delivery.md)) |
 | Secret `GATE_APP_KEY` in the environment `gate` | present, put there by the owner | The App's private key. The script can't set it: GitHub never gives a secret's value, and the key isn't in the repository |
 | Secret `GATE_APP_KEY` in the repository itself | absent | Workflows on every branch could read it there, so a key that has been there has to be replaced. The script only reports it |
 

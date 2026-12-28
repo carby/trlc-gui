@@ -1,8 +1,8 @@
 """Which part of the version a change raises (Semantic_Version,
 Version_Override). The design is in docs/process/merge-gate.md.
 
-Only decisions on text, with no requests, for the merge gate now and the
-release later. The text is from a pull request, so it is only read.
+Only decisions on text, with no requests, for the merge gate and the
+release. The text is from a pull request, so it is only read.
 """
 
 import re
@@ -19,8 +19,8 @@ NOT_CODE = re.compile(
     r"|//[^\n]*|/\*[\s\S]*?(?:\*/|\Z)")     # comments
 REQUIREMENT = re.compile(
     r"(?<![\w.])(?:TRLC_GUI\.)?Requirement\s+(\w+)\s*\{")
-# A release's tag from 1.0.0 on.
-STABLE = re.compile(r"v[1-9][0-9]*(\.(0|[1-9][0-9]*)){2}")
+# A release's tag, vX.Y.Z with no leading zeros.
+TAG = re.compile(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
 # How many requirements of a kind are named.
 NAMED = 5
 
@@ -114,4 +114,28 @@ def calculate(before, after, stable):
 
 def is_stable(tags):
     """Whether 1.0.0 or a later release is among the tags."""
-    return any(STABLE.fullmatch(tag) for tag in tags)
+    return any(TAG.fullmatch(tag) and not tag.startswith("v0.")
+               for tag in tags)
+
+
+def numbers(tag):
+    """X, Y and Z of a release's tag, so that 10 is higher than 9."""
+    return [int(number) for number in TAG.fullmatch(tag).groups()]
+
+
+def newest(tags):
+    """The highest release's tag among the tags, or None."""
+    return max(filter(TAG.fullmatch, tags), key=numbers, default=None)
+
+
+def next_version(tag, messages):
+    """The version after the tag's, raised as the commit messages since it
+    ask. One without a Release line is a patch (Semantic_Version)."""
+    if tag is None:
+        return "0.1.0"
+    # PARTS has the highest first.
+    raised = min((PARTS.index(asked_for(message) or "patch")
+                  for message in messages), default=PARTS.index("patch"))
+    version = numbers(tag)
+    version[raised:] = [version[raised] + 1] + [0] * (2 - raised)
+    return ".".join(map(str, version))

@@ -16,8 +16,8 @@ Have a pipeline on GitHub, `delivery.yml`, bring external services up to date af
 
 Agreed with the user on 2026-12-28, in three pull requests:
 1. **Trial**: `delivery.yml`, started by hand, builds the package with a trial version, such as 0.1.0.dev1, and uploads it to TestPyPI. That shows the login and the project's page to work. Done on 2026-12-28: 0.1.0.dev1 was uploaded by the first run, the user found the page right, and it was seen to install from TestPyPI on Debian's Python and to open a project.
-2. **Versions**: the gate works out which part of the version a change raises, shows it and records it in the commit on master, with the override. The number itself is worked out by the release, in step 3.
-3. **Going live**: each merge that changes the package makes a release, and README.md switches to the commands of `Install_From_PyPI`. Merging this one publishes 0.1.0.
+2. **Versions**: the gate works out which part of the version a change raises, shows it and records it in the commit on master, with the override. The number itself is worked out by the release, in step 3. Done on 2026-12-28.
+3. **Going live**: each merge that changes the package makes a release, and README.md switches to the commands of `Install_From_PyPI`. Merging the last of it publishes 0.1.0. In two pull requests: first the version tags' protection and `scripts/release`, which decides whether there is a release and which version. After each merge `delivery.yml` then runs `plan` and `build`, and publishes nothing. Then the jobs that publish, the placeholder version and README.md.
 
 - Implement and verify `TRLC_GUI_Process.Delivery_Pipeline`
 - Implement and verify `TRLC_GUI_Process.Release_On_Package_Change`
@@ -30,13 +30,11 @@ These requirements changed on 2026-12-28 and are ahead of what is built:
 
 Why it matters: trlc-gui can be installed only from a clone today, and nothing publishes it.
 
-For the design to settle:
-- **Where the version is kept**: the tag is the version, and the pipeline sets it in its own checkout before it builds. pyproject.toml on master has the placeholder 0.0.0, which an install from a clone then shows (user, 2026-12-28).
-- **Who may make a version's tag**: anyone with write access can push one today, and the gate and the release go by them. `scripts/setup-github` has to protect the tags `v*`, in step 3.
-- **How a failed delivery is completed**, at each step: tagged but not on PyPI, on PyPI but with no GitHub release, or only one of the two files uploaded.
-- **The first version is 0.1.0**, decided by the user on 2026-12-28. There is no release to compare with, so the first run releases.
-- **The login**: PyPI's trusted publishing, so that no password is stored, in a job that builds nothing, from an environment that only master may use: `testpypi` for TestPyPI, and `pypi` for the real one. `scripts/setup-github` has to know both. Both environments were made, and the pending publishers registered on TestPyPI and PyPI, on 2026-12-28, for the workflow `delivery.yml`. TestPyPI is for trials only: a release doesn't go there first.
-- **The trigger.** The gate merges as a GitHub App, whose merges should start a workflow on master, unlike those made with the token of a workflow. Not tried yet.
+The design is in `docs/process/delivery.md`. Still to be seen on GitHub, before the last pull request:
+- **The trigger.** The gate merges as a GitHub App, whose merges should start a workflow on master, unlike those made with the token of a workflow. Not tried yet; merging the first of the two pull requests shows it, and that `plan` says 0.1.0.
+- **The tags' protection.** That a deploy key can make a tag `v*`, tried as `vtest`, that the owner and a workflow's token can't.
+- **The GitHub release**, with a run that is interrupted and done again, in the repository `carby/gate-trial`.
+- **The name** `trlc-gui` still being free on PyPI, just before the merge that publishes.
 
 Approving a merge that changes `src/` then also approves publishing it, and a version on PyPI can be withdrawn but not replaced. `docs/process/roadmap-item-workflow.md` has to say so.
 
