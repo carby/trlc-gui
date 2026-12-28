@@ -70,11 +70,11 @@ and the uv build of the clone. There are two actors. A **User** wants to
 run trlc-gui. A **Developer** wants to work on it, and is also a user:
 everything a user can do, a developer can do too.
 
-trlc-gui will be published on PyPI (`roadmap/decisions.md`, 2026-12-18),
-once a workflow publishes it. Until then a clone is the only way
-to get it. From the first release on (roadmap item `delivery-pipeline`),
-users install from PyPI, and only developers from a clone. Starting trlc-gui on a directory, once it is installed, is
-the application's *Open project directory* in `../gui/use-cases.md`.
+trlc-gui is published on PyPI (`roadmap/decisions.md`, 2026-12-18) by the
+delivery pipeline ([`delivery.md`](delivery.md)). Users install it from there,
+and only developers from a clone. Starting trlc-gui on a directory, once it is
+installed, is the application's *Open project directory* in
+`../gui/use-cases.md`.
 
 ```mermaid
 flowchart LR
@@ -97,7 +97,6 @@ flowchart LR
 
     user --- learn
     user --- pypi
-    user -. "until the first release" .- install
     dev --- install
     user --- update
     dev --- setup
@@ -132,7 +131,7 @@ flowchart LR
   the `python3` they have: of a version in range, and with Tkinter
   (`Python_With_Tk`).
 - **Build the wheel and sdist** is one `uv build`, the same distributions
-  PyPI will later get (`Local_Build_And_Install`), with what PyPI's page shows
+  PyPI gets (`Local_Build_And_Install`), with what PyPI's page shows
   (`Package_Contents`).
 - **Update or uninstall trlc-gui**, installed from a clone (from PyPI, see
   diagram 7): after `git pull --ff-only`, `uv tool

@@ -125,6 +125,11 @@ works it out itself and says it in its first comment on the pull request, which
 `scripts/merge` shows. If the two differ, the agent tells the lead at once, and
 the lead stops the run and asks the user.
 
+**Approving a merge that changes what users install also approves publishing
+it** ([`delivery.md`](delivery.md)): `src/`, `LICENSE`, or the project's metadata or
+build system in `pyproject.toml`. A version on PyPI can be withdrawn but not
+replaced. The lead says so when asking, and names the version to expect.
+
 - **Busy**: the agent waits until the other merge is done and tries again.
 - **Behind master**, or **several commits**: the lead makes the branch one
   commit on top of master, pushes with `--force-with-lease` and starts again.

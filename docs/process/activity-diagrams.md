@@ -153,11 +153,10 @@ flowchart TD
 ## 3. Install trlc-gui from a clone
 
 Covers `Local_Build_And_Install` and `Getting_Started_Guide`: the use case
-*Install trlc-gui from a clone*, as the README walks a user through it.
-Until trlc-gui is on PyPI, which waits for a workflow to publish it
-(roadmap item `delivery-pipeline`), this is the only way to install it. Then
-users follow [diagram 7](#7-install-trlc-gui-from-pypi), and this one is for
-developers.
+*Install trlc-gui from a clone*. It is for developers, and in the README's part
+for them; users follow [diagram 7](#7-install-trlc-gui-from-pypi). Before the
+first release, at the end of 2026, it was the only way, so "the user" below is
+whoever installs, and "the normal install" the one on uv's Python.
 
 ```mermaid
 flowchart TD
@@ -252,7 +251,7 @@ flowchart TD
   one the tests ran with. Holding the user to the lock would make the
   local install differ from the published one (`Local_Build_And_Install`).
 - **Updating is its own command, with `--reinstall`.** The version is
-  fixed at 0.1.0 until releases begin, so uv may keep the code it built
+  always the placeholder 0.0.0, so uv may keep the code it built
   before. `uv tool upgrade --reinstall trlc-gui` rebuilds it from the
   clone every time. Without `--reinstall`, `uv tool upgrade` picked up
   only the first pull, and later ones said "Nothing to upgrade"; running
@@ -434,9 +433,8 @@ The settings, which the script holds as data:
 ## 7. Install trlc-gui from PyPI
 
 Covers `Install_From_PyPI`: the use case *Install trlc-gui from PyPI*.
-README.md gives these commands once the first release is on PyPI, which is
-part of the roadmap item `delivery-pipeline`. Until then the tests run them
-with the built wheel in PyPI's place.
+README.md gives these commands. The tests run them with the built wheel in
+PyPI's place.
 
 ```mermaid
 flowchart TD
@@ -518,7 +516,7 @@ flowchart TD
 | Name another Python to test with an option, or an environment variable? | An option, `--python`. A variable left set in a shell would put the merge gate's run on another Python than the gate promises, which is why the script unsets `UV_PYTHON`. | Diagram 2 |
 | An install error the README doesn't list? | Reported, with uv's output, rather than guessed at. Each one found becomes a known problem in the README. | `Getting_Started_Guide`, diagram 3 |
 | Install with the dependencies in `uv.lock`, or from the index? | From the index, within `pyproject.toml`'s ranges, as an install from PyPI will; the lock holds the project's own environment. Found in the DevOps review: the diagram first claimed the user ran what the tests ran. | `Local_Build_And_Install`, diagram 3 |
-| How does a user get newer code into an installed trlc-gui? | `git pull --ff-only`, then `uv tool upgrade --reinstall trlc-gui`. Running the install again keeps the old code with uv 0.11 while the version stays 0.1.0, found in the DevOps review; plain `uv tool upgrade` picks up only the first pull, found while writing the README. | `Local_Build_And_Install`, diagram 3 |
+| How does a user get newer code into an installed trlc-gui? | `git pull --ff-only`, then `uv tool upgrade --reinstall trlc-gui`. Running the install again keeps the old code with uv 0.11 while the version stays the same, found in the DevOps review; plain `uv tool upgrade` picks up only the first pull, found while writing the README. | `Local_Build_And_Install`, diagram 3 |
 | Where do missing fonts, or a missing Tkinter, show? | At the first start, not the install, which succeeds without them. So the flow checks that the window opened, and trlc-gui itself says what to install. Found in the DevOps review, for Tkinter. | `Missing_Fonts_Hint`, `Missing_Tkinter_Hint`, `Getting_Started_Guide`, diagram 3 |
 | Requirements with no test yet, because they aren't implemented? | Pending while their roadmap item is open, read from the item's "Implement and verify `<package>.<Name>`" line, where the package is `TRLC_GUI` or `TRLC_GUI_Process`. They must have a test, or a `verified_without_test` justification, once the item closes. Found while implementing: a strict report would have failed every merge. | Diagram 2 |
 | Where is a requirement's reason for having no test recorded? | In a `verified_without_test` field on the requirement in TRLC. `# lobster-exclude:` can't do it: in a test it excuses the test from tracing, not a requirement. | Diagram 2 |

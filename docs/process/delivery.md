@@ -13,10 +13,6 @@ decided earlier, by the merge gate
 
 Each push to master starts it, and only the merge gate pushes there.
 
-**Not all of it is there yet** (2026-12-28): `plan` and `build` run, and publish
-nothing. The jobs `tag`, `pypi` and `github` and the placeholder version come with
-the last pull request of the roadmap item `delivery-pipeline`.
-
 ```mermaid
 flowchart TD
     start((" ")):::initial --> plan{"plan: does master's newest commit<br/>differ, in what users install,<br/>from the highest version tag?"}
@@ -89,8 +85,7 @@ A job that fails ends the run as failed, which GitHub shows on the commit.
 - **The notes of the GitHub release** are GitHub's own list of the pull requests
   since the last one. Once published, its files and tag can't be changed any more
   (immutable releases, a setting). A draft that an interrupted run left behind
-  doesn't count as a release. Finishing a version that has been overtaken doesn't
-  make it the "latest".
+  doesn't count as a release.
 - **A merge can't skip its delivery by accident.** GitHub starts no workflow for a
   commit whose message has `[skip ci]` or one of its like, and shows nothing. The
   merge gate refuses such a title or description.

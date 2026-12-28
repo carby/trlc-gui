@@ -4,11 +4,18 @@
 docs/process/delivery.md.
 
     scripts/release plan    what is to be released, if anything
+    scripts/release tag     push the tag of that version
 
-It works in the checkout it is started in, which has all of master and its
-tags, and only reads. The version and the commit go to GITHUB_OUTPUT, both
-empty if there is nothing to release. By hand, without GITHUB_OUTPUT and
+Both work in the checkout they are started in, which has all of master and its
+tags.
+
+plan only reads. The version and the commit go to GITHUB_OUTPUT, both empty if
+there is nothing to release. By hand, without GITHUB_OUTPUT and
 GITHUB_STEP_SUMMARY, it only says what it decided.
+
+tag gets VERSION and COMMIT from plan, and in RELEASE_KEY the private half of
+the deploy key, the one login that can make a version's tag. It asks GitHub
+which tags there are now, and pushes v<VERSION> to COMMIT unless it is there.
 
 Exit 1 means that something failed. Whatever couldn't be read never counts
 as nothing to release.
@@ -16,25 +23,34 @@ as nothing to release.
 
 import argparse
 import os
+import re
+import shlex
 import subprocess
 import sys
+import tempfile
 import tomllib
 
 from github_api import Failed, api
-from version_rules import WrongLine, asked_for, newest, next_version
+from version_rules import (TAG, WrongLine, asked_for, newest, next_version,
+                           numbers)
 
 # GitHub sets GITHUB_REPOSITORY. By hand it is this one.
 REPOSITORY = "carby/trlc-gui"
 # What users install, beside the metadata. From the top, wherever it starts.
 FILES = (":/src", ":/LICENSE")
+# GitHub's ed25519 host key, as api.github.com/meta gives it. Named here, so
+# that the key is only ever offered to GitHub.
+HOST_KEY = ("github.com ssh-ed25519 "
+            "AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKL"
+            "sabgH5C9okWi0dh2l9GKJl")
 
 
-def run_git(*arguments, may_exit=()):
+def run_git(*arguments, may_exit=(), env=None):
     """A finished git command. Any exit status but 0, and those that
     may_exit names, is a failure."""
     try:
         done = subprocess.run(["git", *arguments], capture_output=True,
-                              encoding="utf-8")
+                              encoding="utf-8", env=env)
     except FileNotFoundError:
         raise Failed("git isn't installed") from None
     except UnicodeDecodeError:
@@ -106,10 +122,13 @@ def messages_since(tag):
     return messages
 
 
+def repository():
+    return os.environ.get("GITHUB_REPOSITORY", REPOSITORY)
+
+
 def released(tag):
     """Whether the tag has a published GitHub release. A draft has none."""
-    repository = os.environ.get("GITHUB_REPOSITORY", REPOSITORY)
-    path = f"repos/{repository}/releases/tags/{tag}"
+    path = f"repos/{repository()}/releases/tags/{tag}"
     try:
         release = api("GET", path, may_be_absent=True)
     except ValueError:
@@ -156,8 +175,107 @@ def plan():
     return 0
 
 
+def release_key():
+    key = os.environ.get("RELEASE_KEY", "")
+    if not key.strip():
+        raise Failed("RELEASE_KEY is empty")
+    return key
+
+
+def planned_tag():
+    """The tag's name and its commit, from what plan said."""
+    name = f"v{os.environ.get('VERSION', '')}"
+    if not TAG.fullmatch(name):
+        raise Failed("VERSION isn't a version X.Y.Z")
+    commit = os.environ.get("COMMIT", "")
+    # A full hash of the commit itself: no name, which could move, and no
+    # tag object.
+    if not re.fullmatch("[0-9a-f]{40}", commit) or commit_of(commit) != commit:
+        raise Failed("COMMIT isn't the full hash of a commit")
+    # 1: it isn't.
+    on_master = run_git("merge-base", "--is-ancestor", commit, "HEAD",
+                        may_exit=(1,))
+    if on_master.returncode:
+        raise Failed(f"commit {commit} isn't on master")
+    return name, commit
+
+
+def remote_tags():
+    """Each tag that GitHub has now, with what it is on. The checkout's own
+    may be older than another run's."""
+    url = f"https://github.com/{repository()}.git"
+    found = {}
+    for line in git("ls-remote", "--tags", url).splitlines():
+        parts = re.fullmatch("([0-9a-f]{40})\trefs/tags/(.+)", line)
+        if parts is None:
+            raise Failed("git ls-remote gave a line that isn't a tag")
+        found[parts[2]] = parts[1]
+    # An annotated tag is an object of its own. Its ^{} line has the commit.
+    return {name: found.get(f"{name}^{{}}", on)
+            for name, on in found.items() if not name.endswith("^{}")}
+
+
+def without(key, text):
+    """The text with no line of the key in it."""
+    for line in filter(None, map(str.strip, key.splitlines())):
+        text = text.replace(line, "[key]")
+    return text
+
+
+def push_tag(name, commit):
+    """Pushes the commit as the tag, with the key in RELEASE_KEY. Never by
+    force, so a tag that is there stays. By hand, to try the key:
+
+        PYTHONPATH=scripts python3 -c 'import runpy; runpy.run_path(
+            "scripts/release")["push_tag"]("vtest", "<commit>")'
+    """
+    key = release_key()
+    with tempfile.TemporaryDirectory() as folder:
+        key_file = os.path.join(folder, "key")
+        hosts = os.path.join(folder, "known_hosts")
+        with open(os.open(key_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL,
+                          0o600), "wb") as file:
+            # OpenSSH may refuse a key without a newline at its end, and
+            # gh secret set drops it.
+            file.write(os.fsencode(key.rstrip()) + b"\n")
+        with open(hosts, "w", encoding="ascii") as file:
+            file.write(f"{HOST_KEY}\n")
+        # No configuration, and so no other key, agent's or host.
+        ssh = ["ssh", "-F", "/dev/null", "-i", key_file,
+               "-o", "IdentitiesOnly=yes", "-o", "StrictHostKeyChecking=yes",
+               "-o", f"UserKnownHostsFile={hosts}"]
+        try:
+            run_git("push", "--no-follow-tags",
+                    f"git@github.com:{repository()}.git",
+                    f"{commit}:refs/tags/{name}",
+                    env={**os.environ, "GIT_SSH_COMMAND": shlex.join(ssh)})
+        except Failed as error:
+            raise Failed(without(key, str(error))) from None
+
+
+def tag():
+    release_key()  # before anything else
+    name, commit = planned_tag()
+    tags = remote_tags()
+    there = tags.get(name)
+    if there == commit:
+        why = f"Nothing to push: {name} is on commit {commit}."
+    else:
+        if there is not None:
+            raise Failed(f"{name} is on another commit: run all jobs again")
+        highest = newest(tags)
+        if highest is not None and numbers(highest) > numbers(name):
+            raise Failed(f"{highest} is higher than {name}: run all jobs "
+                         "again")
+        push_tag(name, commit)
+        why = f"Pushed {name}, on commit {commit}."
+    print(why)
+    append("GITHUB_STEP_SUMMARY", f"{why}\n")
+    return 0
+
+
 def main():
-    commands = {"plan": plan}
+    commands = {"plan": plan, "tag": tag}
     parser = argparse.ArgumentParser(
         prog="scripts/release", allow_abbrev=False,
         description="The release pipeline's decisions, for delivery.yml.")

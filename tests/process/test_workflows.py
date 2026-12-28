@@ -144,7 +144,7 @@ def test_the_workflows_have_only_the_expected_keys_and_jobs():
     assert set(workflow("check-commit.yml")["jobs"]) == {"check"}
     assert set(workflow("check.yml")["jobs"]) == {"check"}
     assert set(workflow("delivery.yml")["jobs"]) == {
-        "plan", "build", "build-trial", "testpypi"}
+        "plan", "build", "tag", "pypi", "github", "build-trial", "testpypi"}
     assert set(workflow("gate.yml")["jobs"]) == {
         "admit", "check", "merge", "report"}
 
@@ -160,6 +160,11 @@ def test_the_jobs_have_only_the_expected_keys():
         ("check.yml", "check"): {"name", "if", "uses", "with"},
         ("delivery.yml", "plan"): runs | {"if", "permissions", "outputs"},
         ("delivery.yml", "build"): runs | {"needs", "if", "permissions"},
+        ("delivery.yml", "tag"): runs | {
+            "needs", "environment", "permissions"},
+        ("delivery.yml", "pypi"): runs | {
+            "needs", "environment", "permissions"},
+        ("delivery.yml", "github"): runs | {"needs", "permissions"},
         ("delivery.yml", "build-trial"): runs | {"if", "permissions"},
         ("delivery.yml", "testpypi"): runs | {
             "needs", "if", "environment", "permissions"},
@@ -246,6 +251,9 @@ def test_every_job_has_exactly_its_permissions():
         ("check.yml", "check"): None,
         ("delivery.yml", "plan"): read,
         ("delivery.yml", "build"): read,
+        ("delivery.yml", "tag"): read,
+        ("delivery.yml", "pypi"): {"id-token": "write"},
+        ("delivery.yml", "github"): {"contents": "write"},
         ("delivery.yml", "build-trial"): read,
         ("delivery.yml", "testpypi"): {"id-token": "write"},
         ("gate.yml", "admit"): {
@@ -258,19 +266,29 @@ def test_every_job_has_exactly_its_permissions():
     }
 
 
+def test_only_the_job_that_releases_on_github_can_write_contents():
+    # lobster-trace: TRLC_GUI_Process.Delivery_Pipeline
+    # lobster-trace: TRLC_GUI_Process.Gate_Isolation
+    assert [key for key, body in all_jobs().items()
+            if body.get("permissions", {}).get("contents") == "write"] == [
+        ("delivery.yml", "github")]
+
+
 def test_only_the_job_that_merges_can_get_the_key():
     # lobster-trace: TRLC_GUI_Process.Gate_Isolation
     environments = [key for key, body in all_jobs().items()
                     if "environment" in body]
-    # testpypi's has no secret.
+    # testpypi's has no secret, and pypi's has the one for version tags.
     assert environments == [
+        ("delivery.yml", "tag"), ("delivery.yml", "pypi"),
         ("delivery.yml", "testpypi"), ("gate.yml", "merge")]
     assert gate_job("merge")["environment"] == {
         "name": "gate", "deployment": False}
     # Named once in all the workflows, in the step that signs in as the App.
     named = [text for name in NAMES for text in strings(workflow(name))
              if re.search(r"\bsecrets\b", text)]
-    assert named == [expression("secrets.GATE_APP_KEY")]
+    assert named == [expression("secrets.RELEASE_KEY"),
+                     expression("secrets.GATE_APP_KEY")]
     [app] = [s for s in gate_job("merge")["steps"] if action(s) == APP_TOKEN]
     assert app["with"] == {
         "client-id": "Iv23li2S2HklxFHR9BvN",
@@ -304,15 +322,15 @@ def test_the_commits_code_runs_with_a_token_that_only_reads():
 def test_no_checkout_leaves_git_a_login():
     # lobster-trace: TRLC_GUI_Process.Gate_Isolation
     checkouts = [s for s in all_steps() if action(s) == CHECKOUT]
-    assert len(checkouts) == 8
-    # All of the history only where the release is planned.
-    [plan] = [s for s in delivery_job("plan")["steps"]
-              if action(s) == CHECKOUT]
+    assert len(checkouts) == 9
+    # All of the history only where the release is planned and tagged.
+    whole = [s for job in ("plan", "tag") for s in delivery_job(job)["steps"]
+             if action(s) == CHECKOUT]
     for step in checkouts:
         assert step["with"]["persist-credentials"] is False, step
         assert set(step["with"]) <= {
             "ref", "path", "fetch-depth", "persist-credentials"}, step
-        depth = 0 if step == plan else 1
+        depth = 0 if step in whole else 1
         assert step["with"].get("fetch-depth", 1) == depth, step
 
 
@@ -335,7 +353,7 @@ def test_nothing_is_cached():
     # What a gate run caches could be read by every later run, and uv's
     # action has a cache on by default.
     setups = [s for s in all_steps() if action(s) == SETUP_UV]
-    assert len(setups) == 4
+    assert len(setups) == 5
     for setup in setups:
         assert setup["with"]["enable-cache"] is False, setup
         assert set(setup["with"]) == {"version", "enable-cache"}, setup
@@ -501,6 +519,9 @@ def test_every_job_has_a_time_limit():
         ("check-commit.yml", "check"): 20,
         ("delivery.yml", "plan"): 5,
         ("delivery.yml", "build"): 10,
+        ("delivery.yml", "tag"): 5,
+        ("delivery.yml", "pypi"): 10,
+        ("delivery.yml", "github"): 5,
         ("delivery.yml", "build-trial"): 10,
         ("delivery.yml", "testpypi"): 10,
         ("gate.yml", "admit"): 5,
@@ -526,11 +547,15 @@ def test_a_delivery_starts_after_a_merge_or_by_hand():
 def test_each_job_of_the_delivery_runs_only_for_its_start():
     # lobster-trace: TRLC_GUI_Process.Delivery_Pipeline
     # lobster-trace: TRLC_GUI_Process.Release_On_Package_Change
-    assert {name: body["if"]
+    assert {name: body.get("if")
             for name, body in workflow("delivery.yml")["jobs"].items()} == {
         "plan": "github.event_name == 'push'",
         # Skipped with plan, when the run is by hand.
         "build": "needs.plan.outputs.version != ''",
+        # Without one, and so without always(), skipped with build.
+        "tag": None,
+        "pypi": None,
+        "github": None,
         "build-trial": BY_HAND,
         "testpypi": BY_HAND,
     }
@@ -547,22 +572,63 @@ def test_releases_wait_for_each_other_and_none_is_dropped():
     }
 
 
-def test_nothing_that_a_push_starts_can_publish_or_write():
-    # lobster-trace: TRLC_GUI_Process.Delivery_Pipeline
+def test_a_release_is_built_then_tagged_then_uploaded_then_announced():
+    # lobster-trace: TRLC_GUI_Process.Release_On_Package_Change
+    assert {name: delivery_job(name)["needs"]
+            for name in ("build", "tag", "pypi", "github")} == {
+        "build": "plan",
+        "tag": ["plan", "build"],
+        "pypi": "tag",
+        "github": ["plan", "pypi"],
+    }
+
+
+def test_the_key_for_version_tags_is_given_to_one_step():
+    # lobster-trace: TRLC_GUI_Process.Version_Override
     # lobster-trace: TRLC_GUI_Process.Gate_Isolation
-    started = {name for name in NAMES if "push" in workflow(name)["on"]}
-    assert started == {"check.yml", "delivery.yml"}
-    started.add("check-commit.yml")  # which check.yml calls
-    for name in started:
-        for job, body in workflow(name)["jobs"].items():
-            if body.get("if") == BY_HAND:
-                continue
-            allowed = body.get("permissions", workflow(name)["permissions"])
-            assert allowed == {"contents": "read"}, job
-            assert "environment" not in body, job
-            assert "secrets" not in body, job
-            assert not [text for text in strings(body)
-                        if re.search(r"\bsecrets\b", text)], job
+    # Its job's steps whole: the checkout doesn't get the key.
+    assert whole_steps("tag") == [
+        {"uses": CHECKOUT, "with": {
+            "ref": "refs/heads/master", "fetch-depth": 0,
+            "persist-credentials": False}},
+        {"run": "scripts/release tag", "env": {
+            "VERSION": expression("needs.plan.outputs.version"),
+            "COMMIT": expression("needs.plan.outputs.commit"),
+            "RELEASE_KEY": expression("secrets.RELEASE_KEY")}},
+    ]
+    assert [text for name in NAMES for text in strings(workflow(name))
+            if "secrets.RELEASE_KEY" in text] == [
+        expression("secrets.RELEASE_KEY")]
+    assert delivery_job("tag")["environment"] == {
+        "name": "pypi", "deployment": False}
+
+
+def test_the_upload_to_pypi_only_fetches_and_uploads():
+    # lobster-trace: TRLC_GUI_Process.Delivery_Pipeline
+    # lobster-trace: TRLC_GUI_Process.Release_On_Package_Change
+    assert whole_steps("pypi") == [
+        {"uses": DOWNLOAD, "with": {"name": "release", "path": "dist"}},
+        {"uses": SETUP_UV,
+         "with": {"version": "0.14.0", "enable-cache": False}},
+        {"run": "uv publish --trusted-publishing always "
+                "--publish-url https://upload.pypi.org/legacy/ "
+                "--check-url https://pypi.org/simple/ "
+                "dist/*"},
+    ]
+    assert delivery_job("pypi")["environment"] == {
+        "name": "pypi", "url": "https://pypi.org/project/trlc-gui/"}
+
+
+def test_the_github_release_has_the_same_files_and_an_existing_tag():
+    # lobster-trace: TRLC_GUI_Process.Release_On_Package_Change
+    assert whole_steps("github") == [
+        {"uses": DOWNLOAD, "with": {"name": "release", "path": "dist"}},
+        {"run": 'gh release create "v$VERSION" dist/* '
+                '--repo "$GITHUB_REPOSITORY" --verify-tag '
+                '--title "$VERSION" --generate-notes',
+         "env": {"GH_TOKEN": expression("github.token"),
+                 "VERSION": expression("needs.plan.outputs.version")}},
+    ]
 
 
 def test_the_plan_is_made_from_masters_newest_commit():
@@ -598,12 +664,13 @@ def test_the_release_is_built_from_the_planned_commit_and_version():
     ]
 
 
-def test_only_the_job_that_uploads_can_log_in_to_testpypi():
+def test_only_the_jobs_that_upload_can_log_in():
     # lobster-trace: TRLC_GUI_Process.Delivery_Pipeline
-    # The publisher there accepts this workflow in this environment.
+    # Each publisher accepts this workflow in its own environment.
     job = ("delivery.yml", "testpypi")
     assert [key for key, body in all_jobs().items()
-            if "id-token" in body.get("permissions", {})] == [job]
+            if "id-token" in body.get("permissions", {})] == [
+        ("delivery.yml", "pypi"), job]
     names = {key: body["environment"]["name"]
              for key, body in all_jobs().items() if "environment" in body}
     assert [key for key, name in names.items() if name == "testpypi"] == [job]
