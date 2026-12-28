@@ -94,6 +94,14 @@ section "Hosted merge gate" {
     derived_from = [Hosted_Merge_Gate, Check_Pipeline]
   }
 
+  TRLC_GUI.Requirement Squash_Before_Push {
+    description = "A single command shall make one commit of a branch on top of the newest master, run scripts/check on exactly that commit, and push it as the branch of the pull request only if every check passes. It shall leave the working branch and its commits as they were, and push nothing if a check fails or the branch conflicts with master."
+    kind        = TRLC_GUI.Kind.Constraint
+    priority    = TRLC_GUI.Priority.Should
+    rationale   = "Every commit that gets to GitHub should have been checked, as it is there and not as it was in the working tree. Done by hand that is several steps, one of which is easily left out. The merge gate refuses a branch that skipped the squash (Single_Commit_Branch), but only after the push."
+    derived_from = [Single_Commit_Branch, Up_To_Date_Branch, Run_CI_Locally]
+  }
+
   TRLC_GUI.Requirement Linear_Master {
     description = "Each change shall be one commit on master, whose only parent is the previous tip of master, with the author of its pull request as its author, and the title and the description of the pull request, as they were when the gate was started, as the commit message, to which the gate may add the pull request's number. The merge gate shall refuse a pull request without a description. Commits that were on master before the hosted gate, merge commits included, shall stay as they are."
     kind        = TRLC_GUI.Kind.Constraint

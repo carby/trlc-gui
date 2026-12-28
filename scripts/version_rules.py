@@ -1,8 +1,9 @@
 """Which part of the version a change raises (Semantic_Version,
 Version_Override). The design is in docs/process/merge-gate.md.
 
-Only decisions on text, with no requests, for the merge gate and the
-release. The text is from a pull request, so it is only read.
+Only decisions on text, with no requests, for the merge gate, the release
+and scripts/squash-and-push. The text is from a pull request, so it is only
+read.
 """
 
 import re
@@ -23,6 +24,10 @@ REQUIREMENT = re.compile(
 TAG = re.compile(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
 # How many requirements of a kind are named.
 NAMED = 5
+# What GitHub looks for in a commit message as a reason to skip workflows.
+SKIPS = re.compile(
+    r"\[(?:skip ci|ci skip|no ci|skip actions|actions skip)\]|^skip-checks:",
+    re.IGNORECASE | re.MULTILINE)
 
 
 class WrongLine(Exception):
@@ -56,6 +61,17 @@ def asked_for(text):
                             f"and `Release: {part}`. Keep one of them.")
         asked = part
     return asked
+
+
+def skips_workflows(title, description):
+    """Why the commit that they would make couldn't be delivered, or None
+    (Delivery_Pipeline)."""
+    found = SKIPS.search(f"{title}\n\n{description}")
+    if found is None:
+        return None
+    return (f"The title or the description has `{found[0]}`, which makes "
+            "GitHub skip workflows: nothing would be delivered. Take it out, "
+            "and start again.")
 
 
 def requirements(text):

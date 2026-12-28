@@ -11,7 +11,7 @@ is that of [`activity-diagrams.md`](activity-diagrams.md).
 
 ```mermaid
 flowchart TD
-    start((" ")):::initial --> push("the author squashes the branch into one commit,<br/>pushes it and opens a pull request")
+    start((" ")):::initial --> push("the author runs scripts/squash-and-push, which squashes the branch,<br/>checks that commit and pushes it [section 7],<br/>and opens a pull request")
     push --> pipe("check pipeline: check<br/>the newest commit")
     pipe --> ok{"passed?"}
     ok -->|"[no]"| fix("the author fixes it")
@@ -21,7 +21,7 @@ flowchart TD
     gate --> res{"result?"}
     res -->|"[merged]"| done(((" "))):::final
     res -->|"[refused: busy]"| wait("wait for the other merge")
-    wait --> rebase("rebase onto master as one commit,<br/>and force-push")
+    wait --> rebase("run scripts/squash-and-push again: one commit<br/>on the newest master, checked and force-pushed")
     res -->|"[refused: behind master]"| rebase
     res -->|"[refused: several commits]"| rebase
     rebase --> pipe
@@ -34,8 +34,9 @@ flowchart TD
 - **A branch is squashed before it is pushed**, so each commit that gets to
   GitHub is checked, and its message is the pull request's title and
   description. Nothing stops a push of several commits, but the gate refuses
-  the pull request (`Single_Commit_Branch`). A change after a review amends the
-  one commit, and is force-pushed.
+  the pull request (`Single_Commit_Branch`). `scripts/squash-and-push` does it all
+  (`Squash_Before_Push`, section 7), also again after a review. By hand, amend
+  the one commit and force-push it.
 - **One definition of the checks.** `check-commit.yml` is a workflow that
   other workflows call: it checks out one commit, installs the tools and
   runs `scripts/check`, within a time limit. The check pipeline and the gate
@@ -321,10 +322,103 @@ again.
    refused as second, as behind master and for a failing test.
 
 **Before a clone pulls the first squashed commit, its hooks have to be
-turned off**, with the commands in step 6 of "For developers" in
+turned off**, with the commands in step 7 of "For developers" in
 [`README.md`](../../README.md#for-developers). They refuse that commit and
 advise a merge and a push, which is wrong now. If they are still on once the
 commit is in, they refuse every new commit and branch.
+
+## 7. Squash, check and push a branch
+
+`scripts/squash-and-push` takes a working branch to GitHub as one checked commit
+(`Squash_Before_Push`). It is started on that branch, on the developer's own
+computer.
+
+```mermaid
+flowchart TD
+    start((" ")):::initial --> fit{"on a branch other than master, with all of<br/>the history, and nothing uncommitted?"}
+    fit -->|"[no]"| stop("say why, and what to do.<br/>Nothing is pushed")
+    fit -->|"[yes]"| ask("ask for master's tip and the branch's on GitHub,<br/>and fetch master")
+    ask --> theirs{"does the branch on GitHub have a commit<br/>that is neither in the working branch<br/>nor made by this command?"}
+    theirs -->|"[yes]"| stop
+    theirs -->|"[no]"| msg{"is there a message<br/>that the gate would take?"}
+    msg -->|"[no]"| stop
+    msg -->|"[yes]"| shown{"was a commit shown with --no-push,<br/>and the branch or the message<br/>changed since?"}
+    shown -->|"[yes, and this is without --no-push]"| stop
+    shown -->|"[no, or --no-push again]"| squash{"merge the working branch with master,<br/>aside from the checkout: a conflict?"}
+    squash -->|"[yes, or nothing changed]"| stop
+    squash -->|"[no]"| known{"did a commit with this content, message<br/>and master's tip as parent pass before?"}
+    known -->|"[yes: take that one]"| later
+    known -->|"[no]"| made("make that commit, and show its message,<br/>the files it changes and where it is to go")
+    made --> check("check it out in a temporary clone, run<br/>its scripts/check there, and remove the clone")
+    check --> passed{"passed?"}
+    passed -->|"[no]"| stop
+    passed -->|"[yes]"| note("note that this commit passed")
+    note --> later{"--no-push?"}
+    later -->|"[yes]"| show("note that it was shown, and<br/>say how to push it later")
+    later -->|"[no]"| moved{"has master moved<br/>on GitHub since?"}
+    moved -->|"[yes]"| stop
+    moved -->|"[no]"| push{"push the commit as the branch, only if the<br/>branch there is still as it was: pushed?"}
+    push -->|"[no]"| stop
+    push -->|"[yes]"| next("say what is next: open the pull request,<br/>or change its title and description with the message")
+    show --> e1(((" "))):::final
+    next --> e1
+    stop --> e2(((" "))):::final
+
+    classDef initial fill:#000,stroke:#000
+    classDef final fill:#000,stroke:#000
+```
+
+- **The working branch is only read.** The squash is a merge that git works out
+  without a checkout (`git merge-tree`, git 2.38 or newer), so no file, index or
+  branch changes, also not if it conflicts. To solve a conflict, merge or
+  rebase onto master on the working branch, and run it again.
+- **The commit that is checked is the one that is pushed.** The checks run in a
+  clone in a temporary folder, which shares the repository's objects and runs
+  no git hooks. What they leave there can't get into the commit, and the
+  repository doesn't know of the clone. Uncommitted and untracked files stop
+  the command, since they would be missing from the commit without anyone
+  noticing. It can't notice files that git is told to overlook: those that are
+  ignored, or marked `assume-unchanged` or `skip-worktree`.
+- **The message** comes from `-F <file>`, or `-F -` for the command's input. If
+  none is given, it is the one from the last time for this branch, or else that
+  of the branch's only commit on top of master. If there is neither, the
+  command stops and says to give one.
+- **The message is checked first**, by the rules of the gate that it can break
+  (section 2): it needs a title and a description, no text that makes GitHub
+  skip workflows, and no wrong `Release` line. That takes no time, and the gate
+  would refuse it minutes later.
+- **`--no-push`** is for showing the commit to someone before it leaves the
+  computer. The command without it then pushes that very commit, without
+  checking it again. If only master has moved, it makes and checks a new
+  commit of the same change. If the branch or the message has changed, it stops:
+  nobody has seen that commit, so it takes another `--no-push` first. It stops
+  too if `--no-push` has only failed so far.
+- **What it remembers** is in git's own configuration of the branch, beside the remote
+  it tracks: the message, the commit that passed, the one that was pushed, and
+  which state of the branch and the message was shown. So it follows the branch when that is
+  renamed, and goes when it is deleted. A failed check keeps the message.
+- **Nobody else's work is overwritten.** The push replaces the branch on GitHub,
+  so the command stops if the commit there is someone else's, such as a suggestion
+  accepted on the web page. Merge it into the working branch, and run the
+  command again. A push by someone else during the checks is refused by git
+  itself (`--force-with-lease` with the commit that was seen, and never
+  `--force`).
+- **Where to**: master is fetched from the remote that the local master tracks.
+  The branch goes to the remote that git is set to push it to, or else to the
+  same one. From a fork that has to be set (`remote.pushDefault`), as
+  `README.md` says. Both are shown before the checks start.
+- **Git's settings and the caller's shell** don't change what it does: it clears the
+  variables that point git at a repository, which an alias or a hook sets, and
+  pushes the commit alone, no tags.
+- **If it is stopped**, it stops the checks, and removes the clone. If it is
+  killed outright (`kill -9`), the clone stays in the temporary folder, and the
+  checks run to their end there. Nothing is pushed.
+- **It uses git alone**, and no login to GitHub but the one that git pushes with. So
+  it opens no pull request, and doesn't see whether there is one.
+- **It is no gate.** Anyone can push without it. The check pipeline checks the
+  commit again, and the merge gate decides.
+- **Exit status**: 0 if it did what was asked, 1 if it stopped, 2 on wrong use
+  or if this machine lacks what the checks need.
 
 ## Traceability
 
@@ -335,6 +429,7 @@ commit is in, they refuse every new commit and branch.
 | 3. Which part of the version a change raises | `Semantic_Version`, `Version_Override`, `Gate_Isolation` |
 | 4. Who can do what | `Gate_Isolation`, `Only_Gate_Changes_Master` |
 | 5. Settings | `Only_Gate_Changes_Master`, `Repository_Settings` |
+| 7. Squash, check and push a branch | `Squash_Before_Push` |
 
 ## Decisions made while drawing
 
@@ -347,6 +442,10 @@ commit is in, they refuse every new commit and branch.
 | Skip tests that passed before? | No. The gate checks one commit for each pull request, not every commit of a branch, and on GitHub's machines. |
 | Start the gate with a command, a label or a comment? | A command. A label or a comment starts a workflow with text from others in it, and names no commit. |
 | Record the calculated part, or calculate it again for the release? | Record it, as the line that an author can write too. Calculating again could give something else than the owner was shown. |
+| Check now and push later? | Yes, with `--no-push`: the owner approves a change before it is pushed, and the checks take minutes. What is pushed later is the very commit that passed. |
+| Check in a worktree, or in a clone? | In a clone that shares the objects. A worktree is registered in the repository, and stays so if the command is killed. |
+| Open the pull request in the same command? | No. It would need a login to GitHub's API beside git's, and it is one command more, or a form on the web page. |
+| Keep the squashed commit on a branch? | No. A second branch for each one has to be cleaned up, and is easily mistaken for the working branch. |
 | Keep the name `scripts/merge`? | Yes. It is still how a change is merged, and agents and people know it. |
 
 ## What was tried
