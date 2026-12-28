@@ -274,6 +274,11 @@ To work on trlc-gui, in a fresh clone:
    several commits is refused when it is to be merged. GitHub's web page adds
    a commit for each change made there, so squash those too.
 
+   The merge gate works out whether the change raises the major, minor or patch
+   part of the next version, and says so on the pull request. If that is wrong,
+   put a line such as `Release: minor` in the commit message and the
+   description. Only the owner may ask for `major`.
+
    After a review, or when master has moved, change that one commit, rebase
    it onto master, and push again with `git push --force-with-lease`.
 

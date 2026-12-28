@@ -34,6 +34,7 @@ jobs:
       admitted: ${{ steps.admit.outputs.admitted }}
       title: ${{ steps.admit.outputs.title }}
       message: ${{ steps.admit.outputs.message }}
+      release: ${{ steps.admit.outputs.release }}
       reason: ${{ steps.admit.outputs.reason }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -102,6 +103,7 @@ jobs:
           SHA: ${{ inputs.sha }}
           TITLE: ${{ needs.admit.outputs.title }}
           MESSAGE: ${{ needs.admit.outputs.message }}
+          RELEASE: ${{ needs.admit.outputs.release }}
         run: scripts/hosted-gate merge
 
   report:

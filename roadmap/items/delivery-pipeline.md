@@ -4,7 +4,7 @@ title = "Release to PyPI and GitHub by itself after a merge"
 bucket = "now"
 rank = 3
 filed = 2026-12-27
-gate = "a merge that changes src/ is seen to give the version that the merge gate showed as a tag, on PyPI and as a GitHub release, and a merge that changes only documentation to give none; each install command in README.md is seen to work from PyPI"
+gate = "a merge that changes src/ is seen to give a version that raises the part the merge gate showed, as a tag, on PyPI and as a GitHub release, and a merge that changes only documentation to give none; each install command in README.md is seen to work from PyPI"
 depends_on = ["packaging-requirements", "pypi-package"]
 updated = 2026-12-28
 
@@ -15,8 +15,8 @@ files = ["requirements/process.trlc", "docs/process/merge-gate.md", "scripts/set
 Have a pipeline on GitHub, `delivery.yml`, bring external services up to date after each merge. Its first delivery is a new version on PyPI and GitHub when a merge changes what users install.
 
 Agreed with the user on 2026-12-28, in three pull requests:
-1. **Trial**: `delivery.yml`, started by hand, builds the package with a trial version, such as 0.1.0.dev1, and uploads it to TestPyPI. That shows the login and the project's page to work.
-2. **Versions**: the gate calculates the version and shows it, with the override.
+1. **Trial**: `delivery.yml`, started by hand, builds the package with a trial version, such as 0.1.0.dev1, and uploads it to TestPyPI. That shows the login and the project's page to work. Done on 2026-12-28: 0.1.0.dev1 was uploaded by the first run, the user found the page right, and it was seen to install from TestPyPI on Debian's Python and to open a project.
+2. **Versions**: the gate works out which part of the version a change raises, shows it and records it in the commit on master, with the override. The number itself is worked out by the release, in step 3.
 3. **Going live**: each merge that changes the package makes a release, and README.md switches to the commands of `Install_From_PyPI`. Merging this one publishes 0.1.0.
 
 - Implement and verify `TRLC_GUI_Process.Delivery_Pipeline`
@@ -32,8 +32,7 @@ Why it matters: trlc-gui can be installed only from a clone today, and nothing p
 
 For the design to settle:
 - **Where the version is kept**: the tag is the version, and the pipeline sets it in its own checkout before it builds. pyproject.toml on master has the placeholder 0.0.0, which an install from a clone then shows (user, 2026-12-28).
-- **How the gate calculates the version.** It has to know which product requirements are implemented before and after the change, as `scripts/traceability.py` does from the open roadmap items. It may read files from the pull request, but not run any of its code (`Gate_Isolation`).
-- **How a release learns what each merged change raises**, when several are delivered together: the pipeline can read `Release:` lines in the commit messages on master, but the parts that the gate calculated have to be recorded somewhere, or calculated again.
+- **Who may make a version's tag**: anyone with write access can push one today, and the gate and the release go by them. `scripts/setup-github` has to protect the tags `v*`, in step 3.
 - **How a failed delivery is completed**, at each step: tagged but not on PyPI, on PyPI but with no GitHub release, or only one of the two files uploaded.
 - **The first version is 0.1.0**, decided by the user on 2026-12-28. There is no release to compare with, so the first run releases.
 - **The login**: PyPI's trusted publishing, so that no password is stored, in a job that builds nothing, from an environment that only master may use: `testpypi` for TestPyPI, and `pypi` for the real one. `scripts/setup-github` has to know both. Both environments were made, and the pending publishers registered on TestPyPI and PyPI, on 2026-12-28, for the workflow `delivery.yml`. TestPyPI is for trials only: a release doesn't go there first.

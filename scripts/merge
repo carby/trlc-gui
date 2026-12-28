@@ -4,7 +4,9 @@ commit, wait for it, and say how it went. See docs/process/merge-gate.md.
 
     scripts/merge <number>
 
-It decides nothing and touches no local branch: the gate checks and merges.
+It says which part of the version the gate has found, so that the run can be
+stopped. It decides nothing and touches no local branch: the gate checks and
+merges.
 gh has to be logged in as the owner.
 
 Exit 0: merged, and the gate's run succeeded. 1: not merged. 2: wrong use,
@@ -18,6 +20,7 @@ import traceback
 import unicodedata
 
 from github_api import Failed, api, commit_message, pages
+from version_rules import WrongLine, asked_for
 
 REPOSITORY = "carby/trlc-gui"
 API = f"repos/{REPOSITORY}"
@@ -26,6 +29,8 @@ GATE_RUNS = f"{API}/actions/workflows/gate.yml/runs?per_page=100"
 OWNER = REPOSITORY.split("/")[0]
 # Who the gate's comments are from.
 BOT = "github-actions[bot]"
+# How the gate's comment from the start of a run begins.
+STARTED = "Merge gate: started "
 
 # Seconds between looks at the run, and how long to go on looking.
 POLL = 10
@@ -80,6 +85,35 @@ def show(pull):
     title = " ".join(pull["title"].split("\n"))
     message = commit_message(pull["body"] or "", pull["number"])
     print(indented(f"{title}\n\n{message}") + "\n", flush=True)
+
+
+def check_release_lines(pull):
+    """Say what the gate will make of the Release lines (Version_Override).
+    Only advice: the gate decides."""
+    try:
+        asked = asked_for(f"{pull['title']}\n\n{pull['body'] or ''}")
+    except WrongLine as wrong:
+        say(f"Warning: the gate will refuse this: {wrong}")
+        return
+    if asked is not None:
+        say(f"The title or the description asks for: {asked}.")
+        return
+    say("The gate adds a line `Release: <part>`, with the part of the version "
+        "that it calculates.")
+    try:
+        message = read(lambda: api(
+            "GET", f"{API}/git/commits/{pull['head']['sha']}"))["message"]
+    except Failed as error:
+        say(f"Warning: couldn't read the commit's message: {error}")
+        return
+    try:
+        in_commit = asked_for(message) is not None
+    except WrongLine:
+        in_commit = True
+    if in_commit:
+        say("Warning: the commit's message has a Release line, but the title "
+            "and the description have none, and the one on master is made "
+            "from those.")
 
 
 def check_pipeline(pull):
@@ -162,8 +196,9 @@ def start(number, sha, progress):
     return find_run(f"gate pull request {number} at {sha}", newest)
 
 
-def wait_for(run):
-    """The run's conclusion, or None after LIMIT seconds."""
+def wait_for(run, meanwhile):
+    """The run's conclusion, or None after LIMIT seconds. meanwhile() is
+    called after each look that finds it still going."""
     end = time.monotonic() + LIMIT
     failing = False
     while time.monotonic() < end:
@@ -176,20 +211,49 @@ def wait_for(run):
             if not failing:
                 say(f"Couldn't read the run, trying again: {error}")
             failing = True
+        else:
+            meanwhile()
         time.sleep(POLL)
     return None
 
 
-def gates_comment(number, link):
-    """What the gate said on the pull request about this run, or None."""
-    comments = read(lambda: pages(f"{API}/issues/{number}/comments"))
+def said_about(comments, link):
+    """What the gate's comments about this run say, the oldest first."""
     said = [comment["body"].rstrip() for comment in comments
             if (comment["user"] or {}).get("login") == BOT]
     # Another run's comment can name this one, but doesn't end with it.
-    said = [text for text in said
-            if text.endswith(f"[The run]({link}).")
-            and not text.startswith("Merge gate: started ")]
+    return [text for text in said if text.endswith(f"[The run]({link}).")]
+
+
+def gates_comment(number, link):
+    """How the gate said that this run went, or None."""
+    comments = read(lambda: pages(f"{API}/issues/{number}/comments"))
+    said = [text for text in said_about(comments, link)
+            if not text.startswith(STARTED)]
     return said[-1] if said else None
+
+
+def start_comment(number, link):
+    """Prints the gate's comment from the start of this run, once, as soon as
+    it is there: it says which part of the version the merge will raise."""
+    shown = False
+
+    def look():
+        nonlocal shown
+        if shown:
+            return
+        # Not being able to read it stops nothing: the next look tries again.
+        try:
+            comments = pages(f"{API}/issues/{number}/comments")
+            said = [text for text in said_about(comments, link)
+                    if text.startswith(STARTED)]
+        except (Failed, ValueError, KeyError, TypeError):
+            return
+        if said:
+            shown = True
+            print("\n" + indented(said[0]) + "\n", flush=True)
+
+    return look
 
 
 def run_link(run):
@@ -207,6 +271,7 @@ def merge(number, progress):
         return 1
     sha = pull["head"]["sha"]
     show(pull)
+    check_release_lines(pull)
     check_pipeline(pull)
 
     run = start(number, sha, progress)
@@ -218,7 +283,7 @@ def merge(number, progress):
     link = run_link(run)
     say(f"The gate's run has started, waiting for it: {link}")
 
-    conclusion = wait_for(run)
+    conclusion = wait_for(run, start_comment(number, link))
     if conclusion is None:
         say(f"The run isn't done after {LIMIT // 60} minutes, and may still "
             f"merge: {link}")

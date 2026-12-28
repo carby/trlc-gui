@@ -88,11 +88,14 @@ def pages(path, key=None):
     return items
 
 
-def commit_message(description, number):
+def commit_message(description, number, release=None):
     """The message below the title of the commit that a pull request becomes:
-    its description, and its number, which GitHub turns into a link. It joins
-    any trailers at the end, since they only count in the last paragraph."""
+    its description, the part of the version if a line is to be added for it,
+    and its number, which GitHub turns into a link. They join any trailers at
+    the end, since those only count in the last paragraph."""
     text = description.replace("\r\n", "\n").strip("\n").rstrip()
     last = re.split(r"\n[ \t]*\n", text)[-1]
     joins = all(map(TRAILER.match, last.split("\n")))
-    return text + ("\n" if joins else "\n\n") + f"Pull-request: #{number}"
+    added = "" if release is None else f"Release: {release}\n"
+    return (text + ("\n" if joins else "\n\n") + added
+            + f"Pull-request: #{number}")

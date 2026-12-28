@@ -1,0 +1,117 @@
+"""Which part of the version a change raises (Semantic_Version,
+Version_Override). The design is in docs/process/merge-gate.md.
+
+Only decisions on text, with no requests, for the merge gate now and the
+release later. The text is from a pull request, so it is only read.
+"""
+
+import re
+
+from traceability import PENDING
+
+PARTS = ("major", "minor", "patch")
+# The start of a line that means to be a Release line.
+STARTS = re.compile(r"release\s*:")
+# What can hide or imitate a requirement in a TRLC file.
+NOT_CODE = re.compile(
+    r'"""[\s\S]*?"""|\'\'\'[\s\S]*?\'\'\''  # text over several lines
+    r'|"(?:\\"|[^"\n])*"'                   # text
+    r"|//[^\n]*|/\*[\s\S]*?(?:\*/|\Z)")     # comments
+REQUIREMENT = re.compile(
+    r"(?<![\w.])(?:TRLC_GUI\.)?Requirement\s+(\w+)\s*\{")
+# A release's tag from 1.0.0 on.
+STABLE = re.compile(r"v[1-9][0-9]*(\.(0|[1-9][0-9]*)){2}")
+# How many requirements of a kind are named.
+NAMED = 5
+
+
+class WrongLine(Exception):
+    """A Release line that can't be followed, told to its author."""
+
+
+class Unclear(Exception):
+    """Why the part can't be calculated."""
+
+
+def asked_for(text):
+    """The part that the Release lines of a commit message ask for, or None."""
+    asked = None
+    for line in text.splitlines():
+        # A mistyped line is refused rather than passed over in silence.
+        if not STARTS.match(line.strip().lower()):
+            continue
+        part = next((part for part in PARTS
+                     if line.rstrip() == f"Release: {part}"), None)
+        if part is None:
+            # It goes into a comment, between backticks, and into the log,
+            # where GitHub's runner takes ##[...] anywhere for a command.
+            quoted = line.rstrip()[:80].replace("`", "").replace(
+                "##[", "## [")
+            raise WrongLine(
+                f"`{quoted}` isn't a valid Release line. Write `Release: "
+                "major`, `Release: minor` or `Release: patch`, with nothing "
+                "before or after it, or start no line with `Release:`.")
+        if asked not in (None, part):
+            raise WrongLine(f"Two Release lines differ: `Release: {asked}` "
+                            f"and `Release: {part}`. Keep one of them.")
+        asked = part
+    return asked
+
+
+def requirements(text):
+    """The names of the requirements in the text of gui.trlc."""
+    return set(REQUIREMENT.findall(NOT_CODE.sub("\n", text)))
+
+
+def waiting(items):
+    """The product requirements that open items say to implement."""
+    return {name.removeprefix("TRLC_GUI.")
+            for item in items for name in PENDING.findall(item)
+            if name.startswith("TRLC_GUI.")}
+
+
+def listed(names):
+    """The names, as far as a comment has room for them."""
+    names = sorted(names)
+    text = ", ".join(f"`{name}`" for name in names[:NAMED])
+    if len(names) > NAMED:
+        text += f" and {len(names) - NAMED} more"
+    return text
+
+
+def calculate(before, after, stable):
+    """The part, and the reason for it. before and after are each the text of
+    gui.trlc and the texts of the open items. stable says whether 1.0.0 is
+    out."""
+    (text_before, items_before), (text_after, items_after) = before, after
+    if text_after is None:
+        raise Unclear("the commit has no requirements/gui.trlc")
+    there_before = requirements(text_before)
+    there_after = requirements(text_after)
+    gone = there_before - there_after
+    unsure = gone & waiting(items_before)
+    if unsure:
+        raise Unclear(f"the change removes {listed(unsure)}, which an open "
+                      "item named, so it may never have been implemented")
+    new = ((there_after - waiting(items_after))
+           - (there_before - waiting(items_before)))
+
+    reason = []
+    if gone:
+        since = "" if stable else ", before 1.0.0"
+        reason.append(f"removes {listed(gone)}{since}")
+    if new:
+        reason.append(f"implements {listed(new)}")
+    if gone and stable:
+        part = "major"
+    elif gone or new:
+        part = "minor"
+    else:
+        part = "patch"
+    return part, ("; ".join(reason)
+                  or "no product requirement implemented or removed")
+
+
+def is_stable(tags):
+    """Whether 1.0.0 or a later release is among the tags."""
+    return any(STABLE.fullmatch(tag) for tag in tags)

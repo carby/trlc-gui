@@ -119,6 +119,12 @@ The user's approval of the diff covers these three, if the lead has said so
 when asking, and what is pushed is what was approved. To show the user the
 diff on GitHub, the lead can open the pull request before step 5.
 
+When asking, the lead also names the part of the version that the change should
+raise, by the rules in [`merge-gate.md`](merge-gate.md), section 3. The gate
+works it out itself and says it in its first comment on the pull request, which
+`scripts/merge` shows. If the two differ, the agent tells the lead at once, and
+the lead stops the run and asks the user.
+
 - **Busy**: the agent waits until the other merge is done and tries again.
 - **Behind master**, or **several commits**: the lead makes the branch one
   commit on top of master, pushes with `--force-with-lease` and starts again.

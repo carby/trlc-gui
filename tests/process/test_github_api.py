@@ -84,6 +84,16 @@ def test_the_number_is_the_last_line_of_the_message(description, message):
     assert github_api.commit_message(description, 5) == message
 
 
+@pytest.mark.parametrize("description, message", [
+    ("Because.", "Because.\n\nRelease: minor\nPull-request: #5"),
+    ("Because.\n\nFixes: #1\n",
+     "Because.\n\nFixes: #1\nRelease: minor\nPull-request: #5"),
+])
+def test_the_part_of_the_version_comes_before_the_number(description, message):
+    # lobster-trace: TRLC_GUI_Process.Semantic_Version
+    assert github_api.commit_message(description, 5, "minor") == message
+
+
 def test_git_sees_the_number_and_the_trailers_beside_it():
     # lobster-trace: TRLC_GUI_Process.Linear_Master
     for above in "", "Because.\n\n":

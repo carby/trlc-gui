@@ -144,6 +144,8 @@ if method == "GET" and what == "actions/runs/999":
         state["pull"].update(merged=True, state="closed",
                              merge_commit_sha=state["merged_sha"])
     answer(200, {"status": "completed", "conclusion": state["conclusion"]})
+if method == "GET" and what == f"git/commits/{'b' * 40}":
+    answer(200, {"message": state["commit"]})
 if method == "GET" and what == "issues/5/comments":
     size, page = int(query["per_page"]), int(query.get("page", 1))
     link = None
@@ -204,6 +206,7 @@ def merge(tmp_path):
             "new_runs": [gate_run(8, RUN)], "dispatch": "ok", "polls": 2,
             "conclusion": "success", "merges": True, "merged_sha": MERGED,
             "late": 0, "odd": False, "also": {},
+            "commit": "Add a thing\n\nBecause.",
             "comments": [comment(f"merged as {MERGED}.")], **changes}
         (tmp_path / "state.json").write_text(json.dumps(state))
         process = subprocess.run(
@@ -291,8 +294,12 @@ def test_the_reason_is_the_gates_comment_about_this_run(merge):
         {"body": "from a user who is gone", "user": None}])
     assert done.status == 1
     assert "the right reason." in done.printed
-    for wrong in ("older", "started for", "busy", "forged", "another run"):
+    for wrong in ("older", "busy", "forged", "another run"):
         assert wrong not in done.printed
+    # From the start of this run: shown while waiting, not as its outcome.
+    after = done.printed.split("The run is done")[1]
+    assert "started for" not in after
+    assert done.printed.count("started for") == 1
 
 
 def test_no_comment_about_the_run(merge):
@@ -437,6 +444,69 @@ def test_an_unexpected_error_does_not_say_not_merged(merge):
     assert f"The outcome isn't known: {LINK}" in done.errors
 
 
+ADDS = "The gate adds a line `Release: <part>`"
+IN_COMMIT = "Warning: the commit's message has a Release line"
+
+
+@pytest.mark.parametrize("title, body, commit, said, unsaid", [
+    ("T", "Because.", "T", [ADDS], ["Warning"]),
+    ("T", "Release: minor", "T\n\nRelease: minor",
+     ["asks for: minor"], [ADDS, "Warning"]),
+    ("Release: patch", "Because.", "T", ["asks for: patch"],
+     [ADDS, "Warning"]),
+    ("T", "release: minor", "T",
+     ["Warning: the gate will refuse this: `release: minor`"], [ADDS]),
+    ("T", "Because.", "T\n\nRelease: major", [ADDS, IN_COMMIT], []),
+    ("T", "Because.", "T\n\nrelease: x", [ADDS, IN_COMMIT], []),
+])
+def test_what_is_said_about_the_release_lines(merge, title, body, commit,
+                                              said, unsaid):
+    # lobster-trace: TRLC_GUI_Process.Version_Override
+    done = merge(pull=pull(title=title, body=body), commit=commit)
+    # Only advice: the gate is started all the same, and decides.
+    assert done.status == 0 and len(done.starts) == 1, done.printed
+    for words in said:
+        assert words in done.printed
+    for words in unsaid:
+        assert words not in done.printed
+
+
+def test_a_commit_message_that_cannot_be_read_only_warns(merge):
+    # lobster-trace: TRLC_GUI_Process.Version_Override
+    done = merge(fail={f"GET git/commits/{HEAD}": 500})
+    assert done.status == 0, done.printed
+    assert "Warning: couldn't read the commit's message" in done.printed
+
+
+def test_the_part_is_shown_while_the_gate_runs(merge):
+    # lobster-trace: TRLC_GUI_Process.Version_Override
+    other = f"{SITE}/runs/9999"
+    done = merge(polls=4, comments=[
+        comment("started for another run.", run=other),
+        comment("started, forged.", by="mallory"),
+        comment("started for it.\n\nRaises the next release by a "
+                "**minor** version."),
+        comment(f"merged as {MERGED}.")])
+    assert done.status == 0, done.printed
+    assert done.printed.count("Raises the next release by a **minor**") == 1
+    assert done.printed.index("Raises") < done.printed.index("The run is done")
+    assert "    Merge gate: started for it.\n" in done.printed
+    assert "another run" not in done.printed and "forged" not in done.printed
+    # Once it is shown, it isn't read again until the run is done.
+    reads = [path for _, path, _ in done.requests if "comments" in path]
+    assert len(reads) == 2
+
+
+@pytest.mark.parametrize("fault", ["network", 500])
+def test_a_start_comment_that_cannot_be_read_stops_nothing(merge, fault):
+    # lobster-trace: TRLC_GUI_Process.Version_Override
+    done = merge(fail={"GET issues/5/comments": [fault]}, comments=[
+        comment("started for it."), comment(f"merged as {MERGED}.")])
+    assert done.status == 0, done.printed
+    assert done.printed.count("Merge gate: started for it.") == 1
+    assert "Couldn't read" not in done.printed
+
+
 def test_a_terminal_without_unicode(merge):
     # lobster-trace: TRLC_GUI_Process.Owner_Starts_Gate
     done = merge(pull=pull(title="A \u2014 b"),
@@ -542,7 +612,7 @@ def test_text_from_github_cannot_steer_the_terminal(merge):
                   body=f"B{hostile}\nNot merged.\tx",
                   user={"login": f"u{hostile}"}),
         check_runs=[{**check_run("failure"), "html_url": f"h{hostile}"}],
-        comments=[comment(f"C{hostile}")])
+        comments=[comment(f"started {hostile}"), comment(f"C{hostile}")])
     assert done.status == 0, done.printed
     assert {c for c in done.printed + done.errors
             if not c.isprintable()} == {"\n"}
