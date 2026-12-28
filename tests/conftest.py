@@ -9,6 +9,7 @@ wait_for_load(app): run Tk until app's load is in and shown.
 expected_python(): the interpreter the tests should be running on.
 README_PREPARE and the other README_ constants: the README's commands, and
 the headings that the application's messages name.
+PYPI_COMMANDS: the commands that install trlc-gui from PyPI.
 collection_resumed: after the whole run, gc is on and nothing more frozen.
 FakeWatcher: stands in for FileWatcher in UI tests.
 """
@@ -45,6 +46,28 @@ README_UNINSTALL = "uv tool uninstall trlc-gui"
 # tests hold README.md to them, and the application's tests the messages.
 README_INSTALL_SECTION = "Install, update and uninstall"
 README_PROBLEMS_SECTION = "Known problems"
+
+# The command lines of process activity diagram 7, as given there: for each
+# way of installing the latest release from PyPI. README.md is to give them
+# once there is a release.
+PYPI_COMMANDS = {
+    "pip": {
+        "install": "pip install trlc-gui",
+        "update": "pip install --upgrade trlc-gui",
+        "uninstall": "pip uninstall trlc-gui",
+    },
+    "uv pip": {
+        "install": "uv pip install trlc-gui",
+        "update": "uv pip install --upgrade trlc-gui",
+        "uninstall": "uv pip uninstall trlc-gui",
+    },
+    "uv tool": {
+        "install": ('uv tool install --no-managed-python'
+                    ' --python "$(command -v python3)" trlc-gui'),
+        "update": "uv tool upgrade trlc-gui",
+        "uninstall": "uv tool uninstall trlc-gui",
+    },
+}
 
 
 def expected_python(root=ROOT):

@@ -21,7 +21,7 @@ Have a pipeline on GitHub release a new version after each merge that changes wh
 
 These requirements changed on 2026-12-28 and are ahead of what is built:
 - **`Getting_Started_Guide`:** README.md, and `tests/process/test_readme.py` with it, still gives the install from a clone on uv's Python 3.13. It switches to the commands of `Install_From_PyPI` in the pull request that turns the pipeline on, and the install from a clone moves to its part for developers (`Developer_Guide`).
-- **`docs/process/` and `docs/gui/package-diagrams.md`** still draw uv's Python 3.13 as the normal install.
+- **`docs/process/activity-diagrams.md`**: diagram 7 becomes the users' way to install, and diagram 3, whose notes still call uv's Python 3.13 the normal install, the developers'.
 
 Why it matters: trlc-gui can be installed only from a clone today, and nothing publishes it.
 
@@ -30,7 +30,7 @@ For the design to settle:
 - **How the gate calculates the version.** It has to know which product requirements are implemented before and after the change, as `scripts/traceability.py` does from the open roadmap items. It may read files from the pull request, but not run any of its code (`Gate_Isolation`).
 - **How a release learns what each merged change raises**, when several are delivered together: the pipeline can read `Release:` lines in the commit messages on master, but the parts that the gate calculated have to be recorded somewhere, or calculated again.
 - **How a failed delivery is completed**, at each step: tagged but not on PyPI, on PyPI but with no GitHub release, or only one of the two files uploaded.
-- **The first version.** There is no release to compare with, so the first run releases. Suggested: 0.1.0.
+- **The first version is 0.1.0**, decided by the user on 2026-12-28. There is no release to compare with, so the first run releases.
 - **The login.** Suggested: PyPI trusted publishing, so that no password is stored, from an environment that only master may use, in a job that builds nothing. `scripts/setup-github` then has to know the environment. The owner registers the publisher on PyPI by hand, which can be done before the first upload.
 - **The trigger.** The gate merges as a GitHub App, whose merges should start a workflow on master, unlike those made with the token of a workflow. Not tried yet.
 

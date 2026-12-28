@@ -411,7 +411,7 @@ Two faults of the installation have a message of their own, tested in
 
 | Fault | How it's injected | Expected |
 |---|---|---|
-| Tkinter can't be imported (`Missing_Tkinter_Hint`) | `sys.modules["tkinter"] = None`, an `ImportError` naming a missing libtk, and a real process where the import fails | the reason, the Python's version and place, `python3-tk` and the README's section on stderr, no stack trace, exit status 1; `--help` and `--version` still work. An `ImportError` in trlc-gui's own modules isn't caught (`Errors_To_Stderr`) |
+| Tkinter can't be imported (`Missing_Tkinter_Hint`) | `sys.modules["tkinter"] = None`, an `ImportError` naming a missing libtk, and a real process where the import fails | the reason, the Python's version and place, `python3-tk`, for any other Python a reinstall on one that has Tkinter, such as uv's, and the README's section on stderr, no stack trace, exit status 1; `--help` and `--version` still work. An `ImportError` in trlc-gui's own modules isn't caught (`Errors_To_Stderr`) |
 | The machine has no fonts (`Missing_Fonts_Hint`) | a `TclError` with Tk's `failed to allocate font`, from `Tk()` as with Tk 9, and from measuring a font as with Tk 8.6; and a real process with Xvfb and a `FONTCONFIG_FILE` that names no font directory, which meets the one or the other by the Python it runs on | `fontconfig` and the README's section on stderr, without Tcl's trace, exit status 1; any other `TclError` is still printed as it is |
 | Standard error is missing or can't be written | stderr `None`, or one whose write and flush raise `OSError` | an error that is printed doesn't go to stdout or raise; the exit status is still 1 |
 
@@ -494,6 +494,22 @@ doesn't stop reading.
   from the index, so it needs the network unless uv's cache has the index
   pages. A failed step names itself, its stderr and the uv version: the
   test is written against uv 0.14.
+- **The package** (`Package_Contents`), in the same file, on the wheel and
+  the sdist that `uv build` makes there: the wheel has the clone's modules,
+  byte for byte, its metadata and `LICENSE`, and nothing else; the wheel that
+  `uv build` makes from the sdist is the same as one built straight from the
+  source; and the metadata of both has the description, `README.md`, the
+  links, Linux and each supported Python version.
+- **Install from PyPI** (`Install_From_PyPI`, process activity diagram 7), in
+  `tests/system/test_pypi_install.py`: two wheels in a directory stand in for
+  PyPI, given in `UV_FIND_LINKS` and `PIP_FIND_LINKS`. pip and `uv pip`, in an
+  active virtual environment, and `uv tool` on the system's Python, install
+  the first, update to the second and uninstall it, with the commands of the
+  diagram as they are. After each, `trlc-gui --version`, run by name, says
+  which one it is, and the Python is still the one under test, which stands in
+  for the system's. The wheels' versions are higher than any release and new
+  for each run, so neither PyPI's nor uv's cached copy is taken for them. It
+  needs the network, for the dependencies and pip.
 
 ### 4.6 Non-functional tests
 
@@ -596,7 +612,7 @@ Inspection (I), Analysis (A) and Demonstration (D, a manual check).
 | `Command_Line_Launch` | T | System (installability): installed as a uv tool, `trlc-gui` runs by name from another directory; installed into a virtual environment, it runs by name while that is active |
 | `Local_Build_And_Install` | T | System (section 4.5, install from a clone): `uv build` of a clone gives a wheel and an sdist with every module; `uv tool install --managed-python --python 3.13 <clone>` (no `uv.lock` constraints, so it needs the network) gives a `trlc-gui` that runs by name, on that Python and its Tcl/Tk (or those of the Python `scripts/check --python` names), with trlc within `pyproject.toml`'s range; after each of two `git pull`s, `uv tool upgrade --reinstall trlc-gui` installs the change, on the same Python; `uv tool uninstall trlc-gui` removes it |
 | `Package_Contents` | T, I, D | System, on the wheel and the sdist built from a clone: the wheel has the modules in `src/`, its metadata and `LICENSE`, and nothing else; a wheel built from the sdist has the same files; the metadata of both has each field that the requirement lists, with `README.md` as the long description. Process: `README.md` has no relative link. Review: the links lead where they say. After the first release, its page on PyPI is seen to show the README |
-| `Install_From_PyPI` | T, D | System, with the built wheel in place of PyPI: pip and `uv pip` install it into an existing virtual environment, and `uv tool install` on the system's Python; each is updated to a newer version and uninstalled, with the README's commands but for where the package comes from. Process: none of those commands names a Python version. After a release, each command is seen to work from PyPI as written, in a container |
+| `Install_From_PyPI` | T, D | System, with the built wheel in place of PyPI: pip and `uv pip` install it into an existing virtual environment, and `uv tool install` on the system's Python; each is updated to a newer version and uninstalled, with the commands of process activity diagram 7, which `README.md` takes over with the first release; none of them names a Python version. After a release, each command is seen to work from PyPI as written, in a container |
 | `License` | T, I | System (`tests/system/test_local_install.py`): the wheel and the sdist built from a clone have `LICENSE` and name GPL-3.0-or-later in their metadata. Review: `LICENSE` is the FSF's text, unmodified; `README.md` names the license and the copyright holder; copied code, today only the checks loop in `loader.py`, has its notice |
 | `Continuous_Integration` | I, D | Review of `scripts/check` and the workflows; a change that breaks each check in turn is seen to fail the CI run |
 | `Run_CI_Locally` | I, D, T | Review that the workflows only call the command; run by hand, it runs every automated test, UI and system tests included (under Xvfb), and gives the same result as the CI run of the same commit. `tests/process/test_check_script.py` runs the committed script with stand-ins for its tools: what it needs from the machine, its platform line, the variables it unsets, and each step's result |

@@ -1,5 +1,6 @@
 """Install trlc-gui from a clone, as a user would (Local_Build_And_Install;
-process activity diagram 3; test plan, section 4.5).
+process activity diagram 3; test plan, section 4.5). What the wheel and the
+sdist that `uv build` makes from it hold is checked too (Package_Contents).
 
 From a git clone of the commit under test, with uv's commands only:
 `uv build` gives the wheel and the sdist; `uv tool install
@@ -28,6 +29,7 @@ it on one. The whole flow runs once, in the fixture, which records what
 each step gave; each test checks one step. Written against uv 0.14.
 """
 
+import configparser
 import email
 import json
 import os
@@ -146,6 +148,15 @@ def flow(tmp_path_factory):
     # uv also writes a .gitignore there.
     seen["dist"] = sorted(path.name for path in (where / "dist").iterdir()
                           if path.name.endswith((".whl", ".tar.gz")))
+    # That wheel is built from the sdist. This one is built from the source,
+    # and the source is noted before a pull changes it.
+    step(uv, "build", "--quiet", "--wheel", "--out-dir",
+         str(where / "direct"), str(clone), timeout=SLOW)
+    seen["source"] = {
+        str(path.relative_to(clone / "src")): path.read_bytes()
+        for path in (clone / "src" / "trlc_gui").rglob("*")
+        if path.is_file()}
+    seen["readme"] = (clone / "README.md").read_text(encoding="utf-8")
 
     tool_python = where / "tools" / "trlc-gui" / "bin" / "python"
 
@@ -184,6 +195,33 @@ def flow(tmp_path_factory):
                     "tool": (where / "tools" / "trlc-gui").exists()}
     seen["where"] = where
     return seen
+
+
+def wheel_files(directory):
+    """The names and bytes of the files in the wheel in directory."""
+    wheel, = directory.glob("*.whl")
+    with zipfile.ZipFile(wheel) as archive:
+        return {info.filename: archive.read(info)
+                for info in archive.infolist() if not info.is_dir()}
+
+
+def dist_info(files):
+    """The name of the wheel's .dist-info directory."""
+    info, = {name.split("/")[0] for name in files
+             if name.split("/")[0].endswith(".dist-info")}
+    return info
+
+
+def metadata_of_both(flow):
+    """The metadata of the wheel and of the sdist."""
+    dist = flow["where"] / "dist"
+    files = wheel_files(dist)
+    texts = [files[f"{dist_info(files)}/METADATA"]]
+    sdist, = dist.glob("*.tar.gz")
+    with tarfile.open(sdist) as archive:
+        top = archive.getnames()[0].split("/")[0]
+        texts.append(archive.extractfile(f"{top}/PKG-INFO").read())
+    return [email.message_from_bytes(text) for text in texts]
 
 
 def on_the_expected_python(installed, flow):
@@ -266,21 +304,58 @@ def test_both_distributions_come_with_the_license(flow):
     # lobster-trace: TRLC_GUI_Process.License
     # That the file is there, not what it says.
     dist = flow["where"] / "dist"
-    wheel, = dist.glob("*.whl")
-    with zipfile.ZipFile(wheel) as archive:
-        info, = {name.split("/")[0] for name in archive.namelist()
-                 if name.split("/")[0].endswith(".dist-info")}
-        assert f"{info}/licenses/LICENSE" in archive.namelist()
-        metadata = [archive.read(f"{info}/METADATA")]
+    files = wheel_files(dist)
+    assert f"{dist_info(files)}/licenses/LICENSE" in files
     sdist, = dist.glob("*.tar.gz")
     with tarfile.open(sdist) as archive:
         top = archive.getnames()[0].split("/")[0]
         assert f"{top}/LICENSE" in archive.getnames()
-        metadata.append(archive.extractfile(f"{top}/PKG-INFO").read())
-    for text in metadata:
-        fields = email.message_from_bytes(text)
+    for fields in metadata_of_both(flow):
         assert fields["License-Expression"] == "GPL-3.0-or-later"
         assert fields.get_all("License-File") == ["LICENSE"]
+
+
+def test_the_wheel_holds_the_application_and_its_metadata_only(flow):
+    # lobster-trace: TRLC_GUI_Process.Package_Contents
+    files = wheel_files(flow["where"] / "dist")
+    info = dist_info(files)
+    metadata = {f"{info}/{name}" for name in
+                ("METADATA", "WHEEL", "RECORD", "entry_points.txt",
+                 "licenses/LICENSE")}
+    assert set(files) == set(flow["source"]) | metadata
+    for name, content in flow["source"].items():
+        assert files[name] == content, name
+    entry_points = configparser.ConfigParser()
+    entry_points.read_string(files[f"{info}/entry_points.txt"].decode())
+    assert {section: dict(entry_points[section])
+            for section in entry_points.sections()} == {
+        "console_scripts": {"trlc-gui": "trlc_gui.cli:main"}}
+
+
+def test_the_sdist_builds_the_same_wheel_as_the_source(flow):
+    # lobster-trace: TRLC_GUI_Process.Package_Contents
+    assert wheel_files(flow["where"] / "dist") == wheel_files(
+        flow["where"] / "direct")
+
+
+def test_the_metadata_of_both_makes_pypis_page(flow):
+    # lobster-trace: TRLC_GUI_Process.Package_Contents
+    for fields in metadata_of_both(flow):
+        summary = fields["Summary"]
+        assert summary and len(summary.splitlines()) == 1
+        assert fields["Description-Content-Type"] == "text/markdown"
+        body = fields.get_payload(decode=True).decode("utf-8")
+        assert body == flow["readme"]
+        assert sorted(fields.get_all("Project-URL")) == [
+            "Issues, https://github.com/carby/trlc-gui/issues",
+            "Repository, https://github.com/carby/trlc-gui"]
+        assert sorted(fields.get_all("Classifier")) == [
+            "Operating System :: POSIX :: Linux",
+            "Programming Language :: Python :: 3.11",
+            "Programming Language :: Python :: 3.12",
+            "Programming Language :: Python :: 3.13",
+            "Programming Language :: Python :: 3.14"]
+        assert fields["Requires-Python"] == ">=3.11"
 
 
 def test_the_installed_command_runs_by_name(flow):

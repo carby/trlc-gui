@@ -371,7 +371,7 @@ section "Constraints" {
   Requirement Supports_Python_3_15 {
     description = "The trlc-gui command shall install and run on CPython 3.15."
     kind        = Kind.Constraint
-    priority    = Priority.Should
+    priority    = Priority.Must
     rationale   = "Distributions are moving to 3.15: Fedora 45 has it. Until trlc installs on it, trlc-gui can't be installed on the distribution's own Python there, only on the one uv provides (Python_With_Tk). pip and uv may also choose 3.15 when no interpreter is named."
     derived_from = [Command_Line_Launch]
   }
