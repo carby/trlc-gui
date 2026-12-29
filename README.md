@@ -212,7 +212,7 @@ To work on trlc-gui, in a fresh clone:
    sudo apt install git fontconfig xvfb nodejs npm
    uv python upgrade 3.13
    npm config set prefix ~/.local
-   npm install -g simple-agentic-roadmap-skill@3.1.0
+   npm install -g simple-agentic-roadmap-skill@3.2.0
    ```
 
    If the clone already has a `.venv` made on an older 3.13, delete it; uv
@@ -220,7 +220,7 @@ To work on trlc-gui, in a fresh clone:
 
    The prefix lets npm install into `~/.local/bin`, where uv's installer
    put uv, without root. The roadmap CLI must be the version
-   `roadmap/roadmap.toml` pins, 3.1.0 today. If it isn't installed,
+   `roadmap/roadmap.toml` pins, 3.2.0 today. If it isn't installed,
    `scripts/check` runs that version through `npx`, which needs the
    network.
 
