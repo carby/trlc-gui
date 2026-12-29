@@ -39,3 +39,5 @@ jobs:
     with:
       # The pull request's own commit, not GitHub's trial merge.
       commit: ${{ github.event.pull_request.head.sha || github.sha }}
+      # Not github.sha, which in a push is the pushed commit itself.
+      since: refs/heads/master

@@ -1,29 +1,30 @@
 +++
 id = "gate-test-avoidance"
-title = "Make the check faster, and avoid tests that tell nothing new"
+title = "Run the types of tests at the same time in scripts/check"
 bucket = "now"
 rank = 6
 filed = 2026-12-27
-gate = "the time of scripts/check and of a gate run is measured before and after, on GitHub and on the developer's machine, and the user finds it fast enough; a change that breaks something is still seen to be refused"
+gate = "scripts/check runs its types of tests at the same time, on the developer's machine and on GitHub, with the same tests and results as one after the other, and a test that fails in any of them is still seen to fail the check"
 depends_on = ["squash-before-push"]
 
 [refs]
 files = ["scripts/check", ".github/workflows/gate.yml", "docs/process/merge-gate.md"]
 +++
 
-Make `scripts/check` faster, and don't run tests that can't tell anything new.
+Implement in `scripts/check` that the types of tests run at the same time instead of one after the other.
 
-What is wrong: every change waits for the check three times: on the developer's machine, when it is pushed, and in the merge gate. Measured on 2026-12-27:
+What is wrong: every change waits for the check three times: on the developer's machine, when it is pushed, and in the merge gate. The user finds it far too slow. Measured on 2026-12-29, the whole check took 4.5 minutes on the developer's machine and 2.2 on GitHub, nearly all of it tests: 116 and 62 s for the process tests, 137 and 56 s for the application's, 11 and 6 s for the responsiveness test.
 
-- On GitHub, `scripts/check` took 78 of the 110 seconds of pull request 5's gate run: the process tests 23 s, the application's tests 43 s, the responsiveness test 5 s. The check job took 86 to 120 s in the first four merges.
-- On the developer's machine the same tests took 46, 100 and 8 s.
+The first half is done: since 2026-12-29 a change skips the tests that it can't affect (`Skip_Unaffected_Tests`), such as all of them for a change to documents only. The user chose that first, and runs in parallel by type of test next, rather than a time to reach.
 
-The user finds it far too slow, the check itself as well as the gate. Ways to choose between in the design, in this order:
+Known before the design, from a trial on 2026-12-29 on the developer's machine, with 8 cores:
 
-1. **Make the check itself faster**: find the slowest tests and fixtures, and run groups of tests that don't depend on each other at the same time. `tests/ui/test_responsiveness.py` measures time, so it has to stay alone.
-2. **Skip the tests that a change can't affect**, such as the application's tests for a change to the process files only. The retired gate in the clones did this: see `skip-unaffected-tests` and `separate-process-tests` in the archive.
-3. **Let the gate reuse the pull request check** if that passed on exactly the same commit, unless the change touches what that check trusts, such as `scripts/check` or the workflows, which the pull request can weaken.
+- All tests in seven parts at once, and then the responsiveness test, took 129 s instead of 263, with every test passing and the same coverage.
+- `tests/ui/test_responsiveness.py` measures time, so it has to stay alone.
+- Each part with windows needs an Xvfb of its own, or the parts take the focus from each other. Xvfb restarts whenever its last window closes, unless it is given `-noreset`, which took a new window from about 230 to 130 ms.
+- Coverage has to be combined from the parts.
+- `tests/process/test_hosted_gate.py` alone uses 163 s of processor time, nearly all to start Python for the script and its stand-in `gh`, so the processor is the limit once the parts run at once.
 
-`Hosted_Merge_Gate` has the gate run every check, and `docs/process/merge-gate.md` has the decision not to skip tests that passed before, so 2 and 3 need changed requirements, to be agreed with the user first. `Gate_Isolation` still has to hold.
+Taken out on 2026-12-29: letting the gate reuse the pull request's check.
 
 Done when the gate is met.

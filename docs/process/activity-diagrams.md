@@ -27,26 +27,35 @@ The notation is the same as in `../gui/activity-diagrams.md`:
 ## 2. Run the check suite
 
 Covers `Continuous_Integration`, `Run_CI_Locally`, `Requirements_Traceability`,
-`Code_Coverage` and `Python_With_Tk`. This is the one command. The check
+`Code_Coverage`, `Skip_Unaffected_Tests` and `Python_With_Tk`. This is the one command. The check
 pipeline and the merge gate run it on GitHub ([`merge-gate.md`](merge-gate.md)),
 and a developer runs it by hand in their own working tree.
 
 ```mermaid
 flowchart TD
-    start((" ")):::initial --> plat("unset what steers uv or Python<br/>elsewhere; print the platform: kernel,<br/>distribution, WSL or not,<br/>and the Python and uv versions")
+    start((" ")):::initial --> since{"--since given?"}
+    since -->|"[no]"| all("no group is unaffected")
+    since -->|"[yes]"| diff{"list the files that differ from<br/>the commit it names, and work out<br/>which groups they can't affect: failed?"}
+    diff -->|"[yes]"| exit2
+    all --> plat
+    diff -->|"[no]"| plat("unset what steers uv or Python<br/>elsewhere; print the platform: kernel,<br/>distribution, WSL or not,<br/>and the Python and uv versions")
     plat --> env{"does this machine have uv, xvfb-run,<br/>fc-match, the pinned roadmap CLI, and the<br/>Python to test, of 3.11 to 3.14,<br/>with a Tk that smooths text?"}
     env -->|"[no]"| exit2("exit 2: nothing checked")
     exit2 --> d2(((" "))):::final
     env -->|"[yes]"| s1("trlc on requirements/")
     s1 --> s2("roadmap check, at the version<br/>roadmap.toml pins")
-    s2 --> proc("run the process tests, under Xvfb")
-    proc --> app("run the application's tests,<br/>under Xvfb and coverage")
+    s2 --> procq{"process tests<br/>unaffected?"}
+    procq -->|"[no]"| proc("run the process tests, under Xvfb")
+    procq -->|"[yes]"| appq
+    proc --> appq{"application's tests<br/>unaffected?"}
+    appq -->|"[no]"| app("run the application's tests,<br/>under Xvfb and coverage")
     app --> cov("coverage report: branch coverage<br/>of trlc_gui, fails below 98%")
+    appq -->|"[yes]"| s4
     cov --> s4("build the LOBSTER report,<br/>which fails for a requirement<br/>with no test, no justification<br/>and no open roadmap item")
-    s4 --> sum("print each step's result")
-    sum --> ok{"did every step pass?"}
-    ok -->|"[yes]"| exit0("exit 0")
-    ok -->|"[no]"| exit1("exit 1")
+    s4 --> sum("print each step's result:<br/>pass, fail or skipped")
+    sum --> ok{"did any step fail?"}
+    ok -->|"[no]"| exit0("exit 0")
+    ok -->|"[yes]"| exit1("exit 1")
     exit0 --> d0(((" "))):::final
     exit1 --> d1(((" "))):::final
 
@@ -60,6 +69,51 @@ flowchart TD
 - **The tests run in two groups.** The process tests, in `tests/process/`,
   run none of the application's code, so they run without coverage. The
   application's tests are all the others.
+- **`scripts/check --since <commit>` skips a group that can't tell anything
+  new** (`Skip_Unaffected_Tests`): one that none of the files that differ from
+  that commit can affect. The caller gives master's tip, which has passed the
+  gate. By the requirement's rule, these files are known to be unable to affect a
+  group:
+
+  | The process tests | The application's tests |
+  |---|---|
+  | `docs/`, `lobster/`, `CLAUDE.md` | `docs/`, `lobster/`, `CLAUDE.md` |
+  | `roadmap/`, but for `roadmap/roadmap.toml` | `roadmap/` |
+  | `src/` | `requirements/` |
+  | `tests/model/`, `tests/ui/`, `tests/system/`, `tests/projects/`, `tests/test_*.py` | `tests/process/` |
+  | | `scripts/`, but for `check` and `squash-and-push` |
+  | | `.github/`, but for `check-commit.yml`, `check.yml` and `gate.yml` in `workflows/` |
+
+  - **Any other file makes both groups run**, a new top-level one too. Among
+    them are `pyproject.toml`, `uv.lock` and `tests/conftest.py`, which both
+    groups use; `README.md`, which goes into the package that the system tests
+    build; and the exceptions among the scripts and workflows, which decide how
+    and on which machine the tests run. A process test reads `requirements/`.
+  - **The two contents are compared, not the histories**, so it doesn't matter
+    how many commits a branch has or whether it is behind: a file that differs
+    counts. A renamed file counts under both names.
+  - **Two lists are put together**: what differs between that commit and
+    `HEAD`, and what in the working tree isn't committed, new files that git
+    doesn't ignore included. The working tree alone isn't enough: the merge gate
+    puts master's `scripts/check` over the commit's, so a change to that file
+    would go unseen. Found in the design review. A file that git ignores, or is
+    told to overlook, as with `skip-worktree`, isn't seen. That matters only to a
+    run by hand: the others check a new clone.
+  - **The coverage goes with the application's tests**, which it measures. The
+    other steps always run: they take seconds, and read what a skip leaves out.
+  - **A skip is seen**: the step's result is `skipped`, not `pass`, and the
+    last line names the groups.
+  - **The comparison comes first**, before the script runs anything that the
+    commit can choose, such as the Python that `.python-version` names.
+  - **If it fails**, as for a commit that isn't there or an empty name, the
+    script says so, exits 2 and has checked nothing.
+  - **It is an option**, as `--python` is, so nothing left in a shell can skip
+    tests, and a run by hand without it runs everything. The two can't be given
+    together: another Python can break any test.
+  - **A new test that reads a file on its group's list** makes that list wrong.
+    The review of the test has to see it; no check does.
+  - **What a skip can't see** is a change outside the repository, such as a new
+    image of GitHub's machines. The next change that runs the group finds it.
 - **The platform line says where a result comes from**: the kernel, the
   distribution, WSL or not, and the versions of uv and Python. It is in the
   log of every run (`Supported_Platforms`).
@@ -496,7 +550,7 @@ flowchart TD
 
 | Diagram | Requirements |
 |---|---|
-| 2. Run the check suite | `Python_With_Tk`, `Continuous_Integration`, `Run_CI_Locally`, `Requirements_Traceability`, `Code_Coverage` |
+| 2. Run the check suite | `Python_With_Tk`, `Continuous_Integration`, `Skip_Unaffected_Tests`, `Run_CI_Locally`, `Requirements_Traceability`, `Code_Coverage` |
 | 3. Install trlc-gui from a clone | `Local_Build_And_Install`, `Getting_Started_Guide`, `Python_With_Tk`, `Missing_Fonts_Hint`, `Missing_Tkinter_Hint`, `Smooth_Fonts`, `Run_Without_Xft`, `Command_Line_Launch` |
 | 4. Set up a clone for development | `Developer_Guide`, `Run_CI_Locally` |
 | 6. Apply the GitHub settings | `Repository_Settings`, `Only_Gate_Changes_Master` |
@@ -508,6 +562,8 @@ flowchart TD
 |---|---|---|
 | A check that can't run on this machine? | Exit 2 before any step, which isn't a failure of the commit. Found in the first architecture review. | Diagram 2 |
 | Stop the suite at the first failure? | No. Every step runs, and the command fails if any did. | Diagram 2 |
+| How is it known that a group of tests can be skipped? | By comparing with master's tip. The gate in each clone looked for an earlier passed run in stored notes, since it checked every commit of a branch. Now all that is on master has passed, so nothing has to be stored. | `Skip_Unaffected_Tests`, diagram 2 |
+| Skip by default, or when asked? | When asked, with `--since`. The scripts and workflows that check a change ask for it, and know master's tip. A run by hand stays the full one. | `Skip_Unaffected_Tests`, diagram 2 |
 | Install from the clone, or from a wheel built first? | From the clone: one command, and `uv tool install` builds the wheel with the same backend. `uv build` is its own branch, for packaging. | `Local_Build_And_Install`, diagram 3 |
 | Which Python does the install command name? | uv's own 3.13, with `--managed-python --python 3.13`, since 2026-12-24: from uv 0.14.0 on its Tk has Xft, so users need no system package, on any distribution. For two days before, the distribution's `/usr/bin/python3`; now the system's Python is the alternative, with `--no-managed-python` and the full path of `python3`. Not 3.14, which uv can answer with a free-threaded build. | `Local_Build_And_Install`, `Python_With_Tk`, diagram 3 |
 | What if the installed Python's Tk can't smooth text? | trlc-gui runs with jagged text and says nothing. The README has the user bring uv's Python up to date before the install, and lists the cure as a known problem. Until 2026-12-24 each start printed a message. | `Run_Without_Xft`, `Getting_Started_Guide`, diagram 3 |

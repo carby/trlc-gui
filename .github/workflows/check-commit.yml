@@ -11,6 +11,10 @@ on:
         description: The commit to check
         required: true
         type: string
+      since:
+        description: The tip of master, to skip what a change can't affect
+        required: true
+        type: string
       masters-check:
         description: Run the scripts/check of the caller's commit, not this one's
         type: boolean
@@ -32,6 +36,11 @@ jobs:
           ref: ${{ inputs.commit }}
           fetch-depth: 1
           persist-credentials: false
+
+      # For --since below. Fetched before anything else is run.
+      - env:
+          SINCE: ${{ inputs.since }}
+        run: git fetch --depth=1 --no-tags origin "$SINCE"
 
       # Nothing that the commit has there, such as a link, may decide which
       # file is copied below.
@@ -66,4 +75,4 @@ jobs:
               sudo apt-get install --yes xvfb fontconfig
           fi
 
-      - run: scripts/check
+      - run: scripts/check --since FETCH_HEAD

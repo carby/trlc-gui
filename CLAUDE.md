@@ -8,6 +8,7 @@ trlc-gui is a read-only Tkinter desktop browser for requirements written in [TRL
 
 ```bash
 scripts/check                                        # every check the merge gate runs; needs uv and its Python 3.13, xvfb-run, fc-match and the pinned roadmap CLI
+scripts/check --since master                         # the same without the tests that the changes since then can't affect, as the gate and squash-and-push run it
 scripts/check --python 3.12                          # the same on another Python: a version uv has downloaded, or an interpreter's path
 uv run trlc-gui requirements                         # run the app, here on its own requirements
 uv run --locked pytest tests/model                   # tests that need no display
@@ -21,7 +22,8 @@ scripts/merge <number>                               # have the merge gate merge
 scripts/setup-github --check                         # compare the GitHub repository's settings with the script's; needs gh, logged in as the owner
 ```
 
-- `scripts/check` exits 1 if a step failed, and 2 if a tool is missing and nothing was checked. There is no linter.
+- `scripts/check` exits 1 if a step failed, and 2 if a tool is missing, or the comparison for `--since` failed, and nothing was checked. There is no linter.
+- `scripts/check` has a list for each of its two groups of tests, `tests/process/` and the rest, of the paths that can't affect it. If a new test reads a path on its group's list, take that path off, in `docs/process/activity-diagrams.md` too: nothing else notices.
 - UI and system tests are silently **skipped** without a display when run by hand; under `TRLC_GUI_CI=1`, which `scripts/check` sets, they fail instead. Use Xvfb even on a desktop, where real clicks and typing steal the focus from test windows.
 - Branch coverage of `trlc_gui` must be at least 98%. `tests/ui/test_responsiveness.py` runs separately, without coverage, since tracing breaks its timing.
 

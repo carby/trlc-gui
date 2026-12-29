@@ -9,7 +9,7 @@ import TRLC_GUI
 section "Development process" {
 
   TRLC_GUI.Requirement Continuous_Integration {
-    description = "Every change shall be checked automatically before it lands on the master branch, by a CI run that runs the TRLC checks on the requirements, the roadmap check and all the automated tests, and the run shall fail if any of them fails."
+    description = "Every change shall be checked automatically before it lands on the master branch, by a CI run that runs the TRLC checks on the requirements, the roadmap check and all the automated tests, except those that Skip_Unaffected_Tests lets it skip, and the run shall fail if any of them fails."
     kind        = TRLC_GUI.Kind.Constraint
     priority    = TRLC_GUI.Priority.Must
     rationale   = "A requirement is only done when its test passes on the committed code, not only in someone's working tree. Checking automatically makes that visible, so a roadmap item can be closed on a green run. Check_Pipeline and Hosted_Merge_Gate say when the run happens, and where."
@@ -22,7 +22,15 @@ section "Development process" {
     priority    = TRLC_GUI.Priority.Must
     rationale   = "A failure should be found and fixed before pushing, not after, so no test may depend on the CI environment. One command for both keeps the checks run by hand and the CI run from drifting apart. GitHub's machines are of one kind, so a run by hand is also how the checks run on Debian and under WSL."
     derived_from = [Continuous_Integration]
-    verified_without_test = "Inspection and demonstration: the workflows are reviewed to only call scripts/check, and the command run by hand is seen to give the same result as the CI run of the same commit."
+    verified_without_test = "Inspection and demonstration: the workflows are reviewed to only call scripts/check, and the command run by hand, with the same tests skipped, is seen to give the same result as the CI run of the same commit."
+  }
+
+  TRLC_GUI.Requirement Skip_Unaffected_Tests {
+    description = "On a commit that differs from the tip of master only in files that can't affect a group of the automated tests, Check_Pipeline, the merge gate and the command of Squash_Before_Push shall skip that group. The groups are the process tests, in tests/process, and the application's tests, which are all the others, together with the check of Code_Coverage. A file can affect a group if one of its tests, or anything that such a test runs, reads the file, or if the file decides how or on what machine the group is run. A file that isn't known to be unable to affect a group shall count as able to. Every other check shall still run, and the result shall name each group that was skipped. A developer who runs scripts/check by hand shall get every test, unless they ask it to skip these."
+    kind        = TRLC_GUI.Kind.Constraint
+    priority    = TRLC_GUI.Priority.Should
+    rationale   = "A change to a document can't break a test that reads no document, yet waiting for the tests is most of the time a change takes to reach master. Everything on master has passed the gate, so a test that reads only what master has too can tell nothing new. Counting an unknown file as able to affect the tests means that one nobody thought of costs time rather than a missed failure. Working out which tests a change in src affects is left out, since a mistake there would let a broken change through."
+    derived_from = [Continuous_Integration, Hosted_Merge_Gate]
   }
 
   TRLC_GUI.Requirement Repository_Settings {
@@ -43,7 +51,7 @@ section "Development process" {
   }
 
   TRLC_GUI.Requirement Code_Coverage {
-    description = "The CI run shall measure the branch coverage of the application's code by the application's tests, and shall fail if it is below 98%."
+    description = "The CI run shall measure the branch coverage of the application's code by the application's tests, and shall fail if it is below 98%, unless Skip_Unaffected_Tests lets it skip those tests."
     kind        = TRLC_GUI.Kind.Constraint
     priority    = TRLC_GUI.Priority.Must
     rationale   = "Untested code is where a requirement can be broken without any test noticing. A fixed threshold, checked on every run, keeps the coverage from slipping as the application grows; the few lines that can't be tested reasonably are excluded explicitly, with a reason, rather than lowering the threshold."

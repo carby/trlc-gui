@@ -12,8 +12,8 @@ then pushes it.
 The working branch is only read. The squash is made without a checkout, and
 checked in a temporary clone, so that nothing that isn't committed gets in.
 
-Exit 0: done. Exit 1: stopped. Exit 2: wrong use, or this machine lacks what
-the checks need.
+Exit 0: done. Exit 1: stopped. Exit 2: wrong use, this machine lacks what the
+checks need, or they couldn't compare the commit with master.
 """
 
 import argparse
@@ -303,10 +303,11 @@ def end(process):
             return
 
 
-def check(commit):
+def check(commit, master):
     """Runs the commit's own scripts/check on it, in a clone that shares the
     objects. The repository doesn't know of the clone, so none is left
-    registered, and no git hooks run in it."""
+    registered, and no git hooks run in it. The checks may skip the tests that
+    what differs from master can't affect."""
     repository = git("rev-parse", "--path-format=absolute",
                      "--git-common-dir")
     no_hooks = ("-c", "core.hooksPath=/dev/null")
@@ -324,8 +325,9 @@ def check(commit):
             try:
                 # A group of its own, so that it can be ended as a whole.
                 process = subprocess.Popen(
-                    [os.path.join(clone, "scripts", "check")], cwd=clone,
-                    stdin=subprocess.DEVNULL, process_group=0)
+                    [os.path.join(clone, "scripts", "check"),
+                     "--since", master],
+                    cwd=clone, stdin=subprocess.DEVNULL, process_group=0)
             except OSError as error:
                 raise Stop("The commit's scripts/check can't be run: "
                            f"{error.strerror}.") from None
@@ -337,9 +339,10 @@ def check(commit):
             if folder is not None:
                 folder.cleanup()
     if status == 2:
-        raise Stop("This machine lacks what the checks need, so nothing was "
-                   "checked or pushed. Put right what they say above, and run "
-                   "this again.", 2)
+        raise Stop("This machine lacks what the checks need, or they couldn't "
+                   "compare the commit with master, so nothing was checked or "
+                   "pushed. Put right what they say above, and run this "
+                   "again.", 2)
     if status != 0:
         raise Stop("The checks didn't pass, so nothing was pushed. Fix what "
                    "they show above, commit it, and run this again.")
@@ -432,7 +435,7 @@ def squash_and_push(given, no_push):
         commit = git("-c", "i18n.commitEncoding=utf-8", "commit-tree", tree,
                      "-p", master, "-F", "-", text=f"{message}\n")
         show(commit, master, message, source, target)
-        check(commit)
+        check(commit, master)
         notes.set("Passed", commit)
 
     if no_push:

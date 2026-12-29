@@ -59,6 +59,8 @@ jobs:
     uses: ./.github/workflows/check-commit.yml
     with:
       commit: ${{ inputs.sha }}
+      # Master's tip: the gate is only started from master.
+      since: ${{ github.sha }}
       masters-check: true
 
   # No condition of its own: GitHub then starts it only if every job before it

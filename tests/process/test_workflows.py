@@ -226,6 +226,7 @@ def test_the_gate_is_only_started_by_hand():
 
 def test_the_checks_of_a_commit_are_only_called_by_a_workflow():
     # lobster-trace: TRLC_GUI_Process.Gate_Isolation
+    # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
     on = workflow("check-commit.yml")["on"]
     assert set(on) == {"workflow_call"}
     assert set(on["workflow_call"]) == {"inputs"}
@@ -233,6 +234,7 @@ def test_the_checks_of_a_commit_are_only_called_by_a_workflow():
     assert {name: {k: v for k, v in spec.items() if k != "description"}
             for name, spec in inputs.items()} == {
         "commit": {"required": True, "type": "string"},
+        "since": {"required": True, "type": "string"},
         "masters-check": {"type": "boolean", "default": False},
     }
 
@@ -407,14 +409,20 @@ def test_no_script_has_an_expression_in_it():
 def test_the_pipeline_and_the_gate_run_the_same_checks():
     # lobster-trace: TRLC_GUI_Process.Check_Pipeline
     # lobster-trace: TRLC_GUI_Process.Hosted_Merge_Gate
+    # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
     pipeline = workflow("check.yml")["jobs"]["check"]
     assert pipeline["uses"] == CHECK_COMMIT
     assert gate_job("check")["uses"] == CHECK_COMMIT
     # The gate with master's scripts/check, the pipeline with the commit's.
+    # Each compares with master's tip. In a push, github.sha is the pushed
+    # commit, so only the gate, started from master, may give it.
     assert gate_job("check")["with"] == {
-        "commit": expression("inputs.sha"), "masters-check": True}
-    assert pipeline["with"] == {"commit": expression(
-        "github.event.pull_request.head.sha || github.sha")}
+        "commit": expression("inputs.sha"),
+        "since": expression("github.sha"), "masters-check": True}
+    assert pipeline["with"] == {
+        "commit": expression(
+            "github.event.pull_request.head.sha || github.sha"),
+        "since": "refs/heads/master"}
 
 
 def test_the_pipeline_checks_a_pull_request_only_from_a_fork():
@@ -438,6 +446,7 @@ def test_the_checks_are_scripts_check_and_what_it_needs():
     # lobster-trace: TRLC_GUI_Process.Check_Pipeline
     # lobster-trace: TRLC_GUI_Process.Hosted_Merge_Gate
     # lobster-trace: TRLC_GUI_Process.Gate_Isolation
+    # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
     # Every step, in order: master's scripts/check is in place before the
     # first thing of the commit's runs, and scripts/check is all that is run
     # of the project's.
@@ -447,6 +456,7 @@ def test_the_checks_are_scripts_check_and_what_it_needs():
              for step in steps]
     assert shown == [
         (None, CHECKOUT),
+        (None, 'git fetch --depth=1 --no-tags origin "$SINCE"'),
         (masters, "rm -rf build"),
         (masters, CHECKOUT),
         (masters, "rm -f scripts/check && "
@@ -459,13 +469,17 @@ def test_the_checks_are_scripts_check_and_what_it_needs():
                "    sudo apt-get update\n"
                "    sudo apt-get install --yes xvfb fontconfig\n"
                "fi"),
-        (None, "scripts/check"),
+        (None, "scripts/check --since FETCH_HEAD"),
     ]
-    assert all("env" not in step for step in steps)
+    # Only the fetch gets env, and only the name of what to fetch.
+    fetch = steps[1]
+    assert fetch["env"] == {"SINCE": expression("inputs.since")}
+    assert set(fetch) == {"env", "run"}
+    assert all("env" not in step for step in steps if step is not fetch)
     assert steps[0]["with"]["ref"] == expression("inputs.commit")
     assert "path" not in steps[0]["with"]
-    assert steps[2]["with"]["ref"] == expression("github.sha")
-    assert steps[2]["with"]["path"] == "build/master"
+    assert steps[3]["with"]["ref"] == expression("github.sha")
+    assert steps[3]["with"]["path"] == "build/master"
 
 
 def test_uv_is_one_named_version_that_the_project_accepts():

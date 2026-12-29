@@ -69,6 +69,8 @@ flowchart LR
 - **Measure the code coverage** reports the branch coverage of trlc_gui
   by the application's tests, and fails below 98% (`Code_Coverage`).
 - The suite fails if any of its six parts fails (`Continuous_Integration`).
+  For a change on its way to master it leaves out the tests that the change
+  can't affect (`Skip_Unaffected_Tests`).
 
 ## 2. Getting started
 
@@ -217,7 +219,7 @@ flowchart LR
 | Squash, check and push a branch | `Squash_Before_Push` |
 | Have a pushed commit checked | `Check_Pipeline` |
 | Pass the merge gate | `Hosted_Merge_Gate`, `One_Merge_At_A_Time`, `Up_To_Date_Branch`, `Single_Commit_Branch`, `Linear_Master`, `Gate_Isolation` |
-| Run the check suite | `Continuous_Integration`, `Run_CI_Locally` |
+| Run the check suite | `Continuous_Integration`, `Run_CI_Locally`, `Skip_Unaffected_Tests` |
 | Check the requirements | `Continuous_Integration` |
 | Check the roadmap | `Continuous_Integration` |
 | Run the process tests | `Continuous_Integration` |

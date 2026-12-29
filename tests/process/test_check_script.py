@@ -1,6 +1,6 @@
 """scripts/check: its look at the machine, before any step (Run_CI_Locally,
-Python_With_Tk), and its steps and their results (Continuous_Integration,
-Code_Coverage).
+Python_With_Tk), its steps and their results (Continuous_Integration,
+Code_Coverage), and the steps that --since skips (Skip_Unaffected_Tests).
 
 The script under test is HEAD's, from git, not the file in the working
 tree: the merge gate puts master's scripts/check over the one of the commit
@@ -9,9 +9,10 @@ the very merge that brings the new one. A change to the script is therefore
 seen by these tests only once committed.
 
 It runs in a temporary directory, with stubs for every tool it looks for or
-runs, so no real step ever starts.
+runs, so no real step ever starts. git alone is real, behind a stub.
 """
 
+import os
 import re
 import shutil
 import subprocess
@@ -23,8 +24,9 @@ from conftest import expected_python
 ROOT = Path(__file__).resolve().parents[2]
 
 # What the script may use besides the stubs.
-ORDINARY = ("dirname", "grep", "sed", "uname")
-STUBBED = ("uv", "xvfb-run", "roadmap", "npx", "fc-match")
+ORDINARY = ("dirname", "grep", "mktemp", "rm", "sed", "tr", "uname")
+STUBBED = ("uv", "xvfb-run", "roadmap", "npx", "fc-match", "git")
+GIT = shutil.which("git")
 
 STEERING = ("UV_PYTHON", "UV_PYTHON_PREFERENCE", "UV_MANAGED_PYTHON",
             "UV_NO_MANAGED_PYTHON", "UV_PROJECT_ENVIRONMENT", "UV_NO_CONFIG",
@@ -69,15 +71,17 @@ esac
 
 def run_check(where, version="3.13.5", tkinter=True, font_system="xft",
               pinned=OWN, without=(), env=(), args=(), cwd=None, found=None,
-              refused=None, in_steps=()):
+              refused=None, in_steps=(), git_fails=None, broken=()):
     """Run the script, with args, from cwd on a stand-in machine.
 
     Its own interpreter is where/python3, which version None leaves out, and
     pinned is its .python-version, None for no such file. without names
-    tools it lacks. found is what uv python find answers, None for no such
-    build, and refused is the error of a uv that can't run in the project.
+    tools it lacks, and broken the ordinary ones that fail. found is what uv
+    python find answers, None for no such build, and refused is the error of
+    a uv that can't run in the project.
     in_steps pairs the start of a uv command line with shell commands for
-    the stub to run then.
+    the stub to run then. git_fails is a case pattern for the arguments of
+    the git command that fails.
     Returns the finished process and the stubs' log, a line per call."""
     where.mkdir(exist_ok=True)
     log = where / "log"
@@ -86,7 +90,7 @@ def run_check(where, version="3.13.5", tkinter=True, font_system="xft",
     python = where / "python3"
     toml = committed("roadmap/roadmap.toml")
     for name in ("scripts", "roadmap"):
-        (where / name).mkdir()
+        (where / name).mkdir(exist_ok=True)
     (where / "scripts" / "check").write_text(committed("scripts/check"))
     if pinned is not None:
         (where / ".python-version").write_text(pinned.format(python=python))
@@ -95,7 +99,9 @@ def run_check(where, version="3.13.5", tkinter=True, font_system="xft",
 
     for name in ORDINARY:
         link = where / "bin" / name
-        if not link.is_symlink():
+        if name in broken:
+            executable(link, "exit 1\n")
+        elif not link.is_symlink():
             link.unlink(missing_ok=True)
             link.symlink_to(shutil.which(name))
     for name in STUBBED:
@@ -115,6 +121,10 @@ def run_check(where, version="3.13.5", tkinter=True, font_system="xft",
                            f"{{ echo '{refused}' >&2; exit 2; }}\n")
             for start, commands in in_steps:
                 answer += f'case "$*" in "{start}"*)\n{commands}\n;; esac\n'
+        if name == "git":
+            if git_fails:
+                answer = f'case "$*" in {git_fails}) exit 128 ;; esac\n'
+            answer += f'exec \'{GIT}\' "$@"\n'
         if name == "xvfb-run":
             # It runs its command. The probe's program is many lines long,
             # so only its interpreter is noted.
@@ -289,10 +299,17 @@ def test_the_steps_run_on_the_python_the_option_names(tmp_path, named, env):
     ("--pyton", "3.12"), ("3.12",), ("--python",), ("--python", ""),
     ("--python", "--help"), ("--python=3.12",),
     ("--python", "3.12", "3.13"), ("--python", "3.13", "--python", "3.13"),
+    ("--since",), ("--since", ""), ("--since", "-x"), ("--since=HEAD",),
+    ("--since", "HEAD", "--since", "HEAD"),
+    ("--since", "HEAD", "--python", "3.13"),
+    ("--python", "3.13", "--since", "HEAD"),
 ], ids=["unknown", "no-option", "no-value", "empty-value", "dash-value",
-        "joined", "extra", "twice"])
+        "joined", "extra", "twice", "since-no-value", "since-empty",
+        "since-dash", "since-joined", "since-twice", "since-then-python",
+        "python-then-since"])
 def test_a_usage_error_exits_2_and_runs_nothing(tmp_path, args):
     # lobster-trace: TRLC_GUI_Process.Run_CI_Locally
+    # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
     done, calls = run_check(tmp_path, args=args)
     assert done.returncode == 2
     assert done.stderr.startswith("usage: scripts/check ")
@@ -587,3 +604,344 @@ def test_the_platform_line_has_uvs_version_before_the_python(
         assert line.endswith(", Python 3.13.5")
     else:
         assert line.endswith(f", {UV_VERSION}, Python 3.13.5")
+
+
+# --since, in a small repository whose commit "base" holds the script.
+
+# .python-version is committed, so it can't name a path of one copy.
+RELATIVE = "./python3\n"
+GIT_ENV = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+           "GIT_AUTHOR_NAME": "A", "GIT_AUTHOR_EMAIL": "a@example.invalid",
+           "GIT_COMMITTER_NAME": "A",
+           "GIT_COMMITTER_EMAIL": "a@example.invalid"}
+BOTH = ["process-tests", "application-tests", "coverage"]
+PROCESS_ONLY = ["process-tests"]
+APPLICATION_ONLY = ["application-tests", "coverage"]
+
+
+def git(where, *args):
+    env = {name: value for name, value in os.environ.items()
+           if not name.startswith("GIT_")}
+    return subprocess.run(
+        [GIT, *args], cwd=where, env={**env, **GIT_ENV}, check=True,
+        capture_output=True, text=True).stdout.strip()
+
+
+def write(where, *paths):
+    for path in paths:
+        (where / path).parent.mkdir(parents=True, exist_ok=True)
+        with (where / path).open("a") as file:
+            file.write(f"changed {path}\n")
+
+
+def commit(where, message="change"):
+    git(where, "add", "--all")
+    git(where, "commit", "--quiet", "--allow-empty", "-m", message)
+
+
+@pytest.fixture(scope="module")
+def template(tmp_path_factory):
+    where = tmp_path_factory.mktemp("template")
+    toml = committed("roadmap/roadmap.toml")
+    write(where, "docs/old.md", "src/old.py", "src/moved.py")
+    for path, text in (("scripts/check", committed("scripts/check")),
+                       ("roadmap/roadmap.toml", toml),
+                       (".python-version", RELATIVE)):
+        (where / path).parent.mkdir(exist_ok=True)
+        (where / path).write_text(text)
+    git(where, "init", "--quiet")
+    (where / ".git" / "info").mkdir(exist_ok=True)
+    (where / ".git" / "info" / "exclude").write_text("/log\n/bin/\n/python3\n")
+    commit(where, "base")
+    git(where, "tag", "base")
+    return where
+
+
+@pytest.fixture
+def repo(template, tmp_path):
+    return Path(shutil.copytree(template, tmp_path / "repo"))
+
+
+def since(where, commit="base", env=(), **machine):
+    """Run the script with --since on a machine with a repository. It puts
+    HEAD's script in the working tree, as the merge gate puts master's."""
+    return run_check(where, pinned=RELATIVE, args=("--since", commit),
+                     env={**GIT_ENV, **dict(env)}, **machine)
+
+
+def assert_skipped(done, calls, skipped):
+    """The run passed, and skipped just these steps."""
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert done.stderr == ""
+    results = [f"check: {step}: {'skipped' if step in skipped else 'pass'}"
+               for step in STEPS]
+    last = "check: all passed"
+    if skipped:
+        last += f", skipped: {' '.join(skipped)}"
+    assert done.stdout.splitlines()[-7:] == [*results, last]
+    for step, start in (("process-tests", PROCESS),
+                        ("application-tests", PYTEST),
+                        ("application-tests", TIMING),
+                        ("coverage", COVERAGE),
+                        (None, TRACEABILITY),
+                        (None, "run --locked trlc")):
+        ran = any(call.startswith(f"uv {start} ") for call in calls)
+        assert ran is (step not in skipped), start
+
+
+@pytest.mark.parametrize("path, skipped", [
+    ("docs/a.md", BOTH),
+    ("docs/deep/er/a.md", BOTH),
+    ("lobster/a.conf", BOTH),
+    ("CLAUDE.md", BOTH),
+    ("roadmap/items/a.md", BOTH),
+    ("roadmap/roadmap.toml", APPLICATION_ONLY),
+    ("src/trlc_gui/a.py", PROCESS_ONLY),
+    ("tests/model/test_a.py", PROCESS_ONLY),
+    ("tests/ui/test_a.py", PROCESS_ONLY),
+    ("tests/system/test_a.py", PROCESS_ONLY),
+    ("tests/projects/a/a.trlc", PROCESS_ONLY),
+    ("tests/test_a.py", PROCESS_ONLY),
+    ("requirements/a.trlc", APPLICATION_ONLY),
+    ("tests/process/test_a.py", APPLICATION_ONLY),
+    ("scripts/a", APPLICATION_ONLY),
+    (".github/workflows/delivery.yml", APPLICATION_ONLY),
+    ("scripts/check", []),
+    ("scripts/squash-and-push", []),
+    (".github/workflows/check.yml", []),
+    (".github/workflows/gate.yml", []),
+    (".github/workflows/check-commit.yml", []),
+    ("README.md", []),
+    ("tests/conftest.py", []),
+    ("pyproject.toml", []),
+    ("uv.lock", []),
+    ("LICENSE", []),
+    (".python-version", []),
+    (".gitignore", []),
+    ("unknown", []),
+    ("tests/test_a/b.py", []),
+    ("tests/test_a.txt", []),
+    ("docs", []),
+    ("docsx/a.md", []),
+    ("src", []),
+    ("a/docs/a.md", []),
+    ("a/CLAUDE.md", []),
+])
+def test_a_file_skips_only_the_groups_it_cant_affect(repo, path, skipped):
+    # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
+    if path in ("docs", "src"):
+        # A file of the folder's name, where the folder was.
+        git(repo, "rm", "--quiet", "-r", path)
+        commit(repo)
+        git(repo, "tag", "--force", "base")
+    write(repo, path)
+    commit(repo)
+    assert_skipped(*since(repo), skipped)
+
+
+@pytest.mark.parametrize("paths, skipped", [
+    ((), BOTH),
+    (("docs/a.md", "src/a.py"), PROCESS_ONLY),
+    (("src/a.py", "docs/a.md"), PROCESS_ONLY),
+    (("requirements/a.trlc", "src/a.py"), []),
+    (("docs/a.md", "unknown", "lobster/a"), []),
+], ids=["none", "safe-unsafe", "unsafe-safe", "one-each", "unknown-among"])
+def test_every_file_that_differs_counts(repo, paths, skipped):
+    # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
+    write(repo, *paths)
+    commit(repo)
+    assert_skipped(*since(repo), skipped)
+
+
+@pytest.mark.parametrize("how, path, skipped", [
+    ("deleted", "docs/old.md", BOTH),
+    ("deleted", "src/old.py", PROCESS_ONLY),
+    ("uncommitted", "src/old.py", PROCESS_ONLY),
+    ("uncommitted", "docs/old.md", BOTH),
+    ("staged", "unknown", []),
+    ("untracked", "docs/new.md", BOTH),
+    ("untracked", "unknown", []),
+    ("untracked", "HEAD", []),
+    ("committed", "HEAD", []),
+    ("committed", "docs/a b.md", BOTH),
+    ("committed", "a file", []),
+    ("committed", " docs/a.md", []),
+    ("committed", "docs/a\nb", BOTH),
+    ("untracked", "docs/a\nb", BOTH),
+    ("committed", "a\nb", []),
+    ("committed", "do\\cs/a.md", []),
+])
+def test_how_a_file_differs_does_not_matter(repo, how, path, skipped):
+    # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
+    if how == "deleted":
+        (repo / path).unlink()
+    else:
+        write(repo, path)
+    if how == "staged":
+        git(repo, "add", path)
+    if how in ("deleted", "committed"):
+        commit(repo)
+    assert_skipped(*since(repo), skipped)
+
+
+def test_a_renamed_file_counts_under_both_names(repo):
+    # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
+    git(repo, "mv", "src/moved.py", "docs/moved.py")
+    commit(repo)
+    assert_skipped(*since(repo), PROCESS_ONLY)
+
+
+def test_a_commit_ahead_of_head_counts_too(repo):
+    # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
+    # The contents are compared, so a branch behind master differs in what
+    # master has added.
+    git(repo, "checkout", "--quiet", "-b", "ahead")
+    write(repo, "src/a.py")
+    commit(repo)
+    git(repo, "checkout", "--quiet", "-")
+    assert_skipped(*since(repo, "ahead"), PROCESS_ONLY)
+
+
+def test_a_change_to_the_script_is_seen_under_masters_copy(repo):
+    # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
+    # The working tree holds base's script again, so it differs from base in
+    # nothing; only the two commits tell.
+    write(repo, "scripts/check")
+    commit(repo)
+    done, calls = since(repo)
+    assert git(repo, "diff", "base", "--name-only") == ""
+    assert_skipped(done, calls, [])
+
+
+def test_git_isnt_pointed_elsewhere(repo, tmp_path):
+    # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
+    # To the other repository, nothing differs from base.
+    write(repo, "src/a.py")
+    commit(repo)
+    other = shutil.copytree(repo, tmp_path / "other")
+    git(other, "tag", "--force", "base")
+    done, calls = since(repo, env={"GIT_DIR": str(other / ".git")})
+    assert_skipped(done, calls, PROCESS_ONLY)
+
+
+def test_a_replaced_commit_hides_nothing(repo):
+    # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
+    write(repo, "src/a.py")
+    commit(repo)
+    git(repo, "replace", "base", "HEAD")
+    assert_skipped(*since(repo), PROCESS_ONLY)
+
+
+def test_the_temporary_files_are_gone_before_the_steps(repo, tmp_path):
+    # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
+    temporary = empty_folder(tmp_path)
+    empty = (f'for f in "{temporary}"/* "{temporary}"/.[!.]*; do\n'
+             '[ ! -e "$f" ] || exit 1\ndone')
+    done, calls = since(repo, env={"TMPDIR": str(temporary)},
+                        in_steps=[("run --locked trlc", empty)])
+    assert_skipped(done, calls, BOTH)
+    assert list(temporary.iterdir()) == []
+
+
+def test_a_failing_step_fails_the_run_when_others_are_skipped(repo):
+    # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
+    done, _ = since(repo, in_steps=[(TRACEABILITY, "exit 1")])
+    assert done.returncode == 1
+    assert done.stdout.splitlines()[-4:] == [
+        "check: application-tests: skipped", "check: coverage: skipped",
+        "check: traceability: fail", "check: FAILED: traceability"]
+
+
+@pytest.mark.parametrize("without", [(), ("git",)], ids=["git", "no-git"])
+def test_without_since_everything_runs_and_git_isnt_asked(repo, without):
+    # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
+    done, calls = run_check(repo, pinned=RELATIVE, without=without)
+    assert_skipped(done, calls, [])
+    assert not any(call.startswith("git ") for call in calls)
+
+
+def empty_folder(tmp_path):
+    (tmp_path / "temporary").mkdir()
+    return tmp_path / "temporary"
+
+
+def assert_nothing_compared(done, calls, reason, temporary):
+    """The run stopped at the comparison, before anything but git."""
+    assert done.returncode == 2, done.stdout + done.stderr
+    last = done.stdout.splitlines()[-1]
+    assert last.startswith("check: --since ")
+    assert last.endswith(f"{reason}, so nothing was checked.")
+    assert len(done.stdout.splitlines()) == 1
+    assert all(call.startswith("git ") for call in calls), calls
+    assert list(temporary.iterdir()) == []
+
+
+@pytest.mark.parametrize("fails, reason", [
+    ("*--local-env-vars", "git rev-parse failed"),
+    ("*--show-prefix", "isn't the top of a git repository"),
+    ("*--verify*", "no such commit"),
+    ("*=none\\ " + "?" * 40 + "\\ HEAD\\ --", "git diff with HEAD failed"),
+    ("*=none\\ HEAD\\ --", "git diff of the working tree failed"),
+    ("ls-files\\ *", "git ls-files failed"),
+], ids=["env-vars", "prefix", "verify", "commits", "working-tree",
+        "untracked"])
+def test_a_failing_git_command_never_skips(repo, tmp_path, fails, reason):
+    # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
+    temporary = empty_folder(tmp_path)
+    done, calls = since(repo, git_fails=fails,
+                        env={"TMPDIR": str(temporary)})
+    assert_nothing_compared(done, calls, reason, temporary)
+
+
+@pytest.mark.parametrize("tool, reason", [
+    ("mktemp", "no temporary directory"), ("tr", "tr failed"),
+])
+def test_a_failing_tool_never_skips(repo, tmp_path, tool, reason):
+    # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
+    temporary = empty_folder(tmp_path)
+    done, calls = since(repo, broken=(tool,),
+                        env={"TMPDIR": str(temporary)})
+    assert_nothing_compared(done, calls, reason, temporary)
+
+
+@pytest.mark.parametrize("named", [
+    "nowhere", "0" * 40, "base..HEAD", "base...HEAD", "base HEAD",
+    "HEAD:docs/old.md", "blob",
+], ids=["no-such-name", "no-such-hash", "range", "symmetric-range",
+        "two-words", "path", "file-hash"])
+def test_what_names_no_commit_never_skips(repo, tmp_path, named):
+    # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
+    if named == "blob":
+        named = git(repo, "rev-parse", "HEAD:docs/old.md")
+    temporary = empty_folder(tmp_path)
+    done, calls = since(repo, named, env={"TMPDIR": str(temporary)})
+    assert_nothing_compared(done, calls, "no such commit", temporary)
+
+
+def test_since_without_git_checks_nothing(repo, tmp_path):
+    # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
+    temporary = empty_folder(tmp_path)
+    done, calls = since(repo, without=("git",),
+                        env={"TMPDIR": str(temporary)})
+    assert_nothing_compared(done, calls, "git isn't on the PATH", temporary)
+
+
+@pytest.mark.parametrize("outer", [True, False],
+                         ids=["inside-another", "no-repository"])
+def test_a_folder_that_is_no_repository_of_its_own_is_not_compared(
+        repo, tmp_path, outer):
+    # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
+    # The other repository holds the folder's files, with nothing changed.
+    shutil.rmtree(repo / ".git")
+    if outer:
+        git(tmp_path, "init", "--quiet")
+        (tmp_path / ".git" / "info").mkdir(exist_ok=True)
+        (tmp_path / ".git" / "info" / "exclude").write_text(
+            "log\nbin/\npython3\ntemporary/\n")
+        commit(tmp_path)
+    temporary = empty_folder(tmp_path)
+    done, calls = since(repo, "HEAD", env={
+        "TMPDIR": str(temporary),
+        "GIT_CEILING_DIRECTORIES": str(tmp_path.parent)})
+    assert_nothing_compared(
+        done, calls, "isn't the top of a git repository", temporary)
