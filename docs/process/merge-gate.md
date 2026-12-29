@@ -42,7 +42,15 @@ flowchart TD
   runs `scripts/check`, within a time limit. The check pipeline and the gate
   both call it, so they can't drift apart (`Check_Pipeline`,
   `Hosted_Merge_Gate`). The pipeline runs the `scripts/check` of the commit;
-  the gate has master's copied over it first. A check that is too costly for
+  the gate has master's copied over it first. Both fetch master's tip and give
+  it as `--since`, so the tests that the change can't affect are skipped
+  (`Skip_Unaffected_Tests`, [diagram 2](activity-diagrams.md#2-run-the-check-suite)).
+  The pipeline fetches `refs/heads/master` of this repository, also for a fork.
+  The gate fetches the commit that its run is from, which `admit` has seen to be
+  master's tip. In a push that same variable, `github.sha`, is the pushed commit,
+  which would be compared with itself, so the two callers each name theirs. A
+  fork's branch from before 2026-12-29 can have a `scripts/check` that refuses
+  the option: it has to be rebased onto master, which the gate asks for anyway. A check that is too costly for
   each push becomes another job in the gate. On GitHub the two are named
   `pull request check / run` and `gate check / run`. A pull request from this
   repository also gets a skipped `pull request check`, whose title in the list of
@@ -58,7 +66,7 @@ flowchart TD
   went. It warns if the check pipeline hasn't passed for the commit: a pull
   request that breaks `scripts/check` or a workflow passes the gate, which uses
   master's, and would break the next one. It decides nothing: the gate
-  checks everything again. It never starts the gate twice, and it goes by the
+  runs the same checks again. It never starts the gate twice, and it goes by the
   pull request and the run, not by a comment alone: anyone can write one.
 
 ## 2. The gate
@@ -268,7 +276,8 @@ flowchart LR
   still refused the environment, and one on master got the key.
 - **The job that runs the code of the pull request** has a token that can
   only read, and git isn't left with one. It takes `scripts/check` from
-  master. The only thing used from it is whether it
+  master, and with it the list of what can't affect the tests, and works out
+  what to skip before it runs any code of the pull request. The only thing used from it is whether it
   passed. No workflow uses a cache, also not the one that uv's action has on
   by default: what is cached from a gate run could be read by every later
   run. A process test holds the workflows to this.
@@ -349,7 +358,7 @@ flowchart TD
     squash -->|"[no]"| known{"did a commit with this content, message<br/>and master's tip as parent pass before?"}
     known -->|"[yes: take that one]"| later
     known -->|"[no]"| made("make that commit, and show its message,<br/>the files it changes and where it is to go")
-    made --> check("check it out in a temporary clone, run<br/>its scripts/check there, and remove the clone")
+    made --> check("check it out in a temporary clone, run<br/>its scripts/check --since master's tip<br/>there, and remove the clone")
     check --> passed{"passed?"}
     passed -->|"[no]"| stop
     passed -->|"[yes]"| note("note that this commit passed")
@@ -424,7 +433,7 @@ flowchart TD
 
 | Part | Requirements |
 |---|---|
-| 1. From a branch to master | `Check_Pipeline`, `Up_To_Date_Branch`, `Single_Commit_Branch`, `One_Merge_At_A_Time` |
+| 1. From a branch to master | `Check_Pipeline`, `Skip_Unaffected_Tests`, `Up_To_Date_Branch`, `Single_Commit_Branch`, `One_Merge_At_A_Time` |
 | 2. The gate | `Hosted_Merge_Gate`, `One_Merge_At_A_Time`, `Up_To_Date_Branch`, `Single_Commit_Branch`, `Linear_Master`, `Owner_Starts_Gate` |
 | 3. Which part of the version a change raises | `Semantic_Version`, `Version_Override`, `Gate_Isolation` |
 | 4. Who can do what | `Gate_Isolation`, `Only_Gate_Changes_Master` |
@@ -439,7 +448,7 @@ flowchart TD
 | Keep a lock, or look at the other runs? | Look at the runs. A lock, such as a branch, is left behind by a run that dies, and then needs a rule for when it is stale. |
 | Rebase in the gate? | Not now: `Up_To_Date_Branch`. When it does, it needs a branch of its own, and part 2 changes. |
 | Squash a branch of several commits, or refuse it? | Refuse it. Then the one commit that was checked and reviewed is the one that is merged, and squashing before the push stays a habit. |
-| Skip tests that passed before? | No. The gate checks one commit for each pull request, not every commit of a branch, and on GitHub's machines. |
+| Skip tests? | Those that the change can't affect, since 2026-12-29: master, which passed them, has the same of all that they read. At first none were, since the gate checks only one commit for each pull request, but waiting for them turned out to be most of the time that a change takes. |
 | Start the gate with a command, a label or a comment? | A command. A label or a comment starts a workflow with text from others in it, and names no commit. |
 | Record the calculated part, or calculate it again for the release? | Record it, as the line that an author can write too. Calculating again could give something else than the owner was shown. |
 | Check now and push later? | Yes, with `--no-push`: the owner approves a change before it is pushed, and the checks take minutes. What is pushed later is the very commit that passed. |

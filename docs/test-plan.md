@@ -52,7 +52,8 @@ testable without a display, so most tests run anywhere.
   demand would have left that path untested.
 - UI and system tests need a display. Run by hand with plain `pytest` on a
   machine without one, they are skipped. `scripts/check` always runs them
-  under Xvfb (`xvfb-run`), so the CI run never skips them (section 7).
+  under Xvfb (`xvfb-run`), so the CI run never skips them for lack of
+  one (section 7).
   It uses Xvfb even where there is a display: on the developer's own
   desktop, their clicks and typing take the keyboard focus from the test
   windows and fail the tests that check it (flaky-gui-tests). A UI test
@@ -628,7 +629,8 @@ Inspection (I), Analysis (A) and Demonstration (D, a manual check).
 | `Install_From_PyPI` | T, D | System, with the built wheel in place of PyPI: pip and `uv pip` install it into an existing virtual environment, and `uv tool install` on the system's Python; each is updated to a newer version and uninstalled, with the commands of process activity diagram 7, which `README.md` takes over with the first release; none of them names a Python version. After a release, each command is seen to work from PyPI as written, in a container |
 | `License` | T, I | System (`tests/system/test_local_install.py`): the wheel and the sdist built from a clone have `LICENSE` and name GPL-3.0-or-later in their metadata. Review: `LICENSE` is the FSF's text, unmodified; `README.md` names the license and the copyright holder; copied code, today only the checks loop in `loader.py`, has its notice |
 | `Continuous_Integration` | I, D | Review of `scripts/check` and the workflows; a change that breaks each check in turn is seen to fail the CI run |
-| `Run_CI_Locally` | I, D, T | Review that the workflows only call the command; run by hand, it runs every automated test, UI and system tests included (under Xvfb), and gives the same result as the CI run of the same commit. `tests/process/test_check_script.py` runs the committed script with stand-ins for its tools: what it needs from the machine, its platform line, the variables it unsets, and each step's result |
+| `Run_CI_Locally` | I, D, T | Review that the workflows only call the command; run by hand, it runs every automated test, UI and system tests included (under Xvfb), and, with the same tests skipped, gives the same result as the CI run of the same commit. `tests/process/test_check_script.py` runs the committed script with stand-ins for its tools: what it needs from the machine, its platform line, the variables it unsets, and each step's result |
+| `Skip_Unaffected_Tests` | T, D | Unit (`tests/process/test_check_script.py`, the committed script with stand-ins for its tools, in small real git repositories): a decision table of which groups are skipped for each path on the two lists, each exception, files on neither list, and a mix; each way in which a file can differ, not committed and new ones included; master's `scripts/check` over a commit that changes it. Fault injection: each git command failing alone, a commit that isn't there, no git, a folder inside another repository and wrong use, each of which runs nothing and exits 2. Without `--since` everything runs. Unit (`test_workflows.py`, `test_squash_and_push.py`): each caller names master's tip. Demonstration: in a throwaway clone, a change to `docs/` alone is seen to skip both groups, and one to `src/` to run the application's tests |
 | `Repository_Settings` | T, D | Unit (`tests/process/test_setup_github.py`, with a stand-in `gh`, section 6): a decision table of the exit codes, applying twice, and fault injection. With everything matching, nothing is written. Each setting that differs alone is named by `--check`, which writes nothing, and is set by a plain run with exactly the expected request, after which a second run writes nothing. From GitHub's defaults, a plain run makes everything match but the App's key, the merge methods first. The ruleset: missing, disabled, with the owner or another as an exception, or the App missing, on no branch or another one, with an exclude pattern, and with an extra rule or one missing; another ruleset is left alone. The environment `gate`: missing, open to every branch, to a tag or to another branch; its key missing, or also in the repository itself, is reported and never changed. The environments `testpypi` and `pypi`: each missing, or open to every branch, is named and set alone, and the others are left as they are. The ruleset `versions` is tested as `master`'s is, and immutable releases for both ways in which GitHub says that they are off. No deploy key, two, or one that can only read, and `RELEASE_KEY` missing or also elsewhere, are reported and never changed. The Actions settings that the script doesn't own are sent back as read. `gh` missing, not logged in, not admin, a bad option or a failed read exits 2 with nothing written; a failed write, also the first, exits 1, names the request and stops; no network isn't read as a setting that is off; a write that doesn't stick exits 1 and names what is left. Demonstration: the script is applied to `carby/trlc-gui`, after which `--check` finds no difference |
 | `Check_Pipeline` | T, D | Unit (`tests/process/test_workflows.py`): the triggers, and that both pipelines run `scripts/check` through one workflow. In a trial repository: A push whose newest commit fails a check is seen to be marked as failed, and one that passes as passed |
 | `Hosted_Merge_Gate` | T, I, D | Unit (`tests/process/test_hosted_gate.py`, with a stand-in `gh`): what the gate says and does for each result of each job, a merge request without an answer, a wrong commit on master, and each read failing. Unit (`test_workflows.py`): the order and conditions of the jobs. In a trial repository: a pull request that passes is seen to give master one commit with the tree that was checked; one that fails, to leave master as it was, say why and leave no branch; an attempt after a cancelled run and after one that took too long, to work |
@@ -740,7 +742,7 @@ push to a branch, and the merge gate, which is the only way to master.
   anywhere in the repository. It exits 2, before any step, if the machine
   lacks uv, `xvfb-run`, `fc-match`, the pinned roadmap CLI, or a Python to
   test, of 3.11 to 3.14, whose Tkinter has a Tk built with Xft, and says
-  which. That Python is the one `.python-version` names, or the one
+  which. It does so too if `--since` is given and the comparison fails. That Python is the one `.python-version` names, or the one
   `--python` names, by version or path; `tests/process/test_check_script.py` runs it on stand-in machines that
   lack them. It first unsets what would put the tests on another Python or
   on other code: `UV_PYTHON`, `UV_PYTHON_PREFERENCE`,
@@ -761,12 +763,17 @@ push to a branch, and the merge gate, which is the only way to master.
 The control flow is in
 [`process/activity-diagrams.md`](process/activity-diagrams.md).
 
-Each CI run checks one exact commit, and runs:
+Each CI run checks one exact commit, and runs the steps below. It gives
+`scripts/check` master's tip as `--since`, so step 3 leaves out a group of
+tests that nothing in the change can affect, and with the application's tests
+step 4 (`Skip_Unaffected_Tests`). A run by hand without the option leaves out
+none. The rule is in
+[`process/activity-diagrams.md`](process/activity-diagrams.md#2-run-the-check-suite).
 1. `trlc` on `requirements/`, so the requirements themselves stay valid.
 2. `roadmap check`, at the version `roadmap/roadmap.toml` pins.
 3. The tests in two groups, the process tests first and then the
    application's, each with `pytest` under `xvfb-run`, so no UI or system
-   test is skipped and none shares the developer's desktop.
+   test is skipped for lack of a display and none shares the developer's desktop.
 4. `coverage report`, which fails the run below 98% branch coverage of
    `trlc_gui` (`Code_Coverage`). Step 3 runs the application's tests under
    `coverage run`, except the responsiveness test (section 4.6), which it

@@ -40,7 +40,7 @@ work is done. **Close it in the same branch as the code**, so it moves to
 
 ### Now (1)
 
-6. [Make the check faster, and avoid tests that tell nothing new](items/gate-test-avoidance.md) — filed 2026-12-27<br>  **Gate:** the time of scripts/check and of a gate run is measured before and after, on GitHub and on the developer's machine, and the user finds it fast enough; a change that breaks something is still seen to be refused<br>  **Depends on:** [Squash a branch before it is pushed, and have the gate hold it to that](archive/squash-before-push.md) (shipped)
+6. [Run the types of tests at the same time in scripts/check](items/gate-test-avoidance.md) — filed 2026-12-27<br>  **Gate:** scripts/check runs its types of tests at the same time, on the developer's machine and on GitHub, with the same tests and results as one after the other, and a test that fails in any of them is still seen to fail the check<br>  **Depends on:** [Squash a branch before it is pushed, and have the gate hold it to that](archive/squash-before-push.md) (shipped)
 
 ### Next (2)
 

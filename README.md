@@ -232,7 +232,7 @@ To work on trlc-gui, in a fresh clone:
    `scripts/check` runs that version through `npx`, which needs the
    network.
 
-2. **Run every check**, as the merge gate does:
+2. **Run every check**:
 
    ```bash
    scripts/check
@@ -243,6 +243,13 @@ To work on trlc-gui, in a fresh clone:
    pass, 1 when one fails, and 2, before checking anything, when a tool is
    missing, which it names. A fresh clone of master passes, so a failure
    there is worth reporting.
+
+   `--since` leaves out the tests that your changes can't affect, as the
+   merge gate does. Name the commit to compare with, usually master's:
+
+   ```bash
+   scripts/check --since master
+   ```
 
    `--python` runs them on another Python: a version that
    `uv python install` has downloaded, such as `3.12`, or the path of an
@@ -299,16 +306,17 @@ To work on trlc-gui, in a fresh clone:
    scripts/squash-and-push -F <file with the message>
    ```
 
-   It makes one commit of the branch on top of the newest master, runs every
-   check on that commit, and pushes it only if all pass. Your branch stays as
+   It makes one commit of the branch on top of the newest master, runs
+   `scripts/check` on that commit, without the tests that the change can't
+   affect, and pushes it only if all pass. Your branch stays as
    it is. It needs git 2.38 and `python3` 3.11, or newer. With `--no-push` it stops before the push,
    so that you can look at the commit first; the command without it then pushes
    that commit.
 
    Then open a pull request against master of carby/trlc-gui. Its title and
    description become the message of the commit on master, so a pull request
-   without a description is refused. GitHub runs every check on the newest
-   commit; for a fork, once the owner has allowed it. A pull request of
+   without a description is refused. GitHub checks the newest
+   commit in the same way; for a fork, once the owner has allowed it. A pull request of
    several commits is refused when it is to be merged. GitHub's web page adds
    a commit for each change made there, so squash those too.
 
@@ -331,7 +339,7 @@ To work on trlc-gui, in a fresh clone:
    ```
 
    It starts the merge gate for the newest commit, waits, and says how it
-   went. The gate runs every check again, and makes the pull request one
+   went. The gate checks it all again, and makes the pull request one
    commit on master. **If the change is one that users get, merging it also
    publishes a new version on PyPI**, which can't be replaced afterwards. The
    gate takes one pull request at a time and refuses one that

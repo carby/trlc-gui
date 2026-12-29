@@ -29,6 +29,7 @@ OTHER = "Add another thing\n\nIt was missing too."
 # It notes what it was started in, then does what the scenario left for it.
 CHECK = """#!/bin/sh
 git rev-parse HEAD >>"$NOTES/checked"
+echo "$*" >>"$NOTES/arguments"
 pwd >>"$NOTES/folders"
 git status --porcelain >>"$NOTES/dirty"
 env | grep '^GIT_' >>"$NOTES/env"
@@ -395,6 +396,7 @@ def master_gains_a_change_of_the_branch(world):
 
 @scenario
 def shown_then_master_moved(world):
+    world.kept["old master"] = world.git("rev-parse", "master")
     world.push(MESSAGE, "--no-push")
     world.kept["first"] = world.noted("Passed")
     world.kept["master"] = world.someone("master")
@@ -743,12 +745,32 @@ def test_a_commit_of_its_own_is_replaced(worlds):
 
 def test_a_failed_check_pushes_nothing_and_keeps_the_message(worlds):
     # lobster-trace: TRLC_GUI_Process.Squash_Before_Push
+    # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
     kept = worlds["failed_check"].kept
     stopped(kept["failed"], "didn't pass")
     stopped(kept["lacking"], "machine lacks", status=2)
+    # Status 2 is also what a failed comparison gives.
+    assert "compare the commit with master" in kept["lacking"]["err"]
     assert kept["lacking"]["github"] is None
     done(kept["passed"])
     assert kept["passed"]["checked"] == 3
+
+
+def test_the_checks_compare_with_the_master_it_was_squashed_on(worlds):
+    # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
+    world = worlds["pushed"]
+    [parent] = world.made(world.kept["more"]["github"])[1]
+    assert parent == world.kept["master"]
+    assert world.lines("arguments") == [f"--since {parent}"] * 2
+
+
+def test_after_master_moved_the_checks_compare_with_the_new_tip(worlds):
+    # lobster-trace: TRLC_GUI_Process.Skip_Unaffected_Tests
+    world = worlds["shown_then_master_moved"]
+    [parent] = world.made(world.kept["pushed"]["github"])[1]
+    assert parent != world.kept["old master"]
+    assert world.lines("arguments") == [
+        f"--since {world.kept['old master']}", f"--since {parent}"]
 
 
 @pytest.mark.parametrize("name, words", [

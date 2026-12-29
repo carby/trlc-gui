@@ -2,23 +2,30 @@
 # The one command that runs every check, for a developer, the check pipeline
 # and the hosted merge gate (Run_CI_Locally).
 #
-#   scripts/check [--python <python>]
+#   scripts/check [--python <python> | --since <commit>]
 #
 # The tests run on the Python that .python-version names, or on the one
 # --python names instead. Either is the path of an interpreter, if it has a
 # / in it, or else a version of which uv has downloaded a build of its own.
 #
+# --since skips a group of tests, the process tests or the application's with
+# their coverage, that no file differing from that commit can affect, counting
+# uncommitted and new files too (Skip_Unaffected_Tests). Without it, every
+# test runs.
+#
 # Runs each step, even after one fails, prints each step's result, and
 # exits 1 if any step failed (Continuous_Integration). Exits 2, before any
-# step, on wrong use or if this machine lacks what the steps need. See
-# docs/process/activity-diagrams.md, diagram 2.
+# step, on wrong use, if the comparison for --since fails, or if this machine
+# lacks what the steps need. See docs/process/activity-diagrams.md, diagram 2.
 
 # The arguments first, while a relative path still means the caller's.
 usage() {
-    echo "usage: scripts/check [--python <version or path>]" >&2
+    echo "usage: scripts/check [--python <version or path>" \
+        "| --since <commit>]" >&2
     exit 2
 }
 option=""
+since=""
 while [ $# -gt 0 ]; do
     case $1 in
         --python)
@@ -31,11 +38,99 @@ while [ $# -gt 0 ]; do
             esac
             shift 2
             ;;
+        --since)
+            [ -z "$since" ] && [ $# -ge 2 ] || usage
+            case $2 in
+                "" | -*) usage ;;
+            esac
+            since=$2
+            shift 2
+            ;;
         *) usage ;;
     esac
 done
+# Another Python can break any test, so none may be skipped with it.
+[ -z "$option" ] || [ -z "$since" ] || usage
 
 cd "$(dirname "$0")/.." || exit 2
+
+# The groups of tests that --since finds no file to affect. This comes before
+# anything that the commit can choose is run.
+process_unaffected=""
+application_unaffected=""
+
+# Without a comparison nothing is known, so nothing is skipped or checked.
+no_comparison() {
+    echo "check: --since $since: $1, so nothing was checked."
+    exit 2
+}
+if [ -n "$since" ]; then
+    command -v git >/dev/null 2>&1 || no_comparison "git isn't on the PATH"
+    # An alias or a hook points git at its repository with these.
+    git_vars=$(git rev-parse --local-env-vars) ||
+        no_comparison "git rev-parse failed"
+    unset $git_vars
+    # git replace can make one commit pass for another.
+    export GIT_NO_REPLACE_OBJECTS=1
+    # In a folder inside another repository, that one would answer, and could
+    # say that nothing differs.
+    prefix=$(git rev-parse --show-prefix) && [ -z "$prefix" ] ||
+        no_comparison "$PWD isn't the top of a git repository"
+    commit=$(git rev-parse --verify --end-of-options "$since^{commit}") ||
+        no_comparison "no such commit"
+
+    # The lists go to files, so that each command's failure is seen: one lost
+    # in a pipe or a $(...) would leave a list empty, and skip everything.
+    lists=$(mktemp -d) || no_comparison "no temporary directory"
+    trap 'rm -rf "$lists"' EXIT
+    trap 'exit 2' HUP INT TERM
+    # What differs between the two commits, then what isn't committed. The
+    # first is needed too: the merge gate puts master's scripts/check over
+    # the commit's, so the working tree alone would hide a change to it.
+    git diff --name-only -z --no-renames --no-relative \
+        --ignore-submodules=none "$commit" HEAD -- >"$lists/names" ||
+        no_comparison "git diff with HEAD failed"
+    git diff --name-only -z --no-renames --no-relative \
+        --ignore-submodules=none HEAD -- >>"$lists/names" ||
+        no_comparison "git diff of the working tree failed"
+    git ls-files -z --others --exclude-standard >>"$lists/names" ||
+        no_comparison "git ls-files failed"
+    # A line each, with a ? for a line break in a name.
+    tr '\n\0' '?\n' <"$lists/names" >"$lists/lines" ||
+        no_comparison "tr failed"
+
+    # The files known to be unable to affect each group, and no others. A *
+    # matches a / too, and the first pattern that matches counts.
+    process_unaffected=yes
+    application_unaffected=yes
+    while IFS= read -r name; do
+        case $name in
+            roadmap/roadmap.toml) process_unaffected="" ;;
+            docs/* | lobster/* | CLAUDE.md | roadmap/* | src/*) ;;
+            tests/model/* | tests/ui/* | tests/system/*) ;;
+            tests/projects/*) ;;
+            tests/test_*/*) process_unaffected="" ;;
+            tests/test_*.py) ;;
+            *) process_unaffected="" ;;
+        esac
+        case $name in
+            # These decide how and on which machine the tests are run.
+            scripts/check | scripts/squash-and-push)
+                application_unaffected=""
+                ;;
+            .github/workflows/check-commit.yml | .github/workflows/check.yml |\
+                .github/workflows/gate.yml)
+                application_unaffected=""
+                ;;
+            docs/* | lobster/* | CLAUDE.md | roadmap/* | requirements/*) ;;
+            tests/process/* | scripts/* | .github/*) ;;
+            *) application_unaffected="" ;;
+        esac
+    done <"$lists/lines" || no_comparison "reading the list of files failed"
+    rm -rf "$lists"
+    trap - EXIT HUP INT TERM
+    unset GIT_NO_REPLACE_OBJECTS
+fi
 
 failed=""
 
@@ -138,6 +233,14 @@ step() {
     results="${results}check: $step_name: $result
 "
     echo "check: $step_name: $result"
+    echo
+}
+skipped=""
+skip() {
+    skipped="$skipped $1"
+    results="${results}check: $1: skipped
+"
+    echo "check: $1: skipped"
     echo
 }
 
@@ -317,11 +420,20 @@ application_tests() {
 
 step requirements uv run --locked trlc requirements
 step roadmap roadmap_check
-step process-tests process_tests
-step application-tests application_tests
-# Branch coverage of trlc_gui by that run, at least 98% (Code_Coverage);
-# pyproject.toml sets the threshold.
-step coverage uv run --locked coverage report
+if [ -n "$process_unaffected" ]; then
+    skip process-tests
+else
+    step process-tests process_tests
+fi
+# Branch coverage of trlc_gui by the application's tests, at least 98%
+# (Code_Coverage); pyproject.toml sets the threshold.
+if [ -n "$application_unaffected" ]; then
+    skip application-tests
+    skip coverage
+else
+    step application-tests application_tests
+    step coverage uv run --locked coverage report
+fi
 # Every requirement traced to a test, or justified, or pending on the
 # roadmap; the report goes to build/lobster/ (Requirements_Traceability).
 step traceability uv run --locked python scripts/traceability.py
@@ -332,4 +444,8 @@ if [ -n "$failed" ]; then
     echo "check: FAILED:$failed"
     exit 1
 fi
-echo "check: all passed"
+if [ -n "$skipped" ]; then
+    echo "check: all passed, skipped:$skipped"
+else
+    echo "check: all passed"
+fi
