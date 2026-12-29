@@ -11,6 +11,7 @@ import tkinter
 import tkinter.filedialog
 import tkinter.ttk as ttk
 from pathlib import Path
+from unittest import mock
 
 import pytest
 
@@ -33,6 +34,13 @@ def keep_pytests_crash_trace(monkeypatch):
     the run would print its trace there, to be lost. The subprocess tests
     check the real call."""
     monkeypatch.setattr(cli, "enable_crash_trace", lambda: True)
+
+
+@pytest.fixture(autouse=True)
+def restore_environment():
+    """main() and clean_environment() change os.environ: put it back."""
+    with mock.patch.dict(os.environ):
+        yield
 
 
 def walk(widget):
@@ -203,7 +211,7 @@ def test_a_relative_directory_needs_the_current_directory(
     def no_window(*args, **kwargs):
         raise AssertionError("opened a window")
 
-    monkeypatch.setattr(tkinter, "Tk", no_window)
+    monkeypatch.setattr(cli, "create_root", no_window)
     assert cli.main(["requirements"]) == 1
     assert capsys.readouterr() == (
         "", "trlc-gui: the current directory no longer exists\n")
@@ -221,7 +229,7 @@ def test_an_empty_directory_is_a_bad_argument(monkeypatch, capsys):
     def no_window(*args, **kwargs):
         raise AssertionError("opened a window")
 
-    monkeypatch.setattr(tkinter, "Tk", no_window)
+    monkeypatch.setattr(cli, "create_root", no_window)
     assert cli.main([""]) == 2
     assert "DIR must not be empty" in capsys.readouterr().err
 
@@ -232,7 +240,7 @@ def test_without_a_display_says_so_and_returns_1(monkeypatch, capsys):
     def no_display(*args, **kwargs):
         raise tkinter.TclError("no display name")
 
-    monkeypatch.setattr(tkinter, "Tk", no_display)
+    monkeypatch.setattr(cli, "create_root", no_display)
     assert cli.main([]) == 1
     out, err = capsys.readouterr()
     assert (out, err) == ("", "trlc-gui: cannot open a window:"
@@ -259,7 +267,7 @@ def test_a_deleted_current_directory_says_so_and_returns_1(
     def no_window(*args, **kwargs):
         raise AssertionError("opened a window")
 
-    monkeypatch.setattr(tkinter, "Tk", no_window)
+    monkeypatch.setattr(cli, "create_root", no_window)
     assert cli.main([]) == 1
     assert capsys.readouterr() == (
         "", "trlc-gui: the current directory no longer exists\n")
@@ -359,8 +367,7 @@ def test_crash_trace_is_on_after_the_arguments_and_off_before(tmp_path):
         "print(faulthandler.is_enabled())\n"
         "class Stop(Exception): pass\n"
         "def stop(): raise Stop\n"
-        "import tkinter\n"
-        "tkinter.Tk = lambda: stop()\n"
+        "cli.create_root = lambda: stop()\n"
         "try:\n"
         f"    cli.main([{str(tmp_path)!r}])\n"
         "except Stop:\n"
@@ -585,8 +592,8 @@ FONT_ERROR_FROM_TK_9 = (
 
 
 def stand_in_tk(monkeypatch, from_tk=None, from_measuring=None):
-    """Replace Tk() with a stand-in that needs no display: it, or measuring
-    its default font, raises a TclError with the given text."""
+    """Replace create_root() with a stand-in that needs no display: it, or
+    measuring its default font, raises a TclError with the given text."""
     class Root:
         class tk:
             def call(*command):
@@ -601,7 +608,7 @@ def stand_in_tk(monkeypatch, from_tk=None, from_measuring=None):
             raise tkinter.TclError(from_tk)
         return Root()
 
-    monkeypatch.setattr(tkinter, "Tk", make)
+    monkeypatch.setattr(cli, "create_root", make)
 
 
 def test_an_import_error_in_trlc_guis_own_code_is_not_caught(monkeypatch):
@@ -715,7 +722,7 @@ def test_without_a_stderr_an_error_does_not_go_to_stdout(monkeypatch,
     def no_display(*args, **kwargs):
         raise tkinter.TclError("no display name")
 
-    monkeypatch.setattr(tkinter, "Tk", no_display)
+    monkeypatch.setattr(cli, "create_root", no_display)
     monkeypatch.setattr(sys, "stderr", None)
     assert cli.main([]) == 1
     assert capsys.readouterr().out == ""
@@ -727,3 +734,161 @@ def test_the_messages_name_sections_of_the_readme():
     # tests/process/test_readme.py holds README.md to the same names.
     assert cli.INSTALL_SECTION == README_INSTALL_SECTION
     assert cli.PROBLEMS_SECTION == README_PROBLEMS_SECTION
+
+
+# No_Code_From_Current_Directory. "." stands for the current directory,
+# here the fixture's, and {tmp} for its parent, which holds what is safe.
+PATHS = {
+    "empty": "",
+    "dot": ".",
+    "relative": "sub",
+    "current": "{tmp}/current",
+    "symlink": "{tmp}/link",
+    "trailing dot": "{tmp}/current/.",
+    "missing": "{tmp}/missing",
+    "safe": "{tmp}/safe",
+}
+UNSAFE = {"empty", "dot", "relative", "current", "symlink", "trailing dot"}
+
+
+@pytest.fixture
+def current_directory(tmp_path, monkeypatch):
+    """Make tmp_path/current the current directory, with a safe directory
+    and a symlink to the current one beside it, and empty the environment.
+    Returns tmp_path."""
+    for name in ("current", "current/sub", "safe", "safe/tcl"):
+        (tmp_path / name).mkdir()
+    (tmp_path / "link").symlink_to(tmp_path / "current")
+    monkeypatch.chdir(tmp_path / "current")
+    os.environ.clear()
+    return tmp_path
+
+
+def cleaned(**variables):
+    """The environment clean_environment() leaves of these variables."""
+    os.environ.clear()
+    os.environ.update(variables)
+    cli.clean_environment()
+    return dict(os.environ)
+
+
+def test_an_unset_variable_stays_unset(current_directory):
+    # lobster-trace: TRLC_GUI.No_Code_From_Current_Directory
+    assert cleaned() == {}
+
+
+@pytest.mark.parametrize("form", PATHS)
+@pytest.mark.parametrize("name", ["TCL_LIBRARY", "TK_LIBRARY"])
+def test_a_library_is_dropped_if_it_leads_to_the_current_directory(
+        current_directory, name, form):
+    # lobster-trace: TRLC_GUI.No_Code_From_Current_Directory
+    value = PATHS[form].format(tmp=current_directory)
+    expected = {} if form in UNSAFE else {name: value}
+    assert cleaned(**{name: value}) == expected
+
+
+@pytest.mark.parametrize("parent", ["current", "link", "current/."])
+def test_tcl_library_is_dropped_if_its_parent_is_the_current_directory(
+        current_directory, parent):
+    # lobster-trace: TRLC_GUI.No_Code_From_Current_Directory
+    # Tcl tries the directories beside it, Tk doesn't: TK_LIBRARY stays.
+    value = f"{current_directory}/{parent}/tcl9.0/"
+    assert cleaned(TCL_LIBRARY=value, TK_LIBRARY=value) == {
+        "TK_LIBRARY": value}
+
+
+@pytest.mark.parametrize("form", PATHS)
+def test_home_is_dropped_only_if_it_is_not_absolute(current_directory,
+                                                    form):
+    # lobster-trace: TRLC_GUI.No_Code_From_Current_Directory
+    # Started in the home directory, HOME stays.
+    value = PATHS[form].format(tmp=current_directory)
+    expected = ({} if form in ("empty", "dot", "relative")
+                else {"HOME": value})
+    assert cleaned(HOME=value) == expected
+
+
+@pytest.mark.parametrize("form", PATHS)
+def test_path_keeps_only_its_safe_entries(current_directory, form):
+    # lobster-trace: TRLC_GUI.No_Code_From_Current_Directory
+    value = PATHS[form].format(tmp=current_directory)
+    first, last = f"{current_directory}/safe", "/usr/bin"
+    path = os.pathsep.join([first, value, last])
+    kept = [first, last] if form in UNSAFE else [first, value, last]
+    assert cleaned(PATH=path) == {"PATH": os.pathsep.join(kept)}
+    # Alone, with nothing left, it isn't empty: that would mean the current
+    # directory.
+    assert cleaned(PATH=value) == {
+        "PATH": os.defpath if form in UNSAFE else value}
+    assert os.defpath
+
+
+@pytest.mark.parametrize("name", [
+    "TCLLIBPATH", "TCL8_6_TM_PATH", "TCL9_0_TM_PATH", "TCL8.6_TM_PATH"])
+@pytest.mark.parametrize("form", PATHS)
+def test_places_for_tcl_packages_are_always_dropped(current_directory,
+                                                    name, form):
+    # lobster-trace: TRLC_GUI.No_Code_From_Current_Directory
+    value = PATHS[form].format(tmp=current_directory)
+    assert cleaned(**{name: value}) == {}
+
+
+def test_a_normal_environment_is_left_as_it_was(current_directory):
+    # lobster-trace: TRLC_GUI.No_Code_From_Current_Directory
+    safe = f"{current_directory}/safe"
+    normal = {"PATH": f"/usr/bin{os.pathsep}{safe}", "HOME": safe,
+              "TCL_LIBRARY": f"{safe}/tcl", "TK_LIBRARY": f"{safe}/tk",
+              "DISPLAY": ":0", "LANG": "C.UTF-8", "OTHER": "."}
+    assert cleaned(**normal) == normal
+
+
+def test_the_environment_is_cleaned_in_a_deleted_current_directory(
+        tmp_path, monkeypatch):
+    # lobster-trace: TRLC_GUI.No_Code_From_Current_Directory
+    gone = tmp_path / "gone"
+    gone.mkdir()
+    monkeypatch.chdir(gone)
+    gone.rmdir()
+    assert cleaned(PATH=os.pathsep.join([".", "/usr/bin"]), HOME=".",
+                   TCL_LIBRARY=".", TK_LIBRARY=str(tmp_path)) == {
+        "PATH": "/usr/bin", "TK_LIBRARY": str(tmp_path)}
+
+
+def test_main_cleans_the_environment_before_it_opens_the_window(
+        current_directory, monkeypatch, capsys):
+    # lobster-trace: TRLC_GUI.No_Code_From_Current_Directory
+    seen = []
+
+    def make():
+        seen.append((os.environ["PATH"], "TCLLIBPATH" in os.environ))
+        raise tkinter.TclError("stop here")
+
+    monkeypatch.setattr(cli, "create_root", make)
+    os.environ.update(PATH=".", TCLLIBPATH=".")
+    assert cli.main([]) == 1
+    assert seen == [(os.defpath, False)]
+
+
+def test_the_window_reads_no_profile_file(tk_root, tmp_path):
+    # lobster-trace: TRLC_GUI.No_Code_From_Current_Directory
+    # The files Tkinter's readprofile() would run from HOME, for the class
+    # Tk and for this program's name. tk_root only makes the test need a
+    # display.
+    log = tmp_path / "log"
+    program = os.path.splitext(os.path.basename(sys.argv[0]))[0]
+    for name in ("Tk", program):
+        (tmp_path / f".{name}.py").write_text(
+            f"open({str(log)!r}, 'a').write('py ')\n")
+        (tmp_path / f".{name}.tcl").write_text(
+            f"close [open {{{tmp_path / 'tcl-log'}}} a]\n")
+    # Where the display's key is, if HOME alone says so.
+    os.environ.setdefault("XAUTHORITY",
+                          os.path.expanduser("~/.Xauthority"))
+    os.environ["HOME"] = str(tmp_path)
+    root = cli.create_root()
+    try:
+        assert isinstance(root, tkinter.Tk)
+    finally:
+        root.destroy()
+    assert not log.exists()
+    assert not (tmp_path / "tcl-log").exists()

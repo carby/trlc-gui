@@ -157,7 +157,7 @@ flowchart LR
 
 | Component | Module | Contains | May import |
 |---|---|---|---|
-| `cli` | `src/trlc_gui/cli.py` | `main()`, `parse_args()`, `enable_crash_trace()`, `log_to_stderr()`, `complain()`, `this_python()`, `missing_tkinter()`, `no_fonts()`, `missing_fonts()` | standard library; `ui`, `background` and `watcher` only after `--help` and `--version` are handled |
+| `cli` | `src/trlc_gui/cli.py` | `main()`, `parse_args()`, `enable_crash_trace()`, `log_to_stderr()`, `clean_environment()`, `create_root()`, `complain()`, `this_python()`, `missing_tkinter()`, `no_fonts()`, `missing_fonts()` | standard library; `ui`, `background` and `watcher` only after `--help` and `--version` are handled |
 | `ui` | `src/trlc_gui/ui/app.py`, `record_tree.py`, `details_pane.py`, `diagnostics_pane.py`, `search_bar.py`, `banners.py`, `text_size.py` | `App`; `RecordTree`; `DetailsPane`; `DiagnosticsPane`; `SearchBar`; `StaleBanner`, `ChecksBanner`, `StatusBar`; `TextSize`, `fit()`, `style_font()` | `tkinter`, `model.project`, `model.background`, `model.watcher` |
 | `background` | `src/trlc_gui/model/background.py` | `BackgroundLoader`, `LoadResult`, `CollectorPause` | standard library, `model.loader`, `model.project` |
 | `loader` | `src/trlc_gui/model/loader.py` | `ProjectLoader`, `TrackingSourceManager`, `CollectingMessageHandler`, `TrlcInternalError`, `log_load()` | standard library, **`trlc`**, `model.discovery`, `model.project` |
@@ -196,6 +196,7 @@ flowchart LR
 | `Command_Line_Launch` | The `trlc-gui` console script calls `cli.main` |
 | `Command_Line_Options` | `cli` imports `ui` late, and reads the versions from package metadata |
 | `Read_Only` | Only `discovery` and trlc touch the project directory, and both only read |
+| `No_Code_From_Current_Directory` | `cli` cleans the environment before Tkinter is imported, and creates a `Tk` that reads no profile files |
 | `Responsive_While_Loading` | Loads and scans run on their own threads; only frozen data and a small locked state cross over; the garbage collector is paused during loads |
 | `Latest_Load_Wins` | Each load thread has its own trlc objects |
 | `Discover_Files` | `loader` and `watcher` share `discovery` |
@@ -209,4 +210,4 @@ flowchart LR
 | Which modules may import trlc? | Only `model.loader`. |
 | How are the import rules enforced? | A unit test that parses imports with `ast`. No import-linter, to keep dependencies minimal. |
 | Where does `--version` get trlc's version? | `importlib.metadata.version("trlc")`, without importing trlc. |
-| Who creates the Tk root? | `cli`, so it can catch `TclError` when there's no display, and then hand the root to `App.run`. |
+| Who creates the Tk root? | `cli`, in `create_root()`, so it can catch `TclError` when there's no display, and then hand the root to `App.run`. |

@@ -306,6 +306,14 @@ section "Constraints" {
     priority    = Priority.Must
   }
 
+  Requirement No_Code_From_Current_Directory {
+    description = "When started by its installed trlc-gui command, the application shall not run any program, script or module from the current directory, unless HOME names that directory by its absolute path, or an environment variable that Python or the dynamic loader reads before the application starts, such as PYTHONPATH or LD_LIBRARY_PATH, leads there."
+    kind        = Kind.Constraint
+    priority    = Priority.Must
+    rationale   = "Users start the application inside repositories they have cloned and may not trust, and browsing requirements must not run what is in them. Tkinter, Tcl and Tk can do so when HOME is unset, empty or relative, or when PATH or one of Tcl's own variables leads to the current directory. An absolute HOME is kept even if it is the current directory: users do start the application in their own home directory, and Tk reads their settings from there. Other launchers, such as uv run and python -m, and the variables read before the application starts can run code before it, so it can't prevent that. README.md warns about all of these."
+    derived_from = [Command_Line_Launch, Default_To_Current_Directory]
+  }
+
   Requirement Use_TRLC_API {
     description = "The application shall load and check files using the trlc Python package rather than its own parser."
     kind        = Kind.Constraint

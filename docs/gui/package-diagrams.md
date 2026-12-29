@@ -129,6 +129,7 @@ flowchart TB
     cli -. late .-> app
     cli -. late .-> background
     cli -. late .-> watcher
+    cli -. late .-> tkinter
     app -.-> views
     app -.-> text_size
     app -.-> background

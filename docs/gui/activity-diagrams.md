@@ -21,8 +21,8 @@ conventions:
 
 Covers `Command_Line_Options`, `Fatal_Crash_Trace`, `Debug_Option`,
 `Directory_Argument`, `Default_To_Current_Directory`, `Standard_Shortcuts`,
-`One_Window`, `Missing_Tkinter_Hint` and `Missing_Fonts_Hint`. This is
-`cli.main()` and `App.run()`.
+`One_Window`, `Missing_Tkinter_Hint`, `Missing_Fonts_Hint` and
+`No_Code_From_Current_Directory`. This is `cli.main()` and `App.run()`.
 
 ```mermaid
 flowchart TD
@@ -48,12 +48,13 @@ flowchart TD
     fromArg --> m2{" "}
     fromCwd --> m2
 
-    m2 --> imp("import tkinter")
+    m2 --> clean("clean_environment(): leave Tcl and Tk<br/>no way to the current directory")
+    clean --> imp("import tkinter")
     imp --> impok{"imported?"}
     impok -->|"[no: ImportError]"| notk("print missing_tkinter() to stderr:<br/>the reason, the Python it runs on<br/>and what to install")
     notk --> m4{" "}
     m4 --> exit1("return 1")
-    impok -->|"[yes]"| tk("create Tk()")
+    impok -->|"[yes]"| tk("create_root(): create Tk(),<br/>reading no profile files")
     tk --> measure("measure Tk's default font")
     measure --> tkok{"did both succeed?"}
     tkok -->|"[no: TclError]"| nofont{"no_fonts(error)?"}
@@ -83,6 +84,44 @@ flowchart TD
   window opens (`Default_To_Current_Directory`). An absolute `DIR` doesn't
   need it. An empty `DIR` is an invalid argument, not the current
   directory.
+- **No code from the current directory** (`No_Code_From_Current_Directory`).
+  The user may have started trlc-gui inside a repository they don't trust.
+  Two steps close the ways in which Tkinter, Tcl and Tk would run what is in
+  it, found with harmless planted files on Tk 8.6 and 9.0:
+  - `clean_environment()`, before `import tkinter`, changes this process's
+    own environment. A path is *unsafe* if it is empty, relative, or the
+    current directory by `os.path.samefile(path, ".")`, which also sees
+    through symlinks; one that can't be examined isn't.
+
+    | Variable | Dropped | Why |
+    |---|---|---|
+    | `PATH` | each unsafe entry; if none is left, it becomes `os.defpath`, since an empty `PATH` means the current directory. An unset one stays unset | Tk 9 runs `ps`, `grep`, `xrdb` and others by name to find the screen's scaling |
+    | `HOME` | if empty or relative. An absolute one stays, even if it is the current directory | Tk reads `$HOME/.Xdefaults`, where some options hold Tcl code |
+    | `TCL_LIBRARY`, `TK_LIBRARY` | if unsafe; `TCL_LIBRARY` also if its parent is, since Tcl tries the directories beside it too | Tcl and Tk run their startup scripts from there. Other values stay: an installation may need them |
+    | `TCLLIBPATH`, `TCL*_TM_PATH` | always | They name places for Tcl packages, and trlc-gui uses none but Tk |
+  - `create_root()` makes a `Tk` that skips Tkinter's `readprofile()`. That
+    would run `.Tk.py`, `.trlc-gui.py` and their `.tcl` counterparts from
+    `HOME`, or from the current directory if `HOME` is unset. trlc-gui has
+    no use for them, so it doesn't read them from a normal `HOME` either.
+
+  Out of reach is what happens before `main()`: another launcher, such as
+  `uv run` or `python -m`, and variables that Python or the dynamic loader
+  reads first, such as `PYTHONPATH`, `PYTHONPYCACHEPREFIX` and an empty
+  entry in `LD_LIBRARY_PATH`. With `.` in `PATH`, the shell may even start
+  a planted `trlc-gui` in place of the installed one.
+
+  Accepted, though in reach:
+  - An absolute `HOME` that is the current directory stays, also through a
+    symlink, so Tk still reads the `.Xdefaults` there. Users do start
+    trlc-gui in their own home directory, and their settings are in it. The
+    requirement excepts it.
+  - An absolute path to a directory *below* the current one, such as its
+    `bin`, stays in `PATH`, `HOME`, `TCL_LIBRARY` and `TK_LIBRARY`: the user
+    chose it.
+  - Dropping a relative `HOME` also loses an `.Xauthority` there, so the
+    window may not open. That is rare, and Tk's error is clear.
+
+  The README warns about the launchers and the variables.
 - **The load starts from the main loop**, once it is idle, so the window
   is on screen first.
 - **No Tkinter** (`Missing_Tkinter_Hint`). `import tkinter` raises
