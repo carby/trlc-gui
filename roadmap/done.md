@@ -14,8 +14,9 @@ append-only. See [`README.md`](README.md).
 
 - **Minimal release: every Must requirement implemented and tested** — 2026-12-16: 26 shipped, 1 declined
 
-### 2026-12 (71)
+### 2026-12 (72)
 
+- **shipped** [Run the types of tests at the same time in scripts/check](archive/gate-test-avoidance.md) — closed 2026-12-30 as `parallel types of tests in scripts/check`
 - **shipped** [Release to PyPI and GitHub by itself after a merge](archive/delivery-pipeline.md) — closed 2026-12-29 as `pull requests 13 to 16`
 - **shipped** [Never run code from the current directory at startup](archive/no-code-from-current-directory.md) — closed 2026-12-29 as `branch no-code-from-current-directory`
 - **shipped** [Run the merge gate on GitHub](archive/hosted-merge-gate.md) — closed 2026-12-28 as `pull requests 1 and 3 to 7`

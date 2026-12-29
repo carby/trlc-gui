@@ -469,7 +469,7 @@ def test_the_checks_are_scripts_check_and_what_it_needs():
                "    sudo apt-get update\n"
                "    sudo apt-get install --yes xvfb fontconfig\n"
                "fi"),
-        (None, "scripts/check --since FETCH_HEAD"),
+        (None, "exec scripts/check --since FETCH_HEAD"),
     ]
     # Only the fetch gets env, and only the name of what to fetch.
     fetch = steps[1]

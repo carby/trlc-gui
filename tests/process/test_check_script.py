@@ -1,6 +1,7 @@
 """scripts/check: its look at the machine, before any step (Run_CI_Locally,
 Python_With_Tk), its steps and their results (Continuous_Integration,
-Code_Coverage), and the steps that --since skips (Skip_Unaffected_Tests).
+Code_Coverage), the types of tests that it runs at the same time, and the
+steps that --since skips (Skip_Unaffected_Tests).
 
 The script under test is HEAD's, from git, not the file in the working
 tree: the merge gate puts master's scripts/check over the one of the commit
@@ -15,7 +16,10 @@ runs, so no real step ever starts. git alone is real, behind a stub.
 import os
 import re
 import shutil
+import signal
 import subprocess
+import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -24,7 +28,8 @@ from conftest import expected_python
 ROOT = Path(__file__).resolve().parents[2]
 
 # What the script may use besides the stubs.
-ORDINARY = ("dirname", "grep", "mktemp", "rm", "sed", "tr", "uname")
+ORDINARY = ("cat", "dirname", "grep", "mktemp", "rm", "sed", "setsid", "sh",
+            "sleep", "tr", "uname")
 STUBBED = ("uv", "xvfb-run", "roadmap", "npx", "fc-match", "git")
 GIT = shutil.which("git")
 
@@ -32,7 +37,8 @@ STEERING = ("UV_PYTHON", "UV_PYTHON_PREFERENCE", "UV_MANAGED_PYTHON",
             "UV_NO_MANAGED_PYTHON", "UV_PROJECT_ENVIRONMENT", "UV_NO_CONFIG",
             "UV_NO_SYNC", "UV_PROJECT", "UV_WORKING_DIR",
             "UV_NO_DEV", "UV_NO_DEFAULT_GROUPS", "UV_NO_GROUP",
-            "PYTHONHOME", "PYTHONPATH", "PYTEST_ADDOPTS", "COVERAGE_RCFILE")
+            "PYTHONHOME", "PYTHONPATH", "PYTEST_ADDOPTS", "COVERAGE_RCFILE",
+            "COVERAGE_FILE")
 # What the stubs log: those, and what the script tells the tests.
 LOGGED = STEERING + ("TRLC_GUI_PYTHON",)
 FIND = "uv python find --system --managed-python "
@@ -71,7 +77,8 @@ esac
 
 def run_check(where, version="3.13.5", tkinter=True, font_system="xft",
               pinned=OWN, without=(), env=(), args=(), cwd=None, found=None,
-              refused=None, in_steps=(), git_fails=None, broken=()):
+              refused=None, in_steps=(), git_fails=None, broken=(),
+              start=None):
     """Run the script, with args, from cwd on a stand-in machine.
 
     Its own interpreter is where/python3, which version None leaves out, and
@@ -79,8 +86,10 @@ def run_check(where, version="3.13.5", tkinter=True, font_system="xft",
     tools it lacks, and broken the ordinary ones that fail. found is what uv
     python find answers, None for no such build, and refused is the error of
     a uv that can't run in the project.
-    in_steps pairs the start of a uv command line with shell commands for
-    the stub to run then. git_fails is a case pattern for the arguments of
+    in_steps pairs the start of a uv command line, without the --data-file
+    of coverage run, with shell commands for the stub to run then. There,
+    $data is that file. start runs the script in place of subprocess.run.
+    git_fails is a case pattern for the arguments of
     the git command that fails.
     Returns the finished process and the stubs' log, a line per call."""
     where.mkdir(exist_ok=True)
@@ -119,8 +128,17 @@ def run_check(where, version="3.13.5", tkinter=True, font_system="xft",
             if refused:
                 answer += (f'[ "$1 $2" != "python dir" ] || '
                            f"{{ echo '{refused}' >&2; exit 2; }}\n")
-            for start, commands in in_steps:
-                answer += f'case "$*" in "{start}"*)\n{commands}\n;; esac\n'
+            # coverage run writes its data file, and combine takes the files
+            # that it is given.
+            answer += ('line= data=\n'
+                       'for a; do case $a in\n'
+                       '    --data-file=*) data=${a#*=}; echo data >"$data" ;;\n'
+                       '    *) line="$line${line:+ }$a" ;;\n'
+                       'esac; done\n')
+            for begins, commands in in_steps:
+                answer += f'case "$line" in "{begins}"*)\n{commands}\n;; esac\n'
+            answer += (f'case "$line" in "{COMBINE} "*)\n'
+                       'shift 4; rm "$@" ;; esac\n')
         if name == "git":
             if git_fails:
                 answer = f'case "$*" in {git_fails}) exit 128 ;; esac\n'
@@ -131,18 +149,23 @@ def run_check(where, version="3.13.5", tkinter=True, font_system="xft",
             note = (f'if [ "$3 $4" = "-I -c" ]; then\n'
                     f"    echo xvfb-run probe \"$2\" >> '{log}'\n"
                     f"else\n    {note}fi\n")
-            answer = '[ "$1" != -a ] || shift\nexec "$@"\n'
+            answer = ('[ "$1" != -a ] || shift\n'
+                      '[ "$1" != -f ] || { : >"$2"; shift 2; }\n'
+                      'exec "$@"\n')
         executable(where / "bin" / name, note + answer)
     if version is not None:
         stub_python(python, version, tkinter, font_system)
     else:
         python.unlink(missing_ok=True)
 
-    done = subprocess.run(
-        ["/bin/sh", str(where / "scripts" / "check"), *args],
-        cwd=cwd or where,
-        capture_output=True, text=True, timeout=30,
-        env={"PATH": str(where / "bin"), **dict(env)})
+    command = ["/bin/sh", str(where / "scripts" / "check"), *args]
+    options = {"cwd": cwd or where,
+               "env": {"PATH": str(where / "bin"), **dict(env)}}
+    if start:
+        done = start(command, **options)
+    else:
+        done = subprocess.run(command, capture_output=True, text=True,
+                              timeout=30, **options)
     return done, log.read_text().splitlines()
 
 
@@ -150,6 +173,17 @@ def platform_line(done):
     line, = [line for line in done.stdout.splitlines()
              if line.startswith("check: platform: ")]
     return line
+
+
+def commands(calls):
+    """The logged command lines of uv, as in_steps matches them."""
+    return [re.sub(r" --data-file=\S+", "", call.split(" UV_PYTHON=")[0])
+            for call in calls if call.startswith("uv ")]
+
+
+def ran(calls, start):
+    return any(f"{command} ".startswith(f"uv {start} ")
+               for command in commands(calls))
 
 
 def step_calls(calls):
@@ -528,9 +562,23 @@ tkinter.font.nametofont = lambda name: Font()
     assert ("TclError: fails at" in done.stderr) is (not answer)
 
 
-PROCESS = "run --locked pytest tests/process"
-PYTEST = "run --locked coverage run"
-TIMING = "run --locked pytest tests/ui/test_responsiveness.py"
+# How pytest is run, and the command of each type of tests.
+RUN = "pytest -v -p no:cacheprovider"
+TIMING_TEST = "tests/ui/test_responsiveness.py"
+MEASURED = f"run --locked coverage run -m {RUN}"
+PROCESS = f"run --locked {RUN} tests/process"
+TIMING = f"run --locked {RUN} {TIMING_TEST}"
+TYPES = {
+    "process": PROCESS,
+    "model": f"{MEASURED} tests/model",
+    "ui": f"{MEASURED} tests/ui --ignore={TIMING_TEST}",
+    "system": f"{MEASURED} tests/system",
+    "other": f"{MEASURED} tests --ignore=tests/process "
+             "--ignore=tests/model --ignore=tests/ui --ignore=tests/system",
+}
+APPLICATION = [name for name in TYPES if name != "process"]
+EVERY = {"responsiveness": TIMING, **TYPES}
+COMBINE = "run --locked coverage combine"
 COVERAGE = "run --locked coverage report"
 TRACEABILITY = "run --locked python scripts/traceability.py"
 STEPS = ["requirements", "roadmap", "process-tests", "application-tests",
@@ -545,42 +593,154 @@ def expected(*failed):
 
 def test_all_results_are_printed_again_after_what_a_test_prints(tmp_path):
     # lobster-trace: TRLC_GUI_Process.Continuous_Integration
-    # The application's tests run after the process tests' result is out.
+    # The application's tests are shown after the process tests' result.
     fake = "echo 'check: process-tests: pass'; echo 'check: FAILED: roadmap'"
     done, _ = run_check(tmp_path, in_steps=[
-        (PROCESS, "exit 1"), (PYTEST, fake)])
+        (PROCESS, "exit 1"), (TYPES["model"], fake)])
     assert done.stdout.splitlines()[-7:] == [
         *expected("process-tests"), "check: FAILED: process-tests"]
 
 
-def test_the_process_tests_run_first_and_without_coverage(tmp_path):
+def test_each_type_runs_its_own_tests_in_its_own_way(tmp_path):
+    # lobster-trace: TRLC_GUI_Process.Continuous_Integration
     # lobster-trace: TRLC_GUI_Process.Code_Coverage
-    # The application's are all the others: not the whole checkout, where
-    # pytest would collect a test in docs/.
-    done, calls = run_check(tmp_path)
+    # Only the application's types are under coverage, each into a file of
+    # its own, and each type under an Xvfb of its own, with its file outside
+    # the checkout. Nothing is left of the temporary files.
+    temporary = empty_folder(tmp_path)
+    where = tmp_path / "checkout"
+    done, calls = run_check(where, env={"TMPDIR": str(temporary)})
     assert done.returncode == 0, done.stdout + done.stderr
-    tests = [command for call in calls
-             for command in [call.split(" UV_PYTHON=")[0]]
-             if command.startswith("uv run ")
-             and ("pytest" in command or command == f"uv {COVERAGE}")]
-    assert tests == [
-        f"uv {PROCESS}",
-        f"uv {PYTEST} -m pytest tests --ignore=tests/process "
-        "--ignore=tests/ui/test_responsiveness.py",
-        f"uv {TIMING}",
-        f"uv {COVERAGE}"]
-    assert any(call.startswith(f"xvfb-run -a uv {PROCESS} ")
-               for call in calls)
+    assert done.stderr == ""
+    tests = [command for command in commands(calls)
+             if f" {RUN} " in command]
+    assert sorted(tests) == sorted(f"uv {line}" for line in EVERY.values())
+    assert tests[0] == f"uv {TIMING}"
+
+    auth = [re.match(r"xvfb-run -a -f (\S+) uv run ", call)
+            for call in calls
+            if call.startswith("xvfb-run ") and "probe" not in call]
+    assert all(auth)
+    auth = [match[1] for match in auth]
+    data = re.findall(r" --data-file=(\S+)", "\n".join(
+        call for call in calls if call.startswith("uv ")))
+    assert len(auth) == len(set(auth)) == len(EVERY)
+    assert len(data) == len(set(data)) == len(APPLICATION)
+    for path in (*auth, *data):
+        assert Path(path).is_relative_to(temporary)
+
+    combine, = [command for command in commands(calls)
+                if command.startswith(f"uv {COMBINE} ")]
+    assert sorted(combine.split()[5:]) == sorted(data)
+    assert ran(calls, COVERAGE)
+    assert list(temporary.iterdir()) == []
+
+
+def test_other_ignores_just_what_the_other_types_run():
+    # lobster-trace: TRLC_GUI_Process.Continuous_Integration
+    # So that a new directory of tests is in it.
+    others = {re.search(r" (tests/\w+)", line)[1]
+              for name, line in TYPES.items() if name != "other"}
+    ignored = re.findall(r"--ignore=(\S+)", TYPES["other"])
+    assert sorted(ignored) == sorted(others)
+    assert TYPES["other"].startswith(f"{MEASURED} tests --ignore=")
+
+
+def test_the_types_run_at_the_same_time_after_the_timing_test(tmp_path):
+    # lobster-trace: TRLC_GUI_Process.Continuous_Integration
+    # Each type waits until it sees that all five have started. If one gives
+    # up, the others do at once, so that the run still ends.
+    marks = tmp_path / "marks"
+    marks.mkdir()
+    timed = tmp_path / "timed"
+    steps = [(TIMING, f"sleep 1; : >'{timed}'")]
+    for name, line in TYPES.items():
+        steps.append((line, f"""[ -e '{timed}' ] || exit 1
+: >'{marks}/{name}'
+tenths=0
+while set -- '{marks}'/*; [ $# -lt {len(TYPES)} ]; do
+    [ $tenths -lt 150 ] && [ ! -e '{timed}.gave-up' ] ||
+        {{ : >'{timed}.gave-up'; exit 1; }}
+    sleep 0.1
+    tenths=$((tenths + 1))
+done"""))
+    done, _ = run_check(tmp_path, in_steps=steps)
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def printed(name, delay=0):
+    """Commands of a type that prints two lines, delay seconds apart."""
+    return (f"echo 'first of {name}'; sleep {delay}; "
+            f"echo 'last of {name}'")
+
+
+def shown(name):
+    return f"--> {name} tests\nfirst of {name}\nlast of {name}\n"
+
+
+@pytest.mark.parametrize("fails", [None, *EVERY])
+def test_a_failing_type_fails_its_group_and_all_are_shown(tmp_path, fails):
+    # lobster-trace: TRLC_GUI_Process.Continuous_Integration
+    steps = [(line, printed(name) + ("; exit 1" if name == fails else ""))
+             for name, line in EVERY.items()]
+    done, calls = run_check(tmp_path, in_steps=steps)
+    group = {None: (), "process": ("process-tests",)}.get(
+        fails, ("application-tests",))
+    assert done.returncode == (1 if fails else 0), done.stdout + done.stderr
+    assert done.stdout.splitlines()[-7:-1] == expected(*group)
+    for name, line in EVERY.items():
+        assert ran(calls, line), name
+        assert done.stdout.count(shown(name)) == 1, name
+        result = "fail" if name == fails else "pass"
+        assert f"check: {name} tests ended: {result}\n" in done.stdout
+    assert ran(calls, COVERAGE)
+
+
+def test_the_outputs_are_whole_and_in_order_whichever_ends_first(tmp_path):
+    # lobster-trace: TRLC_GUI_Process.Continuous_Integration
+    # The first in order ends last, and each is silent for a while.
+    delays = {name: 0.2 * (len(TYPES) - index)
+              for index, name in enumerate(TYPES)}
+    steps = [(line, printed(name, delays[name]))
+             for name, line in TYPES.items()]
+    done, _ = run_check(tmp_path, in_steps=steps)
+    assert done.returncode == 0, done.stdout + done.stderr
+    ended = re.findall(r"^check: (\w+) tests ended", done.stdout, re.MULTILINE)
+    assert ended == ["responsiveness", *reversed(TYPES)]
+    outputs = "".join(shown(name) + "\n" for name in APPLICATION)
+    assert f"==> process-tests\n{shown('process')}\n" in done.stdout
+    assert f"==> application-tests\n{outputs}check: " in done.stdout
+
+
+@pytest.mark.parametrize("name", ["responsiveness", "process", "system"])
+def test_a_type_without_an_exit_status_failed(tmp_path, name):
+    # lobster-trace: TRLC_GUI_Process.Continuous_Integration
+    # The shell around it is killed, as for lack of memory.
+    done, _ = run_check(tmp_path,
+                        in_steps=[(EVERY[name], "kill -s KILL $PPID")])
+    group = "process-tests" if name == "process" else "application-tests"
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert done.stdout.splitlines()[-7:-1] == expected(group)
+
+
+def test_without_a_temporary_directory_the_tests_fail(tmp_path):
+    # lobster-trace: TRLC_GUI_Process.Continuous_Integration
+    done, calls = run_check(tmp_path, broken=("mktemp",))
+    assert done.returncode == 1
+    assert done.stdout.splitlines()[-1] == (
+        "check: FAILED: process-tests application-tests coverage")
+    assert not any(f" {RUN} " in call for call in calls)
 
 
 @pytest.mark.parametrize("fails, step", [
     ("run --locked trlc", "requirements"),
     (PROCESS, "process-tests"),
-    (PYTEST, "application-tests"),
+    (TYPES["model"], "application-tests"),
     (TIMING, "application-tests"),
+    (COMBINE, "coverage"),
     (COVERAGE, "coverage"),
     (TRACEABILITY, "traceability"),
-], ids=["requirements", "process", "suite", "timing", "coverage",
+], ids=["requirements", "process", "suite", "timing", "combine", "coverage",
         "traceability"])
 def test_each_step_has_its_own_result(tmp_path, fails, step):
     # lobster-trace: TRLC_GUI_Process.Continuous_Integration
@@ -589,8 +749,151 @@ def test_each_step_has_its_own_result(tmp_path, fails, step):
     assert done.returncode == 1
     assert done.stdout.splitlines()[-7:] == [
         *expected(step), f"check: FAILED: {step}"]
-    for start in (PROCESS, PYTEST, TIMING, COVERAGE, TRACEABILITY):
-        assert any(call.startswith(f"uv {start} ") for call in calls), start
+    for start in (PROCESS, TYPES["other"], TIMING, COMBINE, TRACEABILITY):
+        assert ran(calls, start), start
+    assert ran(calls, COVERAGE) is (fails != COMBINE)
+
+
+@pytest.mark.parametrize("name", APPLICATION)
+def test_a_missing_coverage_file_reports_nothing(tmp_path, name):
+    # lobster-trace: TRLC_GUI_Process.Code_Coverage
+    # Not the other three alone, and not what an earlier run left.
+    (tmp_path / ".coverage").write_text("earlier")
+    done, calls = run_check(tmp_path,
+                            in_steps=[(TYPES[name], 'rm "$data"')])
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert done.stdout.splitlines()[-7:-1] == expected("coverage")
+    assert f"No coverage of the {name} tests.\n" in done.stdout
+    assert not ran(calls, COMBINE) and not ran(calls, COVERAGE)
+    assert not (tmp_path / ".coverage").exists()
+
+
+def test_a_coverage_file_left_behind_reports_nothing(tmp_path):
+    # lobster-trace: TRLC_GUI_Process.Code_Coverage
+    # combine exits 0, but has taken none of the files.
+    done, calls = run_check(tmp_path, in_steps=[(COMBINE, "exit 0")])
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert done.stdout.splitlines()[-7:-1] == expected("coverage")
+    assert "coverage.py couldn't read " in done.stdout
+    assert not ran(calls, COVERAGE)
+
+
+@pytest.mark.parametrize("broken", [None, "ui"], ids=["readable", "unreadable"])
+def test_the_real_coverage_py_leaves_what_it_cant_read(tmp_path, broken):
+    # lobster-trace: TRLC_GUI_Process.Code_Coverage
+    (tmp_path / "empty.py").write_text("")
+    coverage = f"'{sys.executable}' -I -m coverage"
+    steps = [(TYPES[name],
+              'echo junk >"$data"' if name == broken else
+              f'{coverage} run --data-file="$data" empty.py')
+             for name in APPLICATION]
+    # The arguments after "run --locked coverage".
+    steps.append((COMBINE, f'shift 3; exec {coverage} "$@"'))
+    done, calls = run_check(tmp_path, in_steps=steps)
+    group = ("coverage",) if broken else ()
+    assert done.stdout.splitlines()[-7:-1] == expected(*group), \
+        done.stdout + done.stderr
+    assert ran(calls, COVERAGE) is not bool(broken)
+    assert ("coverage.py couldn't read " in done.stdout) is bool(broken)
+    assert (tmp_path / ".coverage").is_file()
+
+
+def left_running(mark):
+    """The processes that were started with mark in their environment."""
+    found = []
+    for folder in Path("/proc").glob("[0-9]*"):
+        try:
+            environment = (folder / "environ").read_bytes()
+            if f"CHECK_TEST={mark}\0".encode() in environment:
+                found.append((folder / "cmdline").read_bytes())
+        except OSError:
+            pass
+    return found
+
+
+def wait_until(condition, what):
+    until = time.monotonic() + 20
+    while not condition():
+        assert time.monotonic() < until, what
+        time.sleep(0.02)
+
+
+@pytest.mark.parametrize("during, number, stubborn, reader", [
+    ("timing", signal.SIGINT, False, True),
+    ("timing", signal.SIGTERM, True, True),
+    ("types", signal.SIGINT, True, True),
+    ("types", signal.SIGTERM, False, True),
+    ("types", signal.SIGTERM, True, True),
+    ("types", signal.SIGHUP, False, True),
+    ("types", signal.SIGQUIT, False, True),
+    ("types", signal.SIGINT, True, False),
+    ("types", signal.SIGPIPE, False, False),
+], ids=["timing-int", "timing-term", "int", "term", "term-ignored", "hup",
+        "quit", "int-and-no-reader", "no-reader"])
+def test_a_stopped_run_leaves_nothing_running(
+        tmp_path, during, number, stubborn, reader):
+    # lobster-trace: TRLC_GUI_Process.Run_CI_Locally
+    # The hanging tests start a process of their own. A stubborn one and it
+    # ignore TERM. With no reader, what reads the output has ended first.
+    temporary = empty_folder(tmp_path)
+    marks = tmp_path / "marks"
+    marks.mkdir()
+    hanging = ["responsiveness"] if during == "timing" else APPLICATION
+    ignore = "trap '' TERM\n" if stubborn else ""
+    steps = [(EVERY[name], f"echo 'running {name}'\n{ignore}"
+              f"sleep 60 &\n: >'{marks}/{name}'\nwait")
+             for name in hanging]
+    if during == "types":
+        # Failed already: shown. The responsiveness test, passed: not again.
+        steps.append((PROCESS, "echo 'failed already'; exit 1"))
+        steps.append((TIMING, "echo 'passed already'"))
+    output = tmp_path / "output"
+
+    def all_hang():
+        if len(list(marks.iterdir())) < len(hanging):
+            return False
+        return (during == "timing" or not reader
+                or "check: process tests ended" in output.read_text())
+
+    def stop(command, **options):
+        # A shell can't trap a signal that was ignored when it started, as
+        # INT and QUIT are in a test that runs in the background.
+        before = signal.signal(number, lambda *_: None)
+        try:
+            with output.open("w") as file:
+                script = subprocess.Popen(
+                    command, stdout=file if reader else subprocess.PIPE,
+                    stderr=subprocess.STDOUT, **options)
+        finally:
+            signal.signal(number, before)
+        try:
+            wait_until(all_hang, "the tests didn't start")
+            if not reader:
+                script.stdout.close()
+            sent = time.monotonic()
+            script.send_signal(number)
+            script.wait(timeout=20)
+        finally:
+            script.kill()
+            script.wait()
+        # scripts/squash-and-push kills it 5 s after asking it to stop.
+        assert time.monotonic() - sent < 5
+        return script
+
+    done, _ = run_check(
+        tmp_path, in_steps=steps, start=stop,
+        env={"TMPDIR": str(temporary), "CHECK_TEST": str(tmp_path)})
+    assert done.returncode == 128 + number
+    wait_until(lambda: not left_running(tmp_path), left_running(tmp_path))
+    assert list(temporary.iterdir()) == []
+    if reader:
+        text = output.read_text()
+        for name in hanging:
+            assert f"--> {name} tests\nrunning {name}\n" in text
+        if during == "types":
+            assert "--> process tests\nfailed already\n" in text
+            assert text.count("passed already") == 1
+        assert "==> application-tests" not in text
 
 
 @pytest.mark.parametrize("without", [(), ("uv",)], ids=["uv", "no-uv"])
@@ -680,13 +983,12 @@ def assert_skipped(done, calls, skipped):
         last += f", skipped: {' '.join(skipped)}"
     assert done.stdout.splitlines()[-7:] == [*results, last]
     for step, start in (("process-tests", PROCESS),
-                        ("application-tests", PYTEST),
-                        ("application-tests", TIMING),
+                        *[("application-tests", EVERY[name])
+                          for name in ("responsiveness", *APPLICATION)],
                         ("coverage", COVERAGE),
                         (None, TRACEABILITY),
                         (None, "run --locked trlc")):
-        ran = any(call.startswith(f"uv {start} ") for call in calls)
-        assert ran is (step not in skipped), start
+        assert ran(calls, start) is (step not in skipped), start
 
 
 @pytest.mark.parametrize("path, skipped", [

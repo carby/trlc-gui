@@ -44,13 +44,25 @@ flowchart TD
     exit2 --> d2(((" "))):::final
     env -->|"[yes]"| s1("trlc on requirements/")
     s1 --> s2("roadmap check, at the version<br/>roadmap.toml pins")
-    s2 --> procq{"process tests<br/>unaffected?"}
-    procq -->|"[no]"| proc("run the process tests, under Xvfb")
-    procq -->|"[yes]"| appq
-    proc --> appq{"application's tests<br/>unaffected?"}
-    appq -->|"[no]"| app("run the application's tests,<br/>under Xvfb and coverage")
-    app --> cov("coverage report: branch coverage<br/>of trlc_gui, fails below 98%")
-    appq -->|"[yes]"| s4
+    s2 --> timeq{"application's tests<br/>unaffected?"}
+    timeq -->|"[no]"| timing("run the responsiveness test, alone,<br/>and print its output")
+    timeq -->|"[yes]"| fork
+    timing --> fork["start, at the same time"]:::bar
+    fork -->|"[process tests affected]"| proc("process tests")
+    fork -->|"[application's tests affected]"| model("model tests,<br/>under coverage")
+    fork -->|"[application's tests affected]"| ui("UI tests,<br/>under coverage")
+    fork -->|"[application's tests affected]"| system("system tests,<br/>under coverage")
+    fork -->|"[application's tests affected]"| rest("other tests,<br/>under coverage")
+    fork -->|"[both unaffected]"| join
+    proc --> join["wait for all that were started"]:::bar
+    model --> join
+    ui --> join
+    system --> join
+    rest --> join
+    join --> out("print the output of each,<br/>one after the other")
+    out --> covq{"application's tests<br/>unaffected?"}
+    covq -->|"[no]"| cov("put the coverage of the four together<br/>and report it: branch coverage<br/>of trlc_gui, fails below 98%")
+    covq -->|"[yes]"| s4
     cov --> s4("build the LOBSTER report,<br/>which fails for a requirement<br/>with no test, no justification<br/>and no open roadmap item")
     s4 --> sum("print each step's result:<br/>pass, fail or skipped")
     sum --> ok{"did any step fail?"}
@@ -61,6 +73,7 @@ flowchart TD
 
     classDef initial fill:#000,stroke:#000
     classDef final fill:#000,stroke:#000
+    classDef bar fill:#ddd,stroke:#000,color:#000
 ```
 
 - **Every step runs, even after one fails.** The result then lists every
@@ -69,6 +82,57 @@ flowchart TD
 - **The tests run in two groups.** The process tests, in `tests/process/`,
   run none of the application's code, so they run without coverage. The
   application's tests are all the others.
+- **The types of tests run at the same time.** A type is a directory:
+
+  | Type | Tests | Group |
+  |---|---|---|
+  | process | `tests/process/` | the process tests |
+  | model | `tests/model/` | the application's |
+  | ui | `tests/ui/`, but for the responsiveness test | the application's |
+  | system | `tests/system/` | the application's |
+  | other | everything else in `tests/`, a new directory too, so that none is left out | the application's |
+
+  - **Every type is run in the same way**, by one function of the script that
+    gets the type's name and its tests. A new type is one more line. Only the
+    types of a group that isn't skipped are started.
+  - **No type depends on another**, or on the order they end in. The coverage
+    is the only step that needs what they leave, so it waits for them.
+  - **The responsiveness test runs before them, alone**, without coverage. It
+    measures time, so nothing may run beside it, and in a trial it could fail
+    just after the others, on a machine that they had kept busy.
+  - **Each type has an Xvfb of its own.** In a shared one, the windows of
+    different types would take the focus from each other. `xvfb-run -a` tries
+    the next display number if another has just taken the one it found.
+  - **Each type's output is kept, and printed whole when all are done**, in the
+    order above. Mixed together, no failure could be read. As each type ends, a
+    line says so, with its result, so a long run shows that it moves.
+  - **All of them always finish, and any that fails fails its group.** The
+    results stay one line for each group, and the output says which type it
+    was. The responsiveness test counts among the application's tests.
+  - **The coverage is put together from the four types that measure it.** Each
+    writes a file of its own, in a new temporary directory, since git would see
+    it in the checkout. The name is given to coverage.py as an option, which
+    the programs that a test starts don't inherit. The coverage step fails if
+    any of the files is missing or can't be read, and never reports the rest
+    alone or what an earlier run left: coverage.py only warns of a file that it
+    can't read. The result is in `.coverage`, for use by hand.
+  - **A run that is stopped stops what it started**, by Ctrl-C or a signal, and
+    leaves no test, Xvfb or temporary file. It first prints what each
+    unfinished or failed type has written, which names the test that hangs when
+    GitHub's time limit ends a run, since pytest names each test as it starts
+    it (`-v`). The workflow replaces its shell with the script (`exec`), so
+    that the signal reaches it. Each type runs in a session of its own
+    (`setsid`), and its process group is ended as a whole: ending only
+    `xvfb-run` leaves its Xvfb and the tests running, and a shell's background
+    jobs ignore Ctrl-C. A program that a test starts in a group of its own is
+    left to that test. `xvfb-run` doesn't tidy up when it is ended, so its
+    files go in the script's own temporary directory (`-f`).
+    `scripts/squash-and-push` kills the script 5 s after asking it to stop, so
+    all of this has to be done before then. The responsiveness test runs in the
+    same way, or it couldn't be stopped until it was done.
+  - The other steps aren't tests, and still run one at a time. A signal that
+    only the script gets, not its whole process group, waits for the one
+    running.
 - **`scripts/check --since <commit>` skips a group that can't tell anything
   new** (`Skip_Unaffected_Tests`): one that none of the files that differ from
   that commit can affect. The caller gives master's tip, which has passed the
@@ -151,7 +215,7 @@ flowchart TD
   `UV_NO_MANAGED_PYTHON`, `UV_PROJECT_ENVIRONMENT`, `UV_NO_CONFIG`,
   `UV_NO_SYNC`, `UV_PROJECT`, `UV_WORKING_DIR`,
   `UV_NO_DEV`, `UV_NO_DEFAULT_GROUPS`, `UV_NO_GROUP`, `PYTHONHOME`,
-  `PYTHONPATH`, `PYTEST_ADDOPTS` and `COVERAGE_RCFILE`. With one of them the tests could run on another Python or
+  `PYTHONPATH`, `PYTEST_ADDOPTS`, `COVERAGE_RCFILE` and `COVERAGE_FILE`. With one of them the tests could run on another Python or
   other code than the commit's, or fail and blame the commit.
 - **`scripts/check --python <python>` runs the checks on another Python**
   (`Python_Project`). With a `/` in it, it is the path of an interpreter,
