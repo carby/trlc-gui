@@ -85,6 +85,14 @@ does. File › Open… (Ctrl+O) picks another directory, and F5 reloads.
 Ctrl+Plus and Ctrl+Minus make the text larger and smaller, and Ctrl+0 gives
 the default size again; the View menu has the same three.
 
+**In a repository you don't trust**, start the installed `trlc-gui`, or
+`uvx trlc-gui`. Don't use `uv run` or `python -m` there: they can run the
+repository's own code. The same can happen if `PATH`, `PYTHONPATH`,
+`PYTHONPYCACHEPREFIX` or `LD_LIBRARY_PATH` has an empty or relative entry,
+or if one of them, `HOME`, `TCL_LIBRARY` or `TK_LIBRARY` leads into the
+repository. If unsure, check those variables, start `trlc-gui` from a
+directory of your own, and give the repository as `DIR`.
+
 `trlc-gui --help` lists the options: `--version` prints the versions of
 trlc-gui and trlc, for bug reports, and `--debug` prints what each load
 found to standard error.

@@ -71,8 +71,9 @@ drawn in the diagram:
 
 - **Keyboard use:** `Keyboard_Navigation`, `Standard_Shortcuts` (every use case
   can be started from the keyboard, for example F5 for *Reload project*).
-- **Constraints:** `Read_Only`, `Python_Project`, `Minimal_Dependencies`,
-  `Tkinter_GUI`, `Python_With_Tk`, `Command_Line_Launch`, `Supported_Platforms`.
+- **Constraints:** `Read_Only`, `No_Code_From_Current_Directory`,
+  `Python_Project`, `Minimal_Dependencies`, `Tkinter_GUI`, `Python_With_Tk`,
+  `Command_Line_Launch`, `Supported_Platforms`.
 - **Text:** `Smooth_Fonts`, `Run_Without_Xft`, and `Zoom_Text`, which changes
   the size of all text at any moment.
 - **Installation:** `Missing_Tkinter_Hint` and `Missing_Fonts_Hint` print what

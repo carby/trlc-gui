@@ -949,8 +949,16 @@ classDiagram
   - starts `App` with `DIR` or the current directory (`Directory_Argument`,
     `Default_To_Current_Directory`); a relative `DIR` is made absolute
     against the current directory before `Tk()`;
-  - creates the `Tk` root, a `BackgroundLoader` and a `FileWatcher`, and
-    passes all three to `App`. UI tests pass a scripted `ProjectLoader`
+  - before importing Tkinter, calls `clean_environment()`, which takes the
+    ways to the current directory out of `PATH`, `HOME` and Tcl's own
+    variables, except an absolute `HOME`
+    (`No_Code_From_Current_Directory`). It changes `os.environ`, which is
+    this process's alone, and is all that Tcl and the programs Tk runs see;
+  - gets the `Tk` root from `create_root()`: a `tkinter.Tk` whose
+    `readprofile()` does nothing. The subclass is made inside the function,
+    since Tkinter is imported late;
+  - creates a `BackgroundLoader` and a `FileWatcher`, and passes them and
+    the root to `App`. UI tests pass a scripted `ProjectLoader`
     inside a real `BackgroundLoader`, and a fake watcher (see the
     [test plan](../test-plan.md)). If `Tk()` raises
     `TclError`, for example when there's no display, it prints only the
@@ -1444,6 +1452,7 @@ classDiagram
 | `Command_Line_Launch` | `[project.scripts] trlc-gui = "trlc_gui.cli:main"` |
 | `Use_TRLC_API` | `TrackingSourceManager`, `CollectingMessageHandler` |
 | `Read_Only` | No class opens a project file for writing, and trlc only reads. |
+| `No_Code_From_Current_Directory` | `cli.main`, `cli.clean_environment`, `cli.create_root` |
 | `Missing_Tkinter_Hint` | `cli.main`, `cli.missing_tkinter`, `cli.this_python`, `cli.complain` |
 | `Missing_Fonts_Hint` | `cli.main`, `cli.no_fonts`, `cli.missing_fonts`, `cli.complain` |
 | `Smooth_Fonts` | Tk's own named fonts in every view: fontconfig's sans-serif, on a Tk with Xft |

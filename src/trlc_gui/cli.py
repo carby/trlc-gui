@@ -8,12 +8,18 @@ Tkinter, trlc and the UI are imported only after the arguments are
 parsed, so --help and --version work without a display, and quickly
 (Command_Line_Options). faulthandler is turned on once they are parsed
 (Fatal_Crash_Trace), and the debug log for --debug (Debug_Option).
+
+No code from the current directory, which may be a repository the user
+doesn't trust: the environment is cleaned before Tkinter is imported, and
+the window reads no profile file (No_Code_From_Current_Directory).
 """
 
 import argparse
 import faulthandler
 import logging
+import os
 import platform
+import re
 import sys
 from importlib.metadata import version
 from pathlib import Path
@@ -57,6 +63,9 @@ def main(argv=None):
             complain("trlc-gui: the current directory no longer exists")
             return 1
 
+    # No_Code_From_Current_Directory: before Tkinter, which starts Tcl and
+    # Tk. DIR is absolute by now, so nothing here changes what is loaded.
+    clean_environment()
     try:
         import tkinter
     except ImportError as error:
@@ -64,7 +73,7 @@ def main(argv=None):
         complain(missing_tkinter(error))
         return 1
     try:
-        root = tkinter.Tk()
+        root = create_root()
         # A Tk built with Xft, on a machine without fonts, fails here: Tk 9
         # in Tk() itself, Tk 8.6 only once a font is used.
         root.tk.call("font", "metrics", "TkDefaultFont", "-linespace")
@@ -87,6 +96,66 @@ def main(argv=None):
     app = App(root, loader=BackgroundLoader(), watcher=FileWatcher())
     app.run(directory)
     return 0
+
+
+def unsafe(path):
+    """True if path, from the environment, may lead into the current
+    directory (No_Code_From_Current_Directory): it is relative or empty,
+    or it is that directory, also through a symlink."""
+    if not os.path.isabs(path):
+        return True
+    try:
+        return os.path.samefile(path, ".")
+    except OSError:
+        # Such as a missing directory: there is nothing there to run.
+        return False
+
+
+def clean_environment():
+    """Change this process's environment so that neither Tcl nor Tk, nor a
+    program they start, is looked for in the current directory
+    (No_Code_From_Current_Directory)."""
+    env = os.environ
+    # Tk 9 runs programs such as xrdb by name. An unset PATH stays unset,
+    # and one with nothing left can't be empty, which means the current
+    # directory.
+    if "PATH" in env:
+        safe = [entry for entry in env["PATH"].split(os.pathsep)
+                if not unsafe(entry)]
+        env["PATH"] = os.pathsep.join(safe) or os.defpath
+    # Tk reads $HOME/.Xdefaults, where some options hold Tcl code.
+    # An absolute HOME stays, even if it is the current directory: users do
+    # start trlc-gui in their own.
+    if "HOME" in env and not os.path.isabs(env["HOME"]):
+        del env["HOME"]
+    # Tcl and Tk run their startup scripts from these. Safe values stay: an
+    # installation may need them.
+    for name in ("TCL_LIBRARY", "TK_LIBRARY"):
+        if name in env and unsafe(env[name]):
+            del env[name]
+    # Tcl tries the directories beside TCL_LIBRARY too.
+    if "TCL_LIBRARY" in env and unsafe(
+            os.path.dirname(os.path.normpath(env["TCL_LIBRARY"]))):
+        del env["TCL_LIBRARY"]
+    # Places for Tcl packages, of which trlc-gui uses none but Tk.
+    for name in list(env):
+        if name == "TCLLIBPATH" or re.fullmatch(r"TCL.*_TM_PATH", name):
+            del env[name]
+
+
+def create_root():
+    """A Tk window that reads no profile file
+    (No_Code_From_Current_Directory)."""
+    # Here, as Tkinter is imported only once it is needed.
+    import tkinter
+
+    class Root(tkinter.Tk):
+        def readprofile(self, baseName, className):
+            """Nothing: Tkinter's runs .Tk.py, .trlc-gui.py and their .tcl
+            counterparts from HOME, or from the current directory if HOME
+            is unset."""
+
+    return Root()
 
 
 def complain(message):

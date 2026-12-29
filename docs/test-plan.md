@@ -448,6 +448,18 @@ doesn't stop reading.
   nothing below DEBUG, and a message of several lines as one entry;
   the background logs each start, end or failure with its time, each
   dropped load and the one shown.
+- **Nothing planted runs** (`No_Code_From_Current_Directory`). At unit
+  level, `clean_environment()` by a decision table: each variable unset,
+  empty, relative, the current directory by its path or a symlink, missing
+  and safe; and `create_root()` reads no profile file. At system level, the
+  real `main()` starts in a directory of harmless planted files, each of
+  which would log its name: profile files, `.Xdefaults`, programs, Tcl
+  scripts and Python modules. Nothing is logged in a normal environment, or
+  with `HOME` unset, empty and relative while `PATH` and Tcl's variables
+  lead there. Controls without the fix, one variable each, do log what was
+  planted, so the test can't pass because nothing would have run. Programs
+  run on Tk 9 only, and a desktop's X resources replace `.Xdefaults`, so
+  that control needs Xvfb.
 - **Installability** (`Command_Line_Launch`): build the wheel, from a copy
   of what the build needs, install it
   with `uv tool install` into a temporary tool directory, and run
@@ -605,6 +617,7 @@ Inspection (I), Analysis (A) and Demonstration (D, a manual check).
 | `Missing_Tkinter_Hint`, `Missing_Fonts_Hint` | T | Unit and system (`tests/test_cli.py`, section 4.4), including that a normal start prints nothing to stderr |
 | `Zoom_Text` | T, D | UI (`tests/ui/test_text_size.py`, `test_record_tree.py`, `test_diagnostics_pane.py`, `test_details_pane.py`, `test_app.py` and `test_fonts.py`), manual |
 | `Read_Only` | T, A | Non-functional, static (no write-mode `open`) |
+| `No_Code_From_Current_Directory` | T, I | System (security): with harmless programs and scripts planted in the current directory, none of them runs, whether `HOME` is a directory elsewhere, unset, empty or relative, and with `PATH`, `TCL_LIBRARY`, `TK_LIBRARY` and `TCLLIBPATH` leading there. Unit (`tests/test_cli.py`): each way in which they can lead there: empty, relative, absolute and through a symlink; an absolute `HOME` stays, as the requirement excepts it. Review: `README.md` warns about the launchers and the variables that the application can't make safe |
 | `Use_TRLC_API`, `Tkinter_GUI` | A | Static (import rules) |
 | `Minimal_Dependencies` | T, A | System (`tests/system/test_install.py`): the wheel's `Requires-Dist` is only `trlc` |
 | `Python_Project`, `Python_With_Tk` | I, T | Review of `pyproject.toml` and `.python-version`. `tests/process/test_project.py` repeats what a machine can check: `requires-python` is `>=3.11` and the running version within 3.11 to 3.14, `uv.lock` and the `uv_build` backend, `.python-version` naming 3.13 with `python-preference = "only-managed"` and a `required-version` of uv 0.14.0 or newer, and the tests running on that Python, or on the one `scripts/check --python` names. `tests/ui/test_fonts.py` checks that its Tk has Xft, `tests/process/test_check_script.py` that `scripts/check` refuses a machine without a usable one, the system tests that the wheel asks for `>=3.11` and the install uses uv's 3.13, or the one named. Before a release or a change to the install, `scripts/check --python /usr/bin/python3` tests the distribution's |
