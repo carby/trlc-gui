@@ -43,9 +43,10 @@ work is done. **Close it in the same branch as the code**, so it moves to
 3. [Release to PyPI and GitHub by itself after a merge](items/delivery-pipeline.md) — filed 2026-12-27<br>  **Gate:** a merge that changes src/ is seen to give a version that raises the part the merge gate showed, as a tag, on PyPI and as a GitHub release, and a merge that changes only documentation to give none; each install command in README.md is seen to work from PyPI<br>  **Depends on:** [Write requirements for packaging, installation, CI deployment and getting started](archive/packaging-requirements.md) (shipped), [Make the package ready for PyPI, and test its installs](archive/pypi-package.md) (shipped)
 6. [Make the check faster, and avoid tests that tell nothing new](items/gate-test-avoidance.md) — filed 2026-12-27<br>  **Gate:** the time of scripts/check and of a gate run is measured before and after, on GitHub and on the developer's machine, and the user finds it fast enough; a change that breaks something is still seen to be refused<br>  **Depends on:** [Squash a branch before it is pushed, and have the gate hold it to that](archive/squash-before-push.md) (shipped)
 
-### Next (1)
+### Next (2)
 
 1. [Test every supported Python version in a hosted CI](items/test-every-python-version.md) — filed 2026-12-22<br>  **Gate:** a requirement says that every supported Python version is tested; the hosted CI runs scripts/check on CPython 3.11, 3.12, 3.13 and 3.14 for every pull request in the merge gate, each result names the version it really ran on, and a failure on any of them stops the merge<br>  **Depends on:** [Run the checks on any supported Python version](archive/checks-on-any-python.md) (shipped), [Run the merge gate on GitHub](archive/hosted-merge-gate.md) (shipped)
+2. [Keep the window usable when a project's checks never finish](items/survive-hostile-checks.md) — filed 2026-12-29<br>  **Gate:** with a project whose check is matches(s, "(a+)+$") on a string that makes it backtrack, and with one that computes 7 ** 9999999999, the window keeps handling input, and the user can open another project without killing the application; the time to load a normal project is measured before and after, and the user finds it acceptable
 
 ### Later (5)
 
