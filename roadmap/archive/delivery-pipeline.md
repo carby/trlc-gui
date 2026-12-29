@@ -1,12 +1,13 @@
 +++
 id = "delivery-pipeline"
 title = "Release to PyPI and GitHub by itself after a merge"
-bucket = "now"
-rank = 3
 filed = 2026-12-27
 gate = "a merge that changes src/ is seen to give a version that raises the part the merge gate showed, as a tag, on PyPI and as a GitHub release, and a merge that changes only documentation to give none; each install command in README.md is seen to work from PyPI"
 depends_on = ["packaging-requirements", "pypi-package"]
 updated = 2026-12-28
+closed = 2026-12-29
+outcome = "shipped"
+shipped_as = "pull requests 13 to 16"
 
 [refs]
 files = ["requirements/process.trlc", "docs/process/merge-gate.md", "scripts/setup-github", "pyproject.toml", "README.md"]
@@ -43,3 +44,8 @@ Still to be seen, before this can close:
 Published documentation and reports are an example of what the pipeline can deliver later, not part of this.
 
 Done when the gate is met.
+
+**2026-12-29: shipped in pull requests 13 to 16.** What was left was seen on GitHub and PyPI on 2026-12-28 and 2026-12-29:
+- **Merges that don't change the package** released nothing: pull requests 17 to 20.
+- **A merge that changes `src/`**, pull request 21: the gate showed a minor raise, for the new requirement `No_Code_From_Current_Directory`, and the pipeline released 0.2.0 on its first attempt: the tag v0.2.0, PyPI and a GitHub release. PyPI and GitHub have the same two files.
+- **The update commands in README.md**, on Debian's Python: pip, `uv pip` and `uv tool upgrade` each updated 0.1.0 to 0.2.0 from PyPI.

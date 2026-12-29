@@ -14,8 +14,9 @@ append-only. See [`README.md`](README.md).
 
 - **Minimal release: every Must requirement implemented and tested** — 2026-12-16: 26 shipped, 1 declined
 
-### 2026-12 (70)
+### 2026-12 (71)
 
+- **shipped** [Release to PyPI and GitHub by itself after a merge](archive/delivery-pipeline.md) — closed 2026-12-29 as `pull requests 13 to 16`
 - **shipped** [Never run code from the current directory at startup](archive/no-code-from-current-directory.md) — closed 2026-12-29 as `branch no-code-from-current-directory`
 - **shipped** [Run the merge gate on GitHub](archive/hosted-merge-gate.md) — closed 2026-12-28 as `pull requests 1 and 3 to 7`
 - **shipped** [Write requirements for packaging, installation, CI deployment and getting started](archive/packaging-requirements.md) — closed 2026-12-28 as `branch packaging-requirements` — changed from the plan — the rest in [Make the package ready for PyPI, and test its installs](archive/pypi-package.md)
