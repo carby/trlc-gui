@@ -1,7 +1,10 @@
 """The tk_root fixture: UI tests are skipped without a display when run by
 hand, and never skipped in the CI run (test plan, section 2)."""
 
+import gc
 from pathlib import Path
+
+import pytest
 
 CONFTEST = Path(__file__).resolve().parents[1].joinpath("conftest.py").read_text()
 
@@ -12,6 +15,14 @@ UI_CASE = """
         ttk.Label(tk_root, text="shown").pack()
         tk_root.update()
 """
+
+
+@pytest.fixture(autouse=True)
+def collect_tk_here():
+    """The runs inside these tests leave Tk objects in reference cycles.
+    Tcl 8.6 aborts the process if another thread collects them later."""
+    yield
+    gc.collect()
 
 
 def run_ui_case(pytester, monkeypatch, display, ci):
