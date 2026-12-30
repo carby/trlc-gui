@@ -367,7 +367,6 @@ def test_the_installed_command_runs_by_name(flow):
 
 def test_uv_tool_upgrade_reinstall_installs_each_pulled_change(flow):
     # lobster-trace: TRLC_GUI_Process.Local_Build_And_Install
-    # lobster-trace: TRLC_GUI_Process.Getting_Started_Guide
     # The README's update command, on the same Python still.
     assert flow["installed"]["pulled"] == 0
     assert [upgraded["pulled"] for upgraded in flow["upgraded"]] == [1, 2]

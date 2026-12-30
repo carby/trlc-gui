@@ -1,5 +1,6 @@
-"""README.md, the guide for new users (Getting_Started_Guide): what can be
-checked without running its commands. The rest is reviewed and tried."""
+"""README.md, the guide for new users (Getting_Started_Guide) and for
+developers (Developer_Guide): what can be checked without running its commands.
+The rest is reviewed and tried."""
 
 import re
 
@@ -76,7 +77,7 @@ def test_no_command_for_users_names_a_python_version():
 
 
 def test_developers_get_the_commands_for_a_clone():
-    # lobster-trace: TRLC_GUI_Process.Getting_Started_Guide
+    # lobster-trace: TRLC_GUI_Process.Developer_Guide
     commands = bash_lines(sections()[DEVELOPERS_SECTION])
     for command in (README_PREPARE, README_INSTALL, README_INSTALL_SYSTEM,
                     README_UPGRADE, README_UNINSTALL):

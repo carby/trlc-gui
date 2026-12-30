@@ -437,7 +437,7 @@ flowchart TD
 | 2. The gate | `Hosted_Merge_Gate`, `One_Merge_At_A_Time`, `Up_To_Date_Branch`, `Single_Commit_Branch`, `Linear_Master`, `Owner_Starts_Gate` |
 | 3. Which part of the version a change raises | `Semantic_Version`, `Version_Override`, `Gate_Isolation` |
 | 4. Who can do what | `Gate_Isolation`, `Only_Gate_Changes_Master` |
-| 5. Settings | `Only_Gate_Changes_Master`, `Repository_Settings` |
+| 5. Settings | `Only_Gate_Changes_Master`, `Pull_Request_Settings`, `Protected_Keys`, `Repository_Settings` |
 | 7. Squash, check and push a branch | `Squash_Before_Push` |
 
 ## Decisions made while drawing

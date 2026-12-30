@@ -692,6 +692,13 @@ def case_runs(tmp_path_factory):
 @pytest.mark.parametrize("case", CASES)
 def test_a_setting_that_differs_is_named_and_put_right(case_runs, case):
     # lobster-trace: TRLC_GUI_Process.Repository_Settings
+    # lobster-trace: TRLC_GUI_Process.Only_Gate_Changes_Master
+    # lobster-trace: TRLC_GUI_Process.Pull_Request_Settings
+    # lobster-trace: TRLC_GUI_Process.Protected_Keys
+    # lobster-trace: TRLC_GUI_Process.Protected_Releases
+    # lobster-trace: TRLC_GUI_Process.Restricted_Workflows
+    # lobster-trace: TRLC_GUI_Process.Vulnerability_Handling
+    # lobster-trace: TRLC_GUI_Process.Issues_Only
     _, name, writes = CASES[case]
     checked, done, again = case_runs[case]
 
@@ -803,6 +810,7 @@ def test_the_earlier_settings_are_changed_for_the_hosted_gate(github):
 def test_a_missing_key_is_named_and_cannot_be_set(
         github, secrets, name, line):
     # lobster-trace: TRLC_GUI_Process.Repository_Settings
+    # lobster-trace: TRLC_GUI_Process.Protected_Keys
     state = github.state
     state["secrets"][name] = secrets
     github.save(state)
@@ -817,6 +825,7 @@ def test_a_missing_key_is_named_and_cannot_be_set(
 
 def test_a_missing_environment_pypi_is_made_without_its_key(github):
     # lobster-trace: TRLC_GUI_Process.Repository_Settings
+    # lobster-trace: TRLC_GUI_Process.Protected_Keys
     state = github.state
     del state["environments"]["pypi"], state["secrets"]["pypi"]
     github.save(state)
@@ -837,6 +846,7 @@ def test_anything_but_one_deploy_key_that_can_write_is_named(
         github, keys, found):
     # lobster-trace: TRLC_GUI_Process.Repository_Settings
     # lobster-trace: TRLC_GUI_Process.Version_Override
+    # lobster-trace: TRLC_GUI_Process.Protected_Keys
     github.save({**github.state, "keys": keys})
     line = f'deploy keys: is {found}, should be ["can write"]. {MAKE_KEY}'
     checked = github.run("--check")
@@ -877,6 +887,7 @@ def test_a_key_that_others_can_read_is_named(github, change, line):
     # lobster-trace: TRLC_GUI_Process.Repository_Settings
     # lobster-trace: TRLC_GUI_Process.Gate_Isolation
     # lobster-trace: TRLC_GUI_Process.Version_Override
+    # lobster-trace: TRLC_GUI_Process.Protected_Keys
     state = github.state
     change(state)
     github.save(state)
@@ -893,6 +904,7 @@ def test_a_key_that_others_can_read_is_named(github, change, line):
     DEPLOY_KEY, {"actor_type": "DeployKey", "bypass_mode": "always"}])
 def test_the_deploy_keys_null_id_may_be_left_out(github, actor):
     # lobster-trace: TRLC_GUI_Process.Repository_Settings
+    # lobster-trace: TRLC_GUI_Process.Protected_Releases
     state = github.state
     state["rulesets"][1]["bypass_actors"] = [actor]
     github.save(state)
@@ -902,6 +914,7 @@ def test_the_deploy_keys_null_id_may_be_left_out(github, actor):
 
 def test_security_updates_that_alerts_turned_on_are_left_alone(github):
     # lobster-trace: TRLC_GUI_Process.Repository_Settings
+    # lobster-trace: TRLC_GUI_Process.Vulnerability_Handling
     github.save({**github.state, "alerts": False, "fixes": False,
                  "alerts_bring_fixes": True})
     done = github.run()
@@ -937,6 +950,7 @@ def test_another_ruleset_is_left_alone(github):
 ])
 def test_whether_and_which_actions_run_is_sent_back(github, actions):
     # lobster-trace: TRLC_GUI_Process.Repository_Settings
+    # lobster-trace: TRLC_GUI_Process.Restricted_Workflows
     github.save({**github.state, "actions": {
         **actions, "sha_pinning_required": False}})
     done = github.run()

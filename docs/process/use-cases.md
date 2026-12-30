@@ -135,7 +135,7 @@ flowchart LR
   *Install on uv's own Python*, which brings Tkinter and a Tk that smooths
   text, so the user needs no system package for either;
   uv tool install ignores the project's own choice of Python. The README
-  gives the command as it is run (`Getting_Started_Guide`).
+  gives the command as it is run, for developers (`Developer_Guide`).
 - **Install on the system's Python** extends it, for a user who prefers
   the `python3` they have: of a version in range, and with Tkinter
   (`Python_With_Tk`).
@@ -153,7 +153,7 @@ flowchart LR
   Tkinter on the system's Python fails the first start; an
   older Python of uv's draws jagged text; and a distribution upgrade breaks
   a tool installed on its Python. The README gives what the user sees and
-  the command that fixes it (`Getting_Started_Guide`), and trlc-gui itself
+  the command that fixes it (`Known_Problems`), and trlc-gui itself
   says so for the fonts and the Tkinter package (`Missing_Fonts_Hint`,
   `Missing_Tkinter_Hint`).
 - **Set up a clone for development** follows the README's developer part:
@@ -227,20 +227,20 @@ flowchart LR
 | Build the traceability report | `Requirements_Traceability` |
 | Measure the code coverage | `Code_Coverage` |
 | Learn what trlc-gui is and why it uses Tkinter | `Getting_Started_Guide` |
-| Install trlc-gui from PyPI | `Install_From_PyPI`, `Python_With_Tk`, `Command_Line_Launch` |
-| Install trlc-gui from a clone | `Local_Build_And_Install`, `Getting_Started_Guide`, `Command_Line_Launch` |
+| Install trlc-gui from PyPI | `Install_From_PyPI`, `Working_Instructions`, `Python_With_Tk`, `Command_Line_Launch` |
+| Install trlc-gui from a clone | `Local_Build_And_Install`, `Developer_Guide`, `Command_Line_Launch` |
 | Build the wheel and sdist | `Local_Build_And_Install`, `Package_Contents`, `License` |
 | Install on uv's own Python | `Local_Build_And_Install`, `Python_With_Tk` |
 | Install on the system's Python | `Local_Build_And_Install`, `Python_With_Tk` |
-| Update or uninstall trlc-gui | `Local_Build_And_Install`, `Getting_Started_Guide` |
-| Fix a known installation problem | `Getting_Started_Guide`, `Missing_Fonts_Hint`, `Missing_Tkinter_Hint` |
+| Update or uninstall trlc-gui | `Local_Build_And_Install`, `Developer_Guide` |
+| Fix a known installation problem | `Known_Problems`, `Missing_Fonts_Hint`, `Missing_Tkinter_Hint` |
 | Set up a clone for development | `Developer_Guide` |
 | Propose a change in a pull request | `Hosted_Merge_Gate`, `Linear_Master` |
 | Take in a pull request | `Owner_Starts_Gate` |
 | Refuse other changes to master | `Only_Gate_Changes_Master` |
 | Apply the repository settings | `Repository_Settings` |
 | Check the settings for differences | `Repository_Settings` |
-| Report a vulnerability in private | `Repository_Settings` |
+| Report a vulnerability in private | `Vulnerability_Handling` |
 
 How the suite is run, and where, is in section 7 of the
 [test plan](../test-plan.md).

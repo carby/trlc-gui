@@ -63,7 +63,7 @@ flowchart TD
     out --> covq{"application's tests<br/>unaffected?"}
     covq -->|"[no]"| cov("put the coverage of the four together<br/>and report it: branch coverage<br/>of trlc_gui, fails below 98%")
     covq -->|"[yes]"| s4
-    cov --> s4("build the LOBSTER report,<br/>which fails for a requirement<br/>with no test, no justification<br/>and no open roadmap item")
+    cov --> s4("build the LOBSTER report,<br/>which fails for a requirement<br/>with no test, no justification<br/>and no open roadmap item, or<br/>with both a test and a justification")
     s4 --> sum("print each step's result:<br/>pass, fail or skipped")
     sum --> ok{"did any step fail?"}
     ok -->|"[no]"| exit0("exit 0")
@@ -262,6 +262,11 @@ flowchart TD
   their clicks and typing would take the focus from the test windows.
 - **Nothing here needs a CI service** (`Run_CI_Locally`). The workflows on
   GitHub and a developer at the terminal run the same command.
+- **A requirement has either tests or a justification, never both**
+  (`Requirements_Traceability`). The justification, `verified_without_test`,
+  says how a requirement without tests is verified instead. LOBSTER counts a
+  requirement that has one as covered, whether it has tests or not, so with
+  both, the last test could go without anyone noticing.
 - **A requirement isn't required to have a test until its roadmap item
   closes** (`Requirements_Traceability`). The open item records that the
   requirement isn't implemented yet, so the report can be strict from the
@@ -270,8 +275,8 @@ flowchart TD
 
 ## 3. Install trlc-gui from a clone
 
-Covers `Local_Build_And_Install` and `Getting_Started_Guide`: the use case
-*Install trlc-gui from a clone*. It is for developers, and in the README's part
+Covers `Local_Build_And_Install`, `Developer_Guide` and `Known_Problems`: the
+use case *Install trlc-gui from a clone*. It is for developers, and in the README's part
 for them; users follow [diagram 7](#7-install-trlc-gui-from-pypi). Before the
 first release, at the end of 2026, it was the only way, so "the user" below is
 whoever installs, and "the normal install" the one on uv's Python.
@@ -323,7 +328,7 @@ flowchart TD
   installs are not covered.
   `uv tool install` of the clone builds the wheel itself, with the same
   `uv_build` backend as `uv build`, so a user never needs the build branch; it is there for
-  packaging and for checking what PyPI will later get
+  packaging and for checking what PyPI gets
   (`Local_Build_And_Install`).
 - **The command names its Python** (`Python_With_Tk`): `--managed-python`,
   one of uv's own builds, so the same command gives the same Python on
@@ -336,8 +341,8 @@ flowchart TD
   asked for.
 - **The README talks of Python versions, not of distributions**
   (`Getting_Started_Guide`). uv brings the Python, so the instructions are
-  the same everywhere. Its commands are held to working on Debian, in the
-  official Python images: `python:3.11` to `python:3.14`, whose Python has
+  the same everywhere. Its commands are held to working on Debian, those for
+  users by `Working_Instructions`, in the official Python images: `python:3.11` to `python:3.14`, whose Python has
   Tkinter and a Tk with Xft, for the install on the system's Python, one
   of them for the normal install and for the message on Debian's own
   Python without python3-tk, and `python:3.13-slim`, without libtk or
@@ -365,7 +370,7 @@ flowchart TD
   is the same.
 - **The dependencies come from the package index, not from `uv.lock`.**
   `uv tool install` resolves within the ranges in `pyproject.toml`, as an
-  install from PyPI will, so the user may get a newer trlc 4.x than the
+  install from PyPI does, so the user may get a newer trlc 4.x than the
   one the tests ran with. Holding the user to the lock would make the
   local install differ from the published one (`Local_Build_And_Install`).
 - **Updating is its own command, with `--reinstall`.** The version is
@@ -382,7 +387,7 @@ flowchart TD
 - **Known problems come from the install, a start, or a later upgrade of
   the distribution.** Each one
   the README lists has the error the user sees and the command that fixes
-  it (`Getting_Started_Guide`). Each is seen, and its fix run, before the
+  it (`Known_Problems`). Each is seen, and its fix run, before the
   README lists it:
   - without fontconfig and a font, as on a bare WSL distribution, the
     install succeeds and the first start prints `Missing_Fonts_Hint`'s
@@ -452,7 +457,8 @@ flowchart TD
 
 ## 6. Apply the GitHub settings
 
-Covers `Only_Gate_Changes_Master` and `Repository_Settings`: the use cases *Apply the repository settings* and
+Covers `Repository_Settings` and the requirements whose settings it applies,
+named in the table below: the use cases *Apply the repository settings* and
 *Check the settings for differences*.
 The owner runs `scripts/setup-github` by hand, once, and again when the
 settings in it change, or to turn the ruleset on again after a repair
@@ -496,30 +502,30 @@ flowchart TD
 
 The settings, which the script holds as data:
 
-| Setting | Value | Why |
-|---|---|---|
-| Merge methods | squash only | Each pull request becomes one commit on a linear master (`Linear_Master`) |
-| Ruleset `master`, on `refs/heads/master` | active; the merge gate's App, `carby-merge-gate` (ID 6410044), may always bypass it, and nobody else, the owner included | The gate merges as the App (`Only_Gate_Changes_Master`) |
-| Its rules | no updates; no force push; no deletion; linear history | "No updates" refuses every change that isn't by an exception |
-| Default branch | `master` | The ruleset and the README name it |
-| Offer to update a pull request's branch | off | It merges master into the branch, and this project rebases instead (`Up_To_Date_Branch`, `Single_Commit_Branch`) |
-| Delete a branch when its pull request is merged | on | A squashed branch has nothing more to give |
-| Auto-merge | off | Only the gate merges, when the owner starts it |
-| Issues | on | The way in for users |
-| Wiki, projects | off | The documents and the roadmap are in the repository |
-| Dependabot | alerts on, and pull requests for security updates on | It opens one only when a dependency has a known vulnerability and a fix, and the pull request goes through review and the gate like any other. Pull requests for new versions are asked for in `.github/dependabot.yml`, for actions only |
-| Private vulnerability reports | on | A public issue would tell everyone first |
-| Secret scanning, with push protection | on | GitHub's default for a public repository, held on |
-| Workflows' token | read only, and can't approve pull requests | A workflow asks for what more it needs |
-| Actions | only by full commit hash | A tag can be moved to other code. Dependabot gives no alerts for an action named by its hash, so `.github/dependabot.yml` asks for their new versions |
-| Workflows on pull requests from forks | wait for approval, for everyone outside the project | They run code that nobody has read |
-| Environment `gate` | only the branch `master` may use it: one policy of its own, and none for a tag | A workflow on another branch, or on a tag named `master`, doesn't get what is in it (`Gate_Isolation`) |
-| Environments `testpypi` and `pypi` | the same policy as `gate` | Only a workflow on master gets a login to TestPyPI or PyPI ([`delivery.md`](delivery.md)) |
-| Ruleset `versions`, for the tags `v*` | no new, moved or deleted tag, but with a deploy key | Only the delivery pipeline makes a version ([`delivery.md`](delivery.md#3-settings)) |
-| Deploy key and secret `RELEASE_KEY` in `pypi` | exactly one, that can write, and the secret nowhere else; made by hand | The one login that can make a version's tag |
-| Immutable releases | on | What users get from a GitHub release can't be replaced ([`delivery.md`](delivery.md)) |
-| Secret `GATE_APP_KEY` in the environment `gate` | present, put there by the owner | The App's private key. The script can't set it: GitHub never gives a secret's value, and the key isn't in the repository |
-| Secret `GATE_APP_KEY` in the repository itself | absent | Workflows on every branch could read it there, so a key that has been there has to be replaced. The script only reports it |
+| Setting | Value | Why | Requirement |
+|---|---|---|---|
+| Merge methods | squash only | Each pull request becomes one commit on a linear master (`Linear_Master`) | `Pull_Request_Settings` |
+| Ruleset `master`, on `refs/heads/master` | active; the merge gate's App, `carby-merge-gate` (ID 6410044), may always bypass it, and nobody else, the owner included | The gate merges as the App (`Only_Gate_Changes_Master`) | `Only_Gate_Changes_Master` |
+| Its rules | no updates; no force push; no deletion; linear history | "No updates" refuses every change that isn't by an exception | `Only_Gate_Changes_Master` |
+| Default branch | `master` | The ruleset and the README name it | `Only_Gate_Changes_Master` |
+| Offer to update a pull request's branch | off | It merges master into the branch, and this project rebases instead (`Up_To_Date_Branch`, `Single_Commit_Branch`) | `Pull_Request_Settings` |
+| Delete a branch when its pull request is merged | on | A squashed branch has nothing more to give | `Pull_Request_Settings` |
+| Auto-merge | off | Only the gate merges, when the owner starts it | `Pull_Request_Settings` |
+| Issues | on | The way in for users | `Issues_Only` |
+| Wiki, projects | off | The documents and the roadmap are in the repository | `Issues_Only` |
+| Dependabot | alerts on, and pull requests for security updates on | It opens one only when a dependency has a known vulnerability and a fix, and the pull request goes through review and the gate like any other. Pull requests for new versions are asked for in `.github/dependabot.yml`, for actions only | `Vulnerability_Handling` |
+| Private vulnerability reports | on | A public issue would tell everyone first | `Vulnerability_Handling` |
+| Secret scanning, with push protection | on | GitHub's default for a public repository, held on | `Vulnerability_Handling` |
+| Workflows' token | read only, and can't approve pull requests | A workflow asks for what more it needs | `Restricted_Workflows` |
+| Actions | only by full commit hash | A tag can be moved to other code. Dependabot gives no alerts for an action named by its hash, so `.github/dependabot.yml` asks for their new versions | `Restricted_Workflows` |
+| Workflows on pull requests from forks | wait for approval, for everyone outside the project | They run code that nobody has read | `Restricted_Workflows` |
+| Environment `gate` | only the branch `master` may use it: one policy of its own, and none for a tag | A workflow on another branch, or on a tag named `master`, doesn't get what is in it (`Gate_Isolation`) | `Protected_Keys` |
+| Environments `testpypi` and `pypi` | the same policy as `gate` | Only a workflow on master gets a login to TestPyPI or PyPI ([`delivery.md`](delivery.md)) | `Protected_Keys` |
+| Ruleset `versions`, for the tags `v*` | no new, moved or deleted tag, but with a deploy key | Only the delivery pipeline makes a version ([`delivery.md`](delivery.md#3-settings)) | `Protected_Releases` |
+| Deploy key and secret `RELEASE_KEY` in `pypi` | exactly one, that can write, and the secret nowhere else; made by hand | The one login that can make a version's tag | `Protected_Keys` |
+| Immutable releases | on | What users get from a GitHub release can't be replaced ([`delivery.md`](delivery.md)) | `Protected_Releases` |
+| Secret `GATE_APP_KEY` in the environment `gate` | present, put there by the owner | The App's private key. The script can't set it: GitHub never gives a secret's value, and the key isn't in the repository | `Protected_Keys` |
+| Secret `GATE_APP_KEY` in the repository itself | absent | Workflows on every branch could read it there, so a key that has been there has to be replaced. The script only reports it | `Protected_Keys` |
 
 - **The ruleset is found by its name**, and made if there is none. Its
   state, branches, exceptions and list of rules have to match exactly, so an
@@ -550,7 +556,8 @@ The settings, which the script holds as data:
 
 ## 7. Install trlc-gui from PyPI
 
-Covers `Install_From_PyPI`: the use case *Install trlc-gui from PyPI*.
+Covers `Install_From_PyPI` and `Working_Instructions`: the use case *Install
+trlc-gui from PyPI*.
 README.md gives these commands. The tests run them with the built wheel in
 PyPI's place.
 
@@ -608,17 +615,17 @@ flowchart TD
   copy, with versions that no release will reach, 9999.0.N and 9999.1.N, and each
   test checks which one it got. N is new for each run: uv would install its
   cached copy of a wheel rebuilt with the same version. That the commands work from PyPI
-  itself is seen after the first release.
+  itself is seen after a release.
 
 ## Traceability
 
 | Diagram | Requirements |
 |---|---|
 | 2. Run the check suite | `Python_With_Tk`, `Continuous_Integration`, `Skip_Unaffected_Tests`, `Run_CI_Locally`, `Requirements_Traceability`, `Code_Coverage` |
-| 3. Install trlc-gui from a clone | `Local_Build_And_Install`, `Getting_Started_Guide`, `Python_With_Tk`, `Missing_Fonts_Hint`, `Missing_Tkinter_Hint`, `Smooth_Fonts`, `Run_Without_Xft`, `Command_Line_Launch` |
+| 3. Install trlc-gui from a clone | `Local_Build_And_Install`, `Developer_Guide`, `Getting_Started_Guide`, `Known_Problems`, `Working_Instructions`, `Python_With_Tk`, `Missing_Fonts_Hint`, `Missing_Tkinter_Hint`, `Smooth_Fonts`, `Run_Without_Xft`, `Command_Line_Launch` |
 | 4. Set up a clone for development | `Developer_Guide`, `Run_CI_Locally` |
-| 6. Apply the GitHub settings | `Repository_Settings`, `Only_Gate_Changes_Master` |
-| 7. Install trlc-gui from PyPI | `Install_From_PyPI`, `Python_With_Tk`, `Command_Line_Launch`, `Missing_Fonts_Hint`, `Missing_Tkinter_Hint` |
+| 6. Apply the GitHub settings | `Repository_Settings`, `Only_Gate_Changes_Master`, `Pull_Request_Settings`, `Protected_Keys`, `Protected_Releases`, `Restricted_Workflows`, `Vulnerability_Handling`, `Issues_Only` |
+| 7. Install trlc-gui from PyPI | `Install_From_PyPI`, `Working_Instructions`, `Known_Problems`, `Python_With_Tk`, `Command_Line_Launch`, `Missing_Fonts_Hint`, `Missing_Tkinter_Hint` |
 
 ## Decisions made while drawing
 
@@ -630,16 +637,16 @@ flowchart TD
 | Skip by default, or when asked? | When asked, with `--since`. The scripts and workflows that check a change ask for it, and know master's tip. A run by hand stays the full one. | `Skip_Unaffected_Tests`, diagram 2 |
 | Install from the clone, or from a wheel built first? | From the clone: one command, and `uv tool install` builds the wheel with the same backend. `uv build` is its own branch, for packaging. | `Local_Build_And_Install`, diagram 3 |
 | Which Python does the install command name? | uv's own 3.13, with `--managed-python --python 3.13`, since 2026-12-24: from uv 0.14.0 on its Tk has Xft, so users need no system package, on any distribution. For two days before, the distribution's `/usr/bin/python3`; now the system's Python is the alternative, with `--no-managed-python` and the full path of `python3`. Not 3.14, which uv can answer with a free-threaded build. | `Local_Build_And_Install`, `Python_With_Tk`, diagram 3 |
-| What if the installed Python's Tk can't smooth text? | trlc-gui runs with jagged text and says nothing. The README has the user bring uv's Python up to date before the install, and lists the cure as a known problem. Until 2026-12-24 each start printed a message. | `Run_Without_Xft`, `Getting_Started_Guide`, diagram 3 |
+| What if the installed Python's Tk can't smooth text? | trlc-gui runs with jagged text and says nothing. The README has the user bring uv's Python up to date before the install, and lists the cure as a known problem. Until 2026-12-24 each start printed a message. | `Run_Without_Xft`, `Known_Problems`, diagram 3 |
 | Which Python do the checks run on? | One known Python, uv's 3.13, which `.python-version` names, unless `scripts/check --python` names another, such as `/usr/bin/python3`. A user's can be any supported one. The hosted CI is to run them on each. | `Python_Project`, `Python_With_Tk`, diagram 2 |
 | Where does the default Python to test come from? | From `.python-version`, in the commit under test. The script used to have the path in it too. The gate runs master's script on the branch's commits, so with the default in the script, no branch could change the project's Python and pass. | `Hosted_Merge_Gate`, `Python_With_Tk`, diagram 2 |
 | Name another Python to test with an option, or an environment variable? | An option, `--python`. A variable left set in a shell would put the merge gate's run on another Python than the gate promises, which is why the script unsets `UV_PYTHON`. | Diagram 2 |
-| An install error the README doesn't list? | Reported, with uv's output, rather than guessed at. Each one found becomes a known problem in the README. | `Getting_Started_Guide`, diagram 3 |
-| Install with the dependencies in `uv.lock`, or from the index? | From the index, within `pyproject.toml`'s ranges, as an install from PyPI will; the lock holds the project's own environment. Found in the DevOps review: the diagram first claimed the user ran what the tests ran. | `Local_Build_And_Install`, diagram 3 |
+| An install error the README doesn't list? | Reported, with uv's output, rather than guessed at. Each one found becomes a known problem in the README. | `Known_Problems`, diagram 3 |
+| Install with the dependencies in `uv.lock`, or from the index? | From the index, within `pyproject.toml`'s ranges, as an install from PyPI does; the lock holds the project's own environment. Found in the DevOps review: the diagram first claimed the user ran what the tests ran. | `Local_Build_And_Install`, diagram 3 |
 | How does a user get newer code into an installed trlc-gui? | `git pull --ff-only`, then `uv tool upgrade --reinstall trlc-gui`. Running the install again keeps the old code with uv 0.11 while the version stays the same, found in the DevOps review; plain `uv tool upgrade` picks up only the first pull, found while writing the README. | `Local_Build_And_Install`, diagram 3 |
-| Where do missing fonts, or a missing Tkinter, show? | At the first start, not the install, which succeeds without them. So the flow checks that the window opened, and trlc-gui itself says what to install. Found in the DevOps review, for Tkinter. | `Missing_Fonts_Hint`, `Missing_Tkinter_Hint`, `Getting_Started_Guide`, diagram 3 |
+| Where do missing fonts, or a missing Tkinter, show? | At the first start, not the install, which succeeds without them. So the flow checks that the window opened, and trlc-gui itself says what to install. Found in the DevOps review, for Tkinter. | `Missing_Fonts_Hint`, `Missing_Tkinter_Hint`, `Known_Problems`, diagram 3 |
 | Requirements with no test yet, because they aren't implemented? | Pending while their roadmap item is open, read from the item's "Implement and verify `<package>.<Name>`" line, where the package is `TRLC_GUI` or `TRLC_GUI_Process`. They must have a test, or a `verified_without_test` justification, once the item closes. Found while implementing: a strict report would have failed every merge. | Diagram 2 |
-| Where is a requirement's reason for having no test recorded? | In a `verified_without_test` field on the requirement in TRLC. `# lobster-exclude:` can't do it: in a test it excuses the test from tracing, not a requirement. | Diagram 2 |
+| Where is a requirement's reason for having no test recorded? | In a `verified_without_test` field on the requirement in TRLC. `# lobster-exclude:` can't do it: in a test it excuses the test from tracing, not a requirement. A requirement with tests can't have the field: LOBSTER would count it as covered even after its last test was gone. | Diagram 2 |
 | Does the protection of the remote's master hold for the owner too? | Yes, force pushes and deletion included, since the hosted gate was seen to work on 2026-12-27. The plan had been to leave force pushes to the owner, but GitHub can't allow those alone. | `Only_Gate_Changes_Master`, diagram 6 |
 | Set GitHub up by hand, or with a script? | A script, `scripts/setup-github`, so the settings are reviewed, can be applied again, and can be checked for changes made on the web page. | `Repository_Settings`, diagram 6 |
 | How many approvals does GitHub ask for? | None: the gate asks for the owner's, and only its App changes master. GitHub lets nobody approve their own pull request, so a rule there would stop the owner's. On 2026-12-26, before the gate, it was one. | `Owner_Starts_Gate`, diagram 6 |

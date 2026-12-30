@@ -5,9 +5,9 @@
     scripts/setup-github --check    change nothing, only name them
 
 Settings made by hand on a web page can't be reviewed or repeated, and nobody
-notices when one changes. The settings, and why each has its value, are listed
-in docs/process/activity-diagrams.md, diagram 6. Needs gh, logged in as an
-admin of the repository.
+notices when one changes. The settings, why each has its value, and the
+requirement that demands it are listed in docs/process/activity-diagrams.md,
+diagram 6. Needs gh, logged in as an admin of the repository.
 
 Some things the script can only look for, since they are made by hand: the
 merge gate's App key in its environment, and the deploy key that makes version
@@ -67,7 +67,7 @@ VERSIONS_RULESET = {
     "target": "tag",
     "enforcement": "active",
     "conditions": {"ref_name": {"include": ["refs/tags/v*"], "exclude": []}},
-    # Only the delivery pipeline makes a version (Version_Override).
+    # Only the delivery pipeline makes a version (Protected_Releases).
     "bypass_actors": [DEPLOY_KEY],
     "rules": [{"type": "creation"},
               {"type": "update"},

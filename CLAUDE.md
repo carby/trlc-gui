@@ -59,7 +59,7 @@ This workflow is a standing request to use subagents for those steps. Never pass
 
 - `requirements/gui.trlc` says what the application does (package `TRLC_GUI`), `requirements/process.trlc` how it is built and tested (package `TRLC_GUI_Process`), and `model.rsl` holds their type and checks (package `TRLC_GUI`). Names in comments and docs such as `Read_Only` or `Latest_Load_Wins` are requirements defined there.
 - **Every test needs a tag** as a comment in its body: `# lobster-trace: TRLC_GUI.<Requirement>` (`TRLC_GUI_Process.<Requirement>` for a process requirement), or `# lobster-exclude: <reason>` if it verifies none. The traceability step fails without it.
-- Every requirement needs a test, a `verified_without_test` justification, or an open roadmap item whose prose says exactly ``Implement and verify `TRLC_GUI.<Name>` `` (or `` `TRLC_GUI_Process.<Name>` ``). `scripts/traceability.py` matches that phrase.
+- Every requirement needs a test, a `verified_without_test` justification, or an open roadmap item whose prose says exactly ``Implement and verify `TRLC_GUI.<Name>` `` (or `` `TRLC_GUI_Process.<Name>` ``). `scripts/traceability.py` matches that phrase, and refuses a requirement that has both a test and the justification.
 - A new requirement also gets a row in `docs/test-plan.md`, section 5.
 - Work is queued in `roadmap/`, one file per item in `roadmap/items/`. Use the `roadmap` CLI (`new`, `move`, `close`, `decide`) and never edit the index in `roadmap/README.md` or `done.md` by hand: they are generated. Close an item in the same branch as its code.
 - Search `roadmap/done.md` and `roadmap/decisions.md` before proposing work. `roadmap/archive/` and `decisions.md` are append-only. Ask before filing an item: people decide its bucket.
