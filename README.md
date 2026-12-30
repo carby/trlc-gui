@@ -188,18 +188,28 @@ form](https://github.com/carby/trlc-gui/security/advisories/new).
 
 ## Why Python and Tkinter
 
-trlc-gui needs more from trlc than its command line gives. The `trlc`
-command prints diagnostics for people to read. Its one machine-readable
-output, `--debug-api-dump`, is a debugging aid with no promise of
-stability, and it leaves out what the GUI shows: where each record is in
-the files, its type and section, and which diagnostics belong to it. A GUI
-in another language would need its own TRLC parser, and its results could
-differ from trlc's. So trlc-gui uses trlc's Python package, the same code
-the `trlc` command runs.
+Python is the only practical language for trlc-gui at the moment. trlc comes
+as a command and as a Python package, and the command does not yield all the
+data that the window shows: where each record is in the files, all the
+sections it is in, and which problems belong to it. In any other language,
+trlc-gui would need a TRLC parser of its own to get the missing data, and its
+results could differ from trlc's. With the Python package, it runs the same
+code as the `trlc` command.
 
-Being in Python, it uses Tkinter for its window. Tkinter is part of
-Python's standard library, so trlc is the only package trlc-gui depends
-on.
+Given Python, Tkinter is the simplest choice for the window. It is part of
+Python's standard library, so trlc is the only package trlc-gui depends on.
+
+The aim is to get all the data through trlc's API, but trlc-gui isn't there
+yet. The API doesn't tell which record a problem belongs to, where a record
+ends, or whether the checks ran to the end. For these, trlc-gui relies on
+trlc's internals, and has a changed copy of the loop that runs the checks. A
+new version of trlc can break that, so trlc-gui stays on trlc 4 for now. The
+[list of what is missing](https://github.com/carby/trlc-gui/blob/master/docs/trlc-upstream-wishlist.md)
+has each gap, and how trlc-gui gets around it, where it can, until trlc closes
+it.
+
+Rust, with egui for the window, is an option for the future, if the data
+yielded by the `trlc` CLI is more complete.
 
 ## For developers
 

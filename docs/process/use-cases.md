@@ -120,10 +120,11 @@ flowchart LR
 
 - **Learn what trlc-gui is and why it uses Tkinter** is the README's
   opening, and its section after the install steps. It explains the
-  choice: trlc's command line has no stable output another program could
-  read records from (`--debug-api-dump` is a debug aid, with no stability
-  promise, no source locations and no diagnostics), so the GUI uses
-  trlc's Python package, and Tkinter keeps trlc the only dependency
+  choice: trlc's command line doesn't give all the data that the GUI shows
+  (`--debug-api-dump` is a debug aid, without source locations and
+  diagnostics), so the GUI uses trlc's Python package, and
+  Tkinter keeps trlc the only dependency. It also says that the GUI aims to
+  use only trlc's API, and what it still needs trlc's internals for
   (`Getting_Started_Guide`, `Use_TRLC_API`, `Tkinter_GUI`).
 - **Install trlc-gui from PyPI** is one command, into a virtual environment
   the user has, with pip or uv, or on the system's Python, with uv tool
