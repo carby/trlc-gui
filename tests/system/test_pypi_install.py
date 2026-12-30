@@ -176,6 +176,7 @@ def flows(tmp_path_factory):
 @pytest.mark.parametrize("way", PYPI_COMMANDS)
 def test_the_update_brings_the_newer_release(flows, way):
     # lobster-trace: TRLC_GUI_Process.Install_From_PyPI
+    # lobster-trace: TRLC_GUI_Process.Working_Instructions
     seen, number = flows["ways"][way], flows["number"]
     for after, release in (("installed", f"9999.0.{number}"),
                            ("updated", f"9999.1.{number}")):
@@ -195,12 +196,14 @@ def test_it_runs_on_the_python_under_test(flows, way):
 @pytest.mark.parametrize("way", PYPI_COMMANDS)
 def test_the_uninstall_removes_the_command(flows, way):
     # lobster-trace: TRLC_GUI_Process.Install_From_PyPI
+    # lobster-trace: TRLC_GUI_Process.Working_Instructions
     assert flows["ways"][way]["left"] is None
 
 
 @pytest.mark.parametrize("way", PYPI_COMMANDS)
 def test_the_command_runs_by_name(flows, way):
     # lobster-trace: TRLC_GUI.Command_Line_Launch
+    # lobster-trace: TRLC_GUI_Process.Working_Instructions
     # There is no display, so it can only say so.
     done = flows["ways"][way]["no_display"]
     assert done.returncode == 1

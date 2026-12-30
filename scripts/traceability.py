@@ -8,6 +8,8 @@ exits 1 if any of these is true:
 
 - a requirement has no test and no `verified_without_test` justification,
   and isn't pending;
+- a requirement has both: with a justification, LOBSTER counts it as covered
+  even after its last test is gone;
 - a test traces to no requirement and has no `# lobster-exclude:` reason;
 - a test traces to a requirement that doesn't exist.
 
@@ -73,6 +75,9 @@ def main():
     problems = []
     tested = justified = waiting = 0
     for item in levels["requirements"]:
+        if item.get("just_down") and item.get("ref_down"):
+            problems.append(f"{where(item)}: {item['name']} has both tests "
+                            "and verified_without_test: remove the field")
         if item["tracing_status"] == "OK":
             tested += 1
         elif item["tracing_status"] == "JUSTIFIED":

@@ -108,7 +108,7 @@ section "Showing requirements" {
     description = "When the user selects a package or section row in the record list, the application shall clear the record details."
     kind        = Kind.Functional
     priority    = Priority.Should
-    rationale   = "The details pane shows the selected record. If it keeps showing the record selected before, next to a highlighted section, it looks as if that record belonged to the section. Seen on 2026-12-21: the section Keyboard use selected and TRLC_GUI.Smooth_Fonts, from the section Text, still shown."
+    rationale   = "The details pane shows the selected record. If it keeps showing the record selected before, next to a highlighted section, it looks as if that record belonged to the section."
     derived_from = [Record_List, Record_Details]
   }
 
@@ -223,7 +223,7 @@ section "Error handling" {
     description = "If Tk cannot open the window because the machine has no usable font, the trlc-gui command shall print a message to standard error, without a stack trace or Tcl's own, and exit with status 1. The message shall say that no font was found, name the system package that brings fontconfig and a font (fontconfig on Debian), and say where README.md describes the problem."
     kind        = Kind.Functional
     priority    = Priority.Should
-    rationale   = "A Tk built with Xft takes its fonts from fontconfig, and with none it fails before any window opens, with a long Tcl error that names a 'font engine problem' and not what to install. Seen on 2026-12-24 with uv's Python in fresh containers of Debian 12 and 13, Ubuntu 22.04, 24.04 and 26.04, and Fedora 45; installing the fontconfig package, which brings a font, fixed it on all six. The distribution's Tkinter package normally brings them along, so its Python rarely has the problem, but uv's Python can't. Every desktop has both, so this is for a bare machine, such as a WSL distribution without a desktop."
+    rationale   = "A Tk built with Xft takes its fonts from fontconfig, and with none it fails before any window opens, with a long Tcl error that names a 'font engine problem' and not what to install. Installing the fontconfig package, which brings a font, fixes it. The distribution's Tkinter package normally brings them along, so its Python rarely has the problem, but uv's Python can't. Every desktop has both, so this is for a bare machine, such as a WSL distribution without a desktop."
     derived_from = [Command_Line_Launch, Smooth_Fonts, Python_With_Tk]
   }
 
@@ -284,7 +284,7 @@ section "Text" {
     description = "When its Tk is built without Xft but works otherwise, the application shall start and offer every function all the same, with the X server's own fonts, not anti-aliased and only in the sizes the X server has, and shall print nothing about it."
     kind        = Kind.Functional
     priority    = Priority.Must
-    rationale   = "Jagged text is a worse trlc-gui, not a broken one, so a Tk without Xft is no reason to refuse to start, or to print anything: README.md has it among the known problems (Getting_Started_Guide). One such build doesn't work on every machine: on one, uv's CPython 3.13.5 aborts inside libX11 at the first text label, in any program, while the same files work in a container there (seen on 2026-12-24, cause not known). trlc-gui can't catch that; the command that README.md gives for smooth text replaces the build."
+    rationale   = "Jagged text is a worse trlc-gui, not a broken one, so a Tk without Xft is no reason to refuse to start, or to print anything: README.md has it among the known problems (Known_Problems). A Tk that stops every program at its first text is left out, since trlc-gui can't catch that; the command that README.md gives for smooth text replaces such a build."
     derived_from = [Smooth_Fonts]
     verified_without_test = "Demonstration: on a Tk without Xft, a project is opened, a record selected, a link followed and the text zoomed, and standard error is seen to stay empty (test plan, section 4.7, item 7). A test can't do it, since scripts/check refuses a Tk without Xft, which the tests of Smooth_Fonts need."
   }
@@ -325,7 +325,7 @@ section "Constraints" {
     description = "The application shall be a Python project that runs on CPython 3.11 to 3.14, with its dependencies managed with uv."
     kind        = Kind.Constraint
     priority    = Priority.Must
-    rationale   = "The versions are those python.org supports and trlc installs on (roadmap decision of 2026-12-23): 3.14 is the newest version trlc 4.0.0 installs on, and Supports_Python_3_15 covers the next. The user chooses which of them to install on (Python_With_Tk); the system's Python is 3.11 on Debian 12, 3.12 on Ubuntu 24.04 and 3.13 on Debian 13. Free-threaded builds are left out: trlc's cvc5 dependency has no wheels for them. The checks run on one version at a time: by default the one .python-version names, or another that the developer names, until a hosted CI can run them on each."
+    rationale   = "The versions are those python.org supports and trlc installs on: 3.14 is the newest version trlc 4.0.0 installs on, and Supports_Python_3_15 covers the next. The user chooses which of them to install on (Python_With_Tk); the system's Python is 3.11 on Debian 12, 3.12 on Ubuntu 24.04 and 3.13 on Debian 13. Free-threaded builds are left out: trlc's cvc5 dependency has no wheels for them. The checks run on one version at a time: by default the one .python-version names, or another that the developer names."
   }
 
   Requirement Minimal_Dependencies {

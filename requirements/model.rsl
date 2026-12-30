@@ -19,7 +19,8 @@ type Requirement {
   derived_from optional Requirement [1 .. *]
 
   // Why no automated test can verify this requirement, and how it is
-  // verified instead. The traceability report counts it as covered.
+  // verified instead. The traceability report counts it as covered, so a
+  // requirement that has a test can't have this too.
   verified_without_test optional String
 }
 

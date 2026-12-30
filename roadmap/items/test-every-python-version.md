@@ -14,7 +14,7 @@ files = ["requirements/gui.trlc", "requirements/process.trlc", "scripts/check"]
 
 Run the full checks on every Python version `Python_Project` supports, CPython 3.11 to 3.14, as regression tests in GitHub's CI. 3.15 joins when `python-3-15` is done.
 
-Why: since `smooth-fonts`, trlc-gui supports four versions, but the checks run on one, the 3.13 that `.python-version` names, unless a developer names another. On the others it has only been seen to install and start, in containers, on 2026-12-22. A user from PyPI can have any of them, most likely the system's own (`Install_From_PyPI`). `Python_Project`'s rationale already says the checks run on one version until a hosted CI can run them on each.
+Why: since `smooth-fonts`, trlc-gui supports four versions, but the checks run on one, the 3.13 that `.python-version` names, unless a developer names another. On the others it has only been seen to install and start, in containers, on 2026-12-22. A user from PyPI can have any of them, most likely the system's own (`Install_From_PyPI`). `Python_Project`'s rationale says the checks run on one version at a time.
 
 What it needs:
 - **A requirement** in `requirements/process.trlc`, with its row in the test plan, saying that each supported version is tested. None does today; ask before adding it.

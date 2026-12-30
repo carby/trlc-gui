@@ -198,7 +198,7 @@ named there too: without it, PyPI accepts the workflow from any branch.
 |---|---|
 | 1. A release after a merge | `Delivery_Pipeline`, `Release_On_Package_Change`, `Semantic_Version` |
 | 2. A trial on TestPyPI | `Delivery_Pipeline` |
-| 3. Settings | `Repository_Settings`, `Version_Override` |
+| 3. Settings | `Protected_Keys`, `Protected_Releases`, `Version_Override` |
 
 ## Decisions made while drawing
 
