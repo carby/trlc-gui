@@ -1,11 +1,12 @@
 +++
 id = "gate-test-avoidance"
 title = "Run the types of tests at the same time in scripts/check"
-bucket = "now"
-rank = 6
 filed = 2026-12-27
 gate = "scripts/check runs its types of tests at the same time, on the developer's machine and on GitHub, with the same tests and results as one after the other, and a test that fails in any of them is still seen to fail the check"
 depends_on = ["squash-before-push"]
+closed = 2026-12-30
+outcome = "shipped"
+shipped_as = "parallel types of tests in scripts/check"
 
 [refs]
 files = ["scripts/check", ".github/workflows/gate.yml", "docs/process/merge-gate.md"]
@@ -28,3 +29,9 @@ Known before the design, from a trial on 2026-12-29 on the developer's machine, 
 Taken out on 2026-12-29: letting the gate reuse the pull request's check.
 
 Done when the gate is met.
+
+**2026-12-30: shipped in parallel types of tests in scripts/check.** `scripts/check` runs one type of tests for each directory of `tests/`, all at the same time, after the responsiveness test alone.
+
+- **The same tests and results**: three full runs on GitHub, in `carby/gate-trial`, and the runs on the developer's machine passed with the same tests and the same coverage.
+- **A failing test is seen in any type**: with one broken test in each of the five, on GitHub and on the developer's machine, the check failed and named all five, and every type still finished.
+- **A run that is stopped**: a hanging test was named in the log of a cancelled run on GitHub, and Ctrl-C left nothing running.

@@ -75,4 +75,6 @@ jobs:
               sudo apt-get install --yes xvfb fontconfig
           fi
 
-      - run: scripts/check --since FETCH_HEAD
+      # exec, or a cancelled run would probably stop only the shell around
+      # the script, which then couldn't print what hangs.
+      - run: exec scripts/check --since FETCH_HEAD

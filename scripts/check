@@ -13,6 +13,10 @@
 # uncommitted and new files too (Skip_Unaffected_Tests). Without it, every
 # test runs.
 #
+# The types of tests, a directory each, run at the same time, each under an
+# Xvfb of its own, after the responsiveness test, which runs alone. A run
+# that is stopped by a signal ends them.
+#
 # Runs each step, even after one fails, prints each step's result, and
 # exits 1 if any step failed (Continuous_Integration). Exits 2, before any
 # step, on wrong use, if the comparison for --since fails, or if this machine
@@ -132,6 +136,71 @@ if [ -n "$since" ]; then
     unset GIT_NO_REPLACE_OBJECTS
 fi
 
+# The tests that are running: their temporary directory, names and process
+# IDs, each of which is its group's too.
+tests_dir=""
+started=""
+pids=""
+
+# show NAME: print what NAME's tests have written.
+show() {
+    echo "--> $1 tests"
+    if [ -f "$tests_dir/$1.out" ]; then
+        cat "$tests_dir/$1.out"
+        echo
+    fi
+}
+
+# Whether NAME's tests passed. Without an exit status they didn't.
+passed() {
+    status=""
+    read -r status 2>/dev/null <"$tests_dir/$1.status"
+    [ "$status" = 0 ]
+}
+
+# signal_tests SIGNAL: send it to the group of each of the running tests, or
+# to the process alone, as there is no group yet in the first instant. Fails
+# if there was nothing left to send it to.
+signal_tests() {
+    [ -n "$started" ] || return 1
+    reached=1
+    # $! too: a signal can come before it is in the list.
+    for pid in $pids $!; do
+        # dash takes a group only after -s and --.
+        if kill -s "$1" -- "-$pid" 2>/dev/null ||
+            kill -s "$1" "$pid" 2>/dev/null; then
+            reached=0
+        fi
+    done
+    return $reached
+}
+
+# stop STATUS: print what the unfinished tests have written, which names the
+# one that hangs, and the failed ones too, end them all and exit. All within the 5 s that
+# scripts/squash-and-push gives before it kills.
+stop() {
+    # PIPE too: the same Ctrl-C can end what reads the output.
+    trap '' HUP INT QUIT TERM PIPE
+    for name in $started; do
+        passed "$name" || show "$name"
+    done
+    signal_tests TERM
+    tenths=0
+    while [ $tenths -lt 20 ] && signal_tests 0; do
+        sleep 0.1
+        tenths=$((tenths + 1))
+    done
+    signal_tests KILL
+    [ -z "$tests_dir" ] || rm -rf "$tests_dir"
+    exit "$1"
+}
+trap 'stop 129' HUP
+trap 'stop 130' INT
+trap 'stop 131' QUIT
+# What reads the output has ended, such as head.
+trap 'stop 141' PIPE
+trap 'stop 143' TERM
+
 failed=""
 
 # Tells the tests they run inside the CI run, where a test that needs a
@@ -144,7 +213,7 @@ export TRLC_GUI_CI=1
 unset UV_PYTHON UV_PYTHON_PREFERENCE UV_MANAGED_PYTHON UV_NO_MANAGED_PYTHON \
     UV_PROJECT_ENVIRONMENT UV_NO_CONFIG UV_NO_SYNC UV_PROJECT UV_WORKING_DIR \
     UV_NO_DEV UV_NO_DEFAULT_GROUPS UV_NO_GROUP PYTHONHOME PYTHONPATH \
-    PYTEST_ADDOPTS COVERAGE_RCFILE
+    PYTEST_ADDOPTS COVERAGE_RCFILE COVERAGE_FILE
 
 # A uv that the project's required-version refuses, or one broken in another
 # way, fails every step, and with a path to test nothing else asks it
@@ -398,28 +467,135 @@ roadmap_check() {
 # The full suite, UI tests included: none is skipped. Always under Xvfb, even
 # where there is a display: on the developer's own desktop, their clicks and
 # typing take the focus from the test windows and fail tests that check it.
-#
-# The process tests run none of the application's code, so without coverage.
-process_tests() {
-    xvfb-run -a uv run --locked pytest tests/process
+
+# What the shell around one type's tests runs, given the directory, the name
+# and the command. xvfb-run leaves its files behind when it is ended, so its
+# one goes in the directory.
+type_shell='dir=$1 name=$2
+shift 2
+xvfb-run -a -f "$dir/$name.auth" "$@" >"$dir/$name.out" 2>&1
+status=$?
+echo $status >"$dir/$name.status"
+result=fail
+[ $status -ne 0 ] || result=pass
+echo "check: $name tests ended: $result"'
+
+# start NAME COMMAND...: start NAME's tests, in a session of their own, so
+# that their process group can be ended as a whole: ending only xvfb-run would
+# leave its Xvfb and the tests running.
+start() {
+    [ -n "$tests_dir" ] || return 0
+    started="$started $1"
+    setsid sh -c "$type_shell" check-tests "$tests_dir" "$@" &
+    pids="$pids $!"
 }
-# The application's tests run under coverage.py, for the coverage step, except
-# the responsiveness test: coverage.py slows a load about sixfold, so under it
-# that test measured the tracer, not the window, and its gaps sat at the
-# 100 ms limit. It runs on its own, after the rest, without coverage. Both
-# runs always run; either failing fails the step. pytest is given tests/, not
-# the whole checkout, where it would collect a test file in docs/.
+# Waits for all that were started.
+join() {
+    wait
+    started=""
+    pids=""
+}
+
+# -v, so that unfinished output names the test that hangs, and no cache, so
+# that tests running at once share none.
+PYTEST="pytest -v -p no:cacheprovider"
+
+# The application's tests run under coverage.py, for the coverage step, each
+# type into a file of its own. Not named by COVERAGE_FILE, which the tests'
+# own child processes would inherit.
+measured=""
+# under_coverage NAME PYTEST_ARGUMENT...
+under_coverage() {
+    type=$1
+    shift
+    measured="$measured $type"
+    start "$type" uv run --locked coverage run \
+        --data-file="$tests_dir/$type.coverage" -m $PYTEST "$@"
+}
+
+# The responsiveness test is left out of coverage: coverage.py slows a load
+# about sixfold, so under it that test measured the tracer, not the window,
+# and its gaps sat at the 100 ms limit. It measures time, so it also runs
+# alone, before the others.
 TIMING_TEST=tests/ui/test_responsiveness.py
+run_tests() {
+    tests_dir=$(mktemp -d) || tests_dir=""
+    if [ -z "$application_unaffected" ]; then
+        echo "==> responsiveness test, alone"
+        start responsiveness uv run --locked $PYTEST "$TIMING_TEST"
+        join
+        show responsiveness
+        echo
+    fi
+
+    echo "==> tests, at the same time"
+    # The process tests run none of the application's code, so without
+    # coverage.
+    if [ -z "$process_unaffected" ]; then
+        start process uv run --locked $PYTEST tests/process
+    fi
+    # A line for each type. "other" is all of tests/ that no line above runs,
+    # so that a new directory is in it. pytest is given tests/, not the whole
+    # checkout, where it would collect a test file in docs/.
+    if [ -z "$application_unaffected" ]; then
+        under_coverage model tests/model
+        under_coverage ui tests/ui --ignore="$TIMING_TEST"
+        under_coverage system tests/system
+        under_coverage other tests --ignore=tests/process \
+            --ignore=tests/model --ignore=tests/ui --ignore=tests/system
+    fi
+    join
+    echo
+}
+
+# The steps of the two groups print what their tests wrote, one whole output
+# after the other, and tell whether all of them passed.
+process_tests() {
+    show process
+    passed process
+}
 application_tests() {
-    both=0
-    xvfb-run -a uv run --locked coverage run -m pytest tests \
-        --ignore=tests/process --ignore="$TIMING_TEST" || both=1
-    xvfb-run -a uv run --locked pytest "$TIMING_TEST" || both=1
-    return $both
+    all=0
+    # Its output is printed already.
+    passed responsiveness || all=1
+    for type in $measured; do
+        show "$type"
+        passed "$type" || all=1
+    done
+    return $all
+}
+
+# The four files put together in .coverage, and reported. Never the rest
+# alone, or what an earlier run left.
+coverage_report() {
+    rm -f .coverage || return 1
+    files=""
+    lost=""
+    for type in $measured; do
+        file=$tests_dir/$type.coverage
+        files="$files $file"
+        if [ ! -f "$file" ]; then
+            echo "No coverage of the $type tests."
+            lost=yes
+        fi
+    done
+    [ -z "$lost" ] || return 1
+    uv run --locked coverage combine $files || return 1
+    # coverage.py only warns of a file it can't read, and leaves it.
+    for file in $files; do
+        if [ -e "$file" ]; then
+            echo "coverage.py couldn't read $file."
+            return 1
+        fi
+    done
+    uv run --locked coverage report
 }
 
 step requirements uv run --locked trlc requirements
 step roadmap roadmap_check
+if [ -z "$process_unaffected" ] || [ -z "$application_unaffected" ]; then
+    run_tests
+fi
 if [ -n "$process_unaffected" ]; then
     skip process-tests
 else
@@ -432,8 +608,9 @@ if [ -n "$application_unaffected" ]; then
     skip coverage
 else
     step application-tests application_tests
-    step coverage uv run --locked coverage report
+    step coverage coverage_report
 fi
+[ -z "$tests_dir" ] || rm -rf "$tests_dir"
 # Every requirement traced to a test, or justified, or pending on the
 # roadmap; the report goes to build/lobster/ (Requirements_Traceability).
 step traceability uv run --locked python scripts/traceability.py

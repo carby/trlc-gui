@@ -151,8 +151,9 @@ def test_the_release_line_that_is_asked_for(text, part):
 
 
 @pytest.mark.parametrize("line, quoted", [
-    # A command to GitHub's runner, also one that a backtick would hide.
-    ("Release: ##[error]x", "Release: ## [error]x"),
+    # A command to GitHub's runner, also one that a backtick would hide. With
+    # an id of its own, since the runner would act on it in the test's name.
+    pytest.param("Release: ##[error]x", "Release: ## [error]x", id="command"),
     ("Release: ##`[error]x", "Release: ## [error]x"),
     ("release: minor", "release: minor"),
     ("Release: Minor", "Release: Minor"),
